@@ -1,6 +1,6 @@
 'use client'
 
-import { Suspense, useEffect, useRef } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import AppShell from '@/components/ui/AppShell'
 import PaymentStatus from '@/components/buyer/PaymentStatus'
@@ -12,16 +12,19 @@ import { useAuth } from '@/lib/auth'
 function Result() {
   const { user } = useAuth()
   const txnId = useSearchParams().get('txn')
-  const checked = useRef(false)
+  const started = useRef(false)
+  const [checked, setChecked] = useState(false)
 
   useEffect(() => {
-    if (!txnId || !user || checked.current) return
-    checked.current = true
-    paymentsApi.verify(txnId).catch(() => {}) // the card below keeps polling and can retry
+    if (!txnId || !user || started.current) return
+    started.current = true
+    // If this fails, the card below keeps polling and can retry.
+    paymentsApi.verify(txnId).catch(() => {}).finally(() => setChecked(true))
   }, [txnId, user])
 
   if (!txnId) return <EmptyState message="This link has no order." action={{ label: 'Your orders', href: '/buyer/orders' }} />
-  if (!user) return <LoadingState rows={1} />
+  // Until Razorpay answers, a buyer who has just paid must not see a Pay button.
+  if (!user || !checked) return <LoadingState message="Confirming your payment…" rows={1} />
   return <PaymentStatus transactionId={txnId} />
 }
 
