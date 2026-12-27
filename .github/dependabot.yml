@@ -1,0 +1,30 @@
+# Weekly dependency updates. Minor and patch versions arrive together in one PR
+# per ecosystem; major versions get their own, because they can break things.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /services/api
+    schedule: {interval: weekly}
+    open-pull-requests-limit: 5
+    groups:
+      python-minor:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /apps/web
+    schedule: {interval: weekly}
+    open-pull-requests-limit: 5
+    groups:
+      web-minor:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: {interval: monthly}
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directory: /services/api
+    schedule: {interval: monthly}
