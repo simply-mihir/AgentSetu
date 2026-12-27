@@ -867,6 +867,16 @@ CONCURRENCY_DATABASE_URL=postgresql://user:pass@localhost:5432/scratch pytest ..
 
 Web app checks, from `apps/web`: `npx next typegen && npx tsc --noEmit`, `npm run lint`, `npm run build`.
 
+### Browser tests
+
+Playwright signs up, shops, pays, ships, refunds and resets a password in a real browser. It starts its own API and web app with an empty database and simulated payments, and never uses the services in your `.env`.
+
+```bash
+cd services/api && source .venv/bin/activate && cd ../../apps/web
+npx playwright install chromium   # once, or set PLAYWRIGHT_CHANNEL=chrome to use your own Chrome
+npm run test:browser
+```
+
 ---
 
 ## 11. Project Structure
