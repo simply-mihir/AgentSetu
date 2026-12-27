@@ -930,12 +930,12 @@ Copy `services/api/.env.example` to `.env`. Everything is optional in demo mode.
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Without them, demo payments are simulated | Demo values |
 | `RAZORPAY_WEBHOOK_SECRET` | Verifies webhooks | Demo value |
 | `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL` | Any OpenAI-compatible provider. Without a key, built-in rules parse requests | `gpt-4o-mini` |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` | Any email provider with SMTP. Without them the app sends no email and hides "Forgot password?" | Port `587` |
-| `EMAIL_FROM` | Sender, such as `AgentSetu <orders@example.com>`. Your provider must allow it | `SMTP_USERNAME` |
-| `EMAIL_FILE_DIR` | Development only: save emails in this folder instead of sending them | — |
 | `REDIS_URL` | Keeps signed-out tokens blocked across restarts and workers | — |
 | `SENTRY_DSN` | Error tracking | — |
 | `LOG_FORMAT` | `text` or `json` | `text` |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` | Any email provider with SMTP. Without them the app sends no email and hides "Forgot password?" | Port `587` |
+| `EMAIL_FROM` | Sender, such as `AgentSetu <orders@example.com>`. Your provider must allow it | `SMTP_USERNAME` |
+| `EMAIL_FILE_DIR` | Development only: save emails in this folder instead of sending them | — |
 
 The web app reads `NEXT_PUBLIC_API_URL` when it is built (default `http://localhost:8000`).
 
