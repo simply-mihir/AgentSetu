@@ -8,24 +8,29 @@ In multi-process deployments (gunicorn workers, multiple pods), the Redis
 store ensures a JTI revoked in one process is seen by all others.
 """
 import logging
+import time
 
 logger = logging.getLogger(__name__)
 
 # ── In-memory fallback ──────────────────────────────────────────────────────
-_fallback_jtis: set[str] = set()
+_fallback_jtis: dict[str, float] = {}  # jti → time the token itself expires
 _redis_client = None
+_redis_retry_at = 0.0
+_RETRY_SECONDS = 30  # after a failure, so an outage does not add a timeout to every request
 _JTI_PREFIX = "agentsetu:jti:revoked:"
 
 
 def _get_redis():
     """Lazy Redis connection — returns None if Redis is unavailable."""
-    global _redis_client
+    global _redis_client, _redis_retry_at
     if _redis_client is not None:
         return _redis_client
+    if time.monotonic() < _redis_retry_at:
+        return None
 
     from config import settings
     if not settings.redis_url:
-        logger.info("No REDIS_URL configured — using in-memory JTI revocation (not safe for multi-process)")
+        logger.debug("No REDIS_URL configured — using in-memory JTI revocation (not safe for multi-process)")
         return None
 
     try:
@@ -43,6 +48,7 @@ def _get_redis():
     except Exception as e:
         logger.warning(f"Redis unavailable for JTI revocation — falling back to in-memory: {e}")
         _redis_client = None
+        _redis_retry_at = time.monotonic() + _RETRY_SECONDS
         return None
 
 
@@ -63,7 +69,10 @@ def revoke_jti(jti: str, ttl_seconds: int = 86400) -> None:
         except Exception as e:
             logger.warning(f"Redis revoke failed, falling back to in-memory: {e}")
 
-    _fallback_jtis.add(jti)
+    now = time.time()
+    for expired in [j for j, expires in _fallback_jtis.items() if expires < now]:
+        del _fallback_jtis[expired]
+    _fallback_jtis[jti] = now + ttl_seconds
 
 
 def is_revoked(jti: str) -> bool:
@@ -71,7 +80,8 @@ def is_revoked(jti: str) -> bool:
     r = _get_redis()
     if r:
         try:
-            return r.exists(f"{_JTI_PREFIX}{jti}") > 0
+            # Also check memory: the logout may have happened during a Redis outage.
+            return r.exists(f"{_JTI_PREFIX}{jti}") > 0 or jti in _fallback_jtis
         except Exception as e:
             logger.warning(f"Redis check failed, falling back to in-memory: {e}")
 

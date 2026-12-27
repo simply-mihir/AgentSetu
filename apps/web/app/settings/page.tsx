@@ -1,0 +1,180 @@
+'use client'
+
+import { useCallback, useEffect, useState } from 'react'
+import toast from 'react-hot-toast'
+import AppShell from '@/components/ui/AppShell'
+import TagInput from '@/components/ui/TagInput'
+import { ErrorState, LoadingState } from '@/components/ui/StateViews'
+import {
+  buyerApi, discoveryApi, extractErrorMessage, merchantsApi, type BuyerPolicy, type Merchant,
+} from '@/lib/api'
+import { inr } from '@/lib/orders'
+import { useAuth } from '@/lib/auth'
+
+export default function SettingsPage() {
+  const { user, isDemoMode } = useAuth()
+  return (
+    <AppShell active="settings" title="Settings" subtitle="Your spending rules and account" width="narrow">
+      {user ? (
+        <>
+          <SpendingRules />
+          <Profile key={user.user_id} />
+          {!isDemoMode && <Password />}
+        </>
+      ) : <LoadingState />}
+    </AppShell>
+  )
+}
+
+function SpendingRules() {
+  const [policy, setPolicy] = useState<BuyerPolicy | null>(null)
+  const [categories, setCategories] = useState<string[]>([])
+  const [merchants, setMerchants] = useState<Merchant[]>([])
+  const [error, setError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+
+  const load = useCallback(() => {
+    setError(null)
+    buyerApi.getPolicy().then(setPolicy)
+      .catch(err => setError(extractErrorMessage(err, 'Could not load your limits.')))
+    discoveryApi.categories().then(setCategories).catch(() => {})
+    merchantsApi.list().then(setMerchants).catch(() => {})
+  }, [])
+  useEffect(load, [load])
+
+  if (error) return <ErrorState message={error} onRetry={load} />
+  if (!policy) return <LoadingState message="" rows={2} />
+
+  const save = async (event: React.FormEvent) => {
+    event.preventDefault()
+    setSaving(true)
+    try {
+      setPolicy(await buyerApi.updatePolicy(policy))
+      toast.success('Spending rules saved.')
+    } catch (err) {
+      toast.error(extractErrorMessage(err, 'Could not save your rules.'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const amounts = [
+    { key: 'per_transaction_auto_limit_inr', label: 'Buy without asking me, up to', hint: 'Per order. Use 0 to approve every purchase.' },
+    { key: 'approval_threshold_inr', label: 'Let me approve orders up to', hint: 'Anything above this is always blocked.' },
+    { key: 'daily_limit_inr', label: 'Daily limit', hint: `${inr(policy.spent_today_inr)} spent or reserved today.` },
+  ] as const
+
+  return (
+    <form onSubmit={save} className="neo-card p-6 space-y-5">
+      <h2 className="font-semibold text-[var(--text-primary)]">Spending rules</h2>
+      {amounts.map(({ key, label, hint }) => (
+        <label key={key} className="block text-sm text-[var(--text-secondary)]">
+          {label}
+          <span className="relative block mt-1.5">
+            <span className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--text-muted)]">₹</span>
+            <input
+              type="number" min={key === 'approval_threshold_inr' ? policy.per_transaction_auto_limit_inr : 0} max={10_000_000} step={1} required
+              value={Number.isNaN(policy[key]) ? '' : policy[key]}
+              onChange={e => setPolicy({ ...policy, [key]: e.target.valueAsNumber })}
+              className="neo-input pl-9 text-sm"
+            />
+          </span>
+          <span className="block text-xs text-[var(--text-muted)] mt-1">{hint}</span>
+        </label>
+      ))}
+      <TagInput
+        label="Never buy from these categories" value={policy.blocked_categories} options={categories}
+        onChange={blocked_categories => setPolicy({ ...policy, blocked_categories })}
+      />
+      <fieldset>
+        <legend className="text-sm text-[var(--text-secondary)] mb-1.5">Never buy from these merchants</legend>
+        <div className="flex flex-wrap gap-x-5 gap-y-2">
+          {merchants.map(m => (
+            <label key={m.merchant_id} className="flex items-center gap-2 text-sm text-[var(--text-primary)]">
+              <input
+                type="checkbox" checked={policy.blocked_merchants.includes(m.merchant_id)} className="accent-[var(--accent)]"
+                onChange={e => setPolicy({
+                  ...policy,
+                  blocked_merchants: e.target.checked
+                    ? [...policy.blocked_merchants, m.merchant_id]
+                    : policy.blocked_merchants.filter(id => id !== m.merchant_id),
+                })}
+              />
+              {m.name}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <button type="submit" disabled={saving} className="btn-primary w-full">{saving ? 'Saving…' : 'Save rules'}</button>
+    </form>
+  )
+}
+
+function Profile() {
+  const { user, updateName } = useAuth()
+  const [name, setName] = useState(user?.display_name || '')
+  const [saving, setSaving] = useState(false)
+
+  const save = async (event: React.FormEvent) => {
+    event.preventDefault()
+    setSaving(true)
+    try {
+      await updateName(name)
+      toast.success('Name updated.')
+    } catch (err) {
+      toast.error(extractErrorMessage(err, 'Could not update your name.'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <form onSubmit={save} className="neo-card p-6 space-y-4">
+      <h2 className="font-semibold text-[var(--text-primary)]">Profile</h2>
+      {user?.email && <p className="text-sm text-[var(--text-muted)]">Signed in as {user.email}</p>}
+      <label className="block text-sm text-[var(--text-secondary)]">
+        Display name
+        <input value={name} onChange={e => setName(e.target.value)} required maxLength={100} autoComplete="name" className="neo-input text-sm mt-1.5" />
+      </label>
+      <button type="submit" disabled={saving || name.trim() === user?.display_name} className="btn-ghost disabled:opacity-50">Save name</button>
+    </form>
+  )
+}
+
+function Password() {
+  const { changePassword } = useAuth()
+  const [current, setCurrent] = useState('')
+  const [next, setNext] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  const save = async (event: React.FormEvent) => {
+    event.preventDefault()
+    setSaving(true)
+    try {
+      await changePassword(current, next)
+      setCurrent('')
+      setNext('')
+      toast.success('Password changed. Other devices will be signed out.')
+    } catch (err) {
+      toast.error(extractErrorMessage(err, 'Could not change your password.'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <form onSubmit={save} className="neo-card p-6 space-y-4">
+      <h2 className="font-semibold text-[var(--text-primary)]">Change password</h2>
+      <label className="block text-sm text-[var(--text-secondary)]">
+        Current password
+        <input type="password" value={current} onChange={e => setCurrent(e.target.value)} required maxLength={128} autoComplete="current-password" className="neo-input text-sm mt-1.5" />
+      </label>
+      <label className="block text-sm text-[var(--text-secondary)]">
+        New password
+        <input type="password" value={next} onChange={e => setNext(e.target.value)} required minLength={8} maxLength={128} autoComplete="new-password" className="neo-input text-sm mt-1.5" />
+        <span className="block text-xs text-[var(--text-muted)] mt-1">At least 8 characters, with an uppercase letter and a number.</span>
+      </label>
+      <button type="submit" disabled={saving} className="btn-ghost disabled:opacity-50">Change password</button>
+    </form>
+  )
+}

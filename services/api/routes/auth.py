@@ -10,17 +10,17 @@ Phase 12 hardening:
 L8: Refresh token rotation with family-based compromise detection.
 """
 import logging
-import os
+import re
 import uuid
 from datetime import timedelta
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from passlib.context import CryptContext
-from pydantic import BaseModel
-from slowapi import Limiter
-from slowapi.util import get_remote_address
-from sqlmodel import Session, select
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy.exc import IntegrityError
+from sqlmodel import Session, select, update
 
 from auth.dependencies import get_current_user
 from auth.jwt import (
@@ -30,32 +30,52 @@ from auth.jwt import (
     hash_refresh_token,
 )
 from auth.revocation import is_revoked, revoke_jti
-from database import get_session
+from config import settings
+from database import get_session, run_update
+from errors import APIError, ErrorCode
 from models.merchant_user import MerchantUser
 from models.refresh_token import RefreshToken
 from models.user import BuyerProfile, User, UserRole, UserStatus
+from utils.rate_limit import limiter
 from utils.time import utc_now
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
-# Phase 12: Rate limiter — disabled in test to avoid cross-test exhaustion
-_testing = os.environ.get("TESTING", "").lower() in ("1", "true")
-limiter = Limiter(key_func=get_remote_address, enabled=not _testing)
-
 # N4 FIX: Redis-backed JTI revocation (falls back to in-memory if Redis unavailable)
 pwd_context = CryptContext(schemes=["argon2"], deprecated="auto")
 
 
+# Argon2 is slow by design, so an unbounded password would be a cheap way to burn CPU.
+Password = Annotated[str, Field(max_length=128)]
+
+
 class SignupRequest(BaseModel):
-    email: str
-    password: str
-    display_name: str = ""
+    email: str = Field(max_length=254)
+    password: Password
+    display_name: str = Field(default="", max_length=100)
     role: str = "BUYER"
+
+    @field_validator("email")
+    @classmethod
+    def _valid_email(cls, value: str) -> str:
+        value = value.strip()
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s.]+", value):
+            raise ValueError("Enter a valid email address")
+        return value
+
+
+class ProfileUpdate(BaseModel):
+    display_name: str = Field(min_length=1, max_length=100)
+
+
+class PasswordChange(BaseModel):
+    current_password: Password
+    new_password: Password
 
 
 class LoginRequest(BaseModel):
     email: str
-    password: str
+    password: Password
 
 
 class RefreshRequest(BaseModel):
@@ -105,6 +125,30 @@ def _issue_refresh_token(session: Session, user: User, device_info: str = "") ->
     return raw_token
 
 
+def _start_session(request: Request, session: Session, user: User) -> TokenResponse:
+    """Issue an access token and a refresh token for a verified user, and commit."""
+    token = create_access_token(subject=user.user_id, role=user.role, extra={"jti": uuid.uuid4().hex})
+    raw_refresh = _issue_refresh_token(session, user, device_info=request.headers.get("User-Agent", "")[:200])
+    session.commit()
+    return TokenResponse(
+        access_token=token,
+        refresh_token=raw_refresh,
+        user_id=user.user_id,
+        role=user.role,
+        display_name=user.display_name,
+    )
+
+
+def _revoke_refresh_tokens(session: Session, user: User) -> int:
+    """Sign the user out everywhere once access tokens expire. Caller commits."""
+    return run_update(
+        session,
+        update(RefreshToken)
+        .where(RefreshToken.user_id == user.user_id, RefreshToken.is_revoked.is_(False))
+        .values(is_revoked=True, revoked_at=utc_now())
+    )
+
+
 def _revoke_token_family(session: Session, family_id: str) -> int:
     """Revoke ALL tokens in a family (compromise detection). Returns count revoked."""
     tokens = session.exec(
@@ -124,7 +168,7 @@ def _revoke_token_family(session: Session, family_id: str) -> int:
 
 @router.post("/signup", response_model=TokenResponse, summary="Create a new account")
 @limiter.limit("10/minute")
-async def signup(request: Request, body: SignupRequest, session: Session = Depends(get_session)):
+def signup(request: Request, body: SignupRequest, session: Session = Depends(get_session)):
     # Phase 12: Password validation
     pw_issues = _validate_password(body.password)
     if pw_issues:
@@ -143,7 +187,7 @@ async def signup(request: Request, body: SignupRequest, session: Session = Depen
         )
 
     # Check duplicate email
-    existing = session.exec(select(User).where(User.email == body.email.lower())).first()
+    existing = session.exec(select(User).where(User.email == body.email.strip().lower())).first()
     if existing:
         raise HTTPException(
             status_code=409,
@@ -158,38 +202,41 @@ async def signup(request: Request, body: SignupRequest, session: Session = Depen
         status=UserStatus.ACTIVE,
     )
     session.add(user)
-    session.commit()
-    session.refresh(user)
-
-    # Auto-create buyer profile for BUYER role
-    if user.role == UserRole.BUYER:
-        profile = BuyerProfile(user_id=user.user_id)
-        session.add(profile)
-        session.commit()
-
-    jti = uuid.uuid4().hex
-    token = create_access_token(subject=user.user_id, role=user.role, extra={"jti": jti})
-
-    # L8: Issue refresh token
-    device_info = request.headers.get("User-Agent", "")[:200]
-    raw_refresh = _issue_refresh_token(session, user, device_info=device_info)
-    session.commit()
-
+    try:
+        session.flush()
+    except IntegrityError:  # the same email signed up a moment ago
+        session.rollback()
+        raise APIError("EMAIL_TAKEN", "Email already registered.", 409) from None
+    # Every account can buy, so every account has spending limits.
+    session.add(BuyerProfile(user_id=user.user_id))
     logger.info(f"New user signed up: {user.user_id} ({user.role})")
-    return TokenResponse(
-        access_token=token,
-        refresh_token=raw_refresh,
-        user_id=user.user_id,
-        role=user.role,
-        display_name=user.display_name,
+    return _start_session(request, session, user)
+
+
+@router.post("/demo", response_model=TokenResponse, summary="Start a throwaway buyer session (demo mode only)")
+@limiter.limit("5/minute")
+def demo_session(request: Request, session: Session = Depends(get_session)):
+    """A real account with a random password nobody knows, so every feature works as usual."""
+    if not settings.is_demo:
+        raise APIError(ErrorCode.NOT_FOUND, "Not found.", 404)
+    user = User(
+        email=f"demo-{uuid.uuid4().hex[:12]}@demo.invalid",
+        display_name="Demo Buyer",
+        hashed_password=pwd_context.hash(uuid.uuid4().hex),
     )
+    session.add(user)
+    session.flush()
+    session.add(BuyerProfile(user_id=user.user_id))
+    return _start_session(request, session, user)
 
 
 @router.post("/login", response_model=TokenResponse, summary="Login and get access token")
 @limiter.limit("5/minute")
-async def login(request: Request, body: LoginRequest, session: Session = Depends(get_session)):
-    user = session.exec(select(User).where(User.email == body.email.lower())).first()
+def login(request: Request, body: LoginRequest, session: Session = Depends(get_session)):
+    user = session.exec(select(User).where(User.email == body.email.strip().lower())).first()
 
+    if not user:
+        pwd_context.dummy_verify()  # same delay as a real check, so timing doesn't reveal which emails exist
     if not user or not pwd_context.verify(body.password, user.hashed_password):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -202,26 +249,12 @@ async def login(request: Request, body: LoginRequest, session: Session = Depends
             detail={"error": {"code": "ACCOUNT_SUSPENDED", "message": "Account is suspended."}},
         )
 
-    jti = uuid.uuid4().hex
-    token = create_access_token(subject=user.user_id, role=user.role, extra={"jti": jti})
-
-    # L8: Issue refresh token
-    device_info = request.headers.get("User-Agent", "")[:200]
-    raw_refresh = _issue_refresh_token(session, user, device_info=device_info)
-    session.commit()
-
     logger.info(f"User logged in: {user.user_id}")
-    return TokenResponse(
-        access_token=token,
-        refresh_token=raw_refresh,
-        user_id=user.user_id,
-        role=user.role,
-        display_name=user.display_name,
-    )
+    return _start_session(request, session, user)
 
 
 @router.post("/logout", summary="Revoke current access token and all refresh tokens")
-async def logout(
+def logout(
     user: User = Depends(get_current_user),
     credentials: HTTPAuthorizationCredentials = Depends(HTTPBearer()),
     session: Session = Depends(get_session),
@@ -239,26 +272,16 @@ async def logout(
         logger.info(f"Token revoked for user {user.user_id} (jti={payload['jti']}, ttl={remaining}s)")
 
     # L8: Revoke all active refresh tokens for this user
-    now = utc_now()
-    active_rts = session.exec(
-        select(RefreshToken).where(
-            RefreshToken.user_id == user.user_id,
-            RefreshToken.is_revoked.is_(False),
-        )
-    ).all()
-    for rt in active_rts:
-        rt.is_revoked = True
-        rt.revoked_at = now
-        session.add(rt)
+    count = _revoke_refresh_tokens(session, user)
     session.commit()
-    logger.info(f"Logout: revoked {len(active_rts)} refresh tokens for user {user.user_id}")
+    logger.info(f"Logout: revoked {count} refresh tokens for user {user.user_id}")
 
     return {"success": True, "message": "Token revoked."}
 
 
 @router.post("/refresh", response_model=TokenResponse, summary="Rotate refresh token")
 @limiter.limit("10/minute")
-async def refresh_token_endpoint(
+def refresh_token_endpoint(
     request: Request,
     body: RefreshRequest,
     session: Session = Depends(get_session),
@@ -315,9 +338,15 @@ async def refresh_token_endpoint(
         )
 
     # ── Rotate: revoke old, issue new in the SAME family ──
-    stored.is_revoked = True
-    stored.revoked_at = utc_now()
-    session.add(stored)
+    # Conditional update, so one token can never be exchanged twice at the same time.
+    rotated = run_update(
+        session,
+        update(RefreshToken)
+        .where(RefreshToken.token_hash == token_hash, RefreshToken.is_revoked.is_(False))
+        .values(is_revoked=True, revoked_at=utc_now())
+    )
+    if not rotated:
+        raise APIError("INVALID_REFRESH_TOKEN", "Refresh token was just used.", 401)
 
     # New refresh token inherits the family_id
     raw_new = generate_refresh_token()
@@ -347,7 +376,7 @@ async def refresh_token_endpoint(
 
 
 @router.get("/me", summary="Get current authenticated user")
-async def me(user: User = Depends(get_current_user), session: Session = Depends(get_session)):
+def me(user: User = Depends(get_current_user), session: Session = Depends(get_session)):
     memberships = session.exec(
         select(MerchantUser).where(MerchantUser.user_id == user.user_id)
     ).all()
@@ -362,3 +391,35 @@ async def me(user: User = Depends(get_current_user), session: Session = Depends(
             for m in memberships
         ],
     }
+
+
+@router.patch("/me", summary="Update your profile")
+def update_profile(
+    body: ProfileUpdate, user: User = Depends(get_current_user), session: Session = Depends(get_session),
+):
+    user.display_name = body.display_name.strip() or user.display_name
+    user.updated_at = utc_now()
+    session.add(user)
+    session.commit()
+    return {"user_id": user.user_id, "display_name": user.display_name}
+
+
+@router.post("/change-password", response_model=TokenResponse, summary="Change password and sign out other devices")
+@limiter.limit("5/minute")
+def change_password(
+    request: Request,
+    body: PasswordChange,
+    user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    if not pwd_context.verify(body.current_password, user.hashed_password):
+        raise APIError("INVALID_CREDENTIALS", "Your current password is not correct.", 400)
+    issues = _validate_password(body.new_password)
+    if issues:
+        raise APIError("WEAK_PASSWORD", "; ".join(issues), 400)
+    user.hashed_password = pwd_context.hash(body.new_password)
+    user.updated_at = utc_now()
+    session.add(user)
+    _revoke_refresh_tokens(session, user)
+    logger.info(f"Password changed for user {user.user_id}")
+    return _start_session(request, session, user)

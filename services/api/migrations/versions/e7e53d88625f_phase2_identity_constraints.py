@@ -79,6 +79,11 @@ def downgrade() -> None:
     op.drop_index('ix_transactions_merchant_id', table_name='transactions')
     op.drop_index('ix_transactions_buyer_id', table_name='transactions')
     op.drop_column('transactions', 'buyer_id')
-    op.drop_constraint('uq_webhook_provider_event', 'webhook_events', type_='unique')
-    op.drop_constraint('uq_product_merchant', 'products', type_='unique')
-    op.drop_constraint('uq_merchant_user', 'merchant_users', type_='unique')
+    for name, table in (
+        ('uq_webhook_provider_event', 'webhook_events'),
+        ('uq_product_merchant', 'products'),
+        ('uq_merchant_user', 'merchant_users'),
+    ):
+        # Batch mode copies the table on SQLite and is a plain ALTER elsewhere.
+        with op.batch_alter_table(table, reflect_kwargs={'resolve_fks': False}) as batch_op:
+            batch_op.drop_constraint(name, type_='unique')

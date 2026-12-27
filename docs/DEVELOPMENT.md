@@ -3,9 +3,9 @@
 ## Prerequisites
 
 - Python 3.12+
-- Node.js 18+ (for frontend)
-- Razorpay test keys ([dashboard.razorpay.com/app/keys](https://dashboard.razorpay.com/app/keys))
-- OpenAI API key (or use `sk-demo` for offline dev — AI features will fail gracefully)
+- Node.js 18.17+ (for the web app)
+- Optional: Razorpay test keys ([dashboard.razorpay.com/app/keys](https://dashboard.razorpay.com/app/keys)). Without them, demo payments are simulated
+- Optional: an OpenAI-compatible key. Without it, built-in rules parse requests
 
 ---
 
@@ -37,12 +37,12 @@ npm run dev
 
 App: http://localhost:3000
 
-### Docker (full stack)
+### Docker (API, PostgreSQL and Redis)
 
 ```bash
-docker compose up -d
+docker compose up --build
 # API: http://localhost:8000
-# Web: http://localhost:3000 (run separately or add to compose)
+# Run the web app separately, as above
 ```
 
 ---
@@ -59,27 +59,11 @@ Tests use an in-memory SQLite database (`StaticPool`) and set `TESTING=1` to dis
 
 ### Test structure
 
-```
-tests/
-├── integration/          # Full flow tests (intent → approve → pay)
-│   └── test_purchase_flow.py
-├── security/             # Auth, tenant isolation, cross-tenant
-│   ├── test_auth_required.py
-│   ├── test_cross_tenant.py
-│   └── test_tenant_isolation.py
-└── unit/                 # Service-level tests
-    ├── test_ai_security.py
-    ├── test_api_hardening.py
-    ├── test_arm_protocol.py
-    ├── test_buyer_policy.py
-    ├── test_capability_hardened.py
-    ├── test_capability_service.py
-    ├── test_commerce_receipt.py
-    ├── test_discovery_performance.py
-    ├── test_idempotency.py
-    ├── test_policy_engine.py
-    └── test_webhook_reliability.py
-```
+- `tests/unit/` — one service or rule at a time
+- `tests/integration/` — purchase, refund and catalog flows, regressions, and concurrency
+- `tests/security/` — authentication and tenant isolation
+
+`test_concurrency.py` uses SQLite unless `CONCURRENCY_DATABASE_URL` names an empty PostgreSQL database.
 
 ### Adding tests
 
@@ -159,7 +143,8 @@ Every material action calls `audit_service.record()` with:
 See `services/api/.env.example` for all available settings.
 
 Key ones for development:
-- `APP_MODE=demo` — seeds sample merchants, enables `/docs`
+- `APP_MODE=demo` — seeds sample merchants (tables and `/docs` are automatic outside production)
+- `FRONTEND_URL` — where buyers return after paying
 - `DATABASE_URL=sqlite:///./agentsetu.db`
-- `SECRET_KEY` — leave empty for dev (auto-generated insecure key)
+- `SECRET_KEY` — can stay empty in demo mode only (a public, insecure key is used)
 - `LOG_FORMAT=text` — human-readable logs

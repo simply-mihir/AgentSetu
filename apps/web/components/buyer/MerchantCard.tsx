@@ -1,31 +1,41 @@
 'use client'
 
+import { useState } from 'react'
 import { motion } from 'framer-motion'
-import { Star, Truck, Clock, ShieldCheck, ChevronRight } from 'lucide-react'
-import type { Product } from '@/lib/api'
+import { Star, Truck, Clock, ShieldCheck, ChevronRight, Minus, Plus } from 'lucide-react'
+import type { BuyerPolicy, Product } from '@/lib/api'
+import { deliveryText, inr, returnText } from '@/lib/orders'
+import RemoteImage from '@/components/ui/RemoteImage'
 
 interface Props {
   product: Product
   rank: number
   isBest: boolean
   disabled: boolean
-  onSelect: (p: Product) => void
+  /** The buyer's own limits, if loaded. The stricter of the two sides applies. */
+  policy: BuyerPolicy | null
+  initialQuantity: number
+  onSelect: (product: Product, quantity: number) => void
 }
 
-export default function MerchantCard({ product, rank, isBest, disabled, onSelect }: Props) {
-  const withinAutoLimit = product.price_inr <= (product.max_autonomous_spend_inr || 500)
-  const needsApproval = !withinAutoLimit && product.price_inr <= (product.approval_threshold_inr || 1500)
+export default function MerchantCard({ product, rank, isBest, disabled, policy, initialQuantity, onSelect }: Props) {
+  const [quantity, setQuantity] = useState(initialQuantity)
+  const maxQuantity = Math.min(product.inventory_count, 100)
+  const total = product.price_inr * quantity
+  const autoLimit = Math.min(product.max_autonomous_spend_inr, policy?.per_transaction_auto_limit_inr ?? Infinity)
+  const approvalLimit = Math.min(product.approval_threshold_inr, policy?.approval_threshold_inr ?? Infinity)
+  const overDaily = policy != null && total > policy.remaining_today_inr
 
   return (
     <motion.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: rank * 0.06 }}
-      className={`neo-card p-5 ${isBest ? 'border-[var(--success)]/25 bg-[var(--success-bg)]' : ''} ${disabled ? 'opacity-60' : 'cursor-pointer neo-card-interactive'} transition-all`}
-      onClick={() => !disabled && onSelect(product)}
+      className={`neo-card p-5 ${isBest ? 'border-[var(--success)]/25 bg-[var(--success-bg)]' : ''} ${disabled ? 'opacity-60' : ''} transition-all`}
     >
-      <div className="flex items-start justify-between gap-4">
-        <div className="flex-1 min-w-0">
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+        <RemoteImage src={product.image_url} className="w-16 h-16 sm:w-20 sm:h-20" />
+        <div className="flex-1 min-w-0 w-full">
           {/* Header */}
           <div className="flex items-center gap-2 flex-wrap mb-1.5">
             {isBest && <span className="chip chip-success text-[10px]">Best Match</span>}
@@ -33,14 +43,14 @@ export default function MerchantCard({ product, rank, isBest, disabled, onSelect
             <span className="text-xs text-[var(--text-muted)]">{product.merchant_name}</span>
           </div>
 
-          <h3 className="font-semibold text-[var(--text-primary)] text-sm mb-1 truncate">{product.name}</h3>
+          <h3 className="font-semibold text-[var(--text-primary)] text-sm mb-1">{product.name}</h3>
           <p className="text-[var(--text-muted)] text-xs mb-3 line-clamp-2">{product.description}</p>
 
           {/* Attributes */}
           <div className="flex flex-wrap gap-3 text-xs text-[var(--text-secondary)]">
             <div className="flex items-center gap-1">
               <Truck size={11} className="text-[var(--teal-500)]" />
-              <span>{product.delivery_sla_days_min}–{product.delivery_sla_days_max} days</span>
+              <span>{deliveryText(product.delivery_sla_days_min, product.delivery_sla_days_max)}</span>
             </div>
             <div className="flex items-center gap-1">
               <Star size={11} className="text-[var(--warning)] fill-[var(--warning)]" />
@@ -48,7 +58,7 @@ export default function MerchantCard({ product, rank, isBest, disabled, onSelect
             </div>
             <div className="flex items-center gap-1">
               <Clock size={11} className="text-[var(--text-muted)]" />
-              <span>{product.return_policy.replace('_', ' ')}</span>
+              <span>{returnText(product.return_policy)}</span>
             </div>
           </div>
 
@@ -63,28 +73,50 @@ export default function MerchantCard({ product, rank, isBest, disabled, onSelect
         </div>
 
         {/* Price + CTA */}
-        <div className="flex flex-col items-end gap-3 flex-shrink-0">
-          <div className="text-right">
-            <div className="text-2xl font-bold text-[var(--text-primary)]">₹{product.price_inr}</div>
-            {withinAutoLimit ? (
-              <div className="flex items-center gap-1 text-[var(--success)] text-xs mt-0.5">
-                <ShieldCheck size={10} />
-                <span>Auto-approved</span>
-              </div>
-            ) : needsApproval ? (
+        <div className="flex flex-wrap items-center justify-between sm:flex-col sm:items-end gap-3 flex-shrink-0">
+          <div className="sm:text-right">
+            <div className="text-2xl font-bold text-[var(--text-primary)]">{inr(total)}</div>
+            {quantity > 1 && <div className="text-[10px] text-[var(--text-muted)]">{inr(product.price_inr)} each</div>}
+            {total > approvalLimit ? (
+              <div className="text-[var(--danger)] text-xs mt-0.5">Over limit</div>
+            ) : overDaily ? (
+              <div className="text-[var(--danger)] text-xs mt-0.5">Over daily limit</div>
+            ) : total > autoLimit ? (
               <div className="text-[var(--warning)] text-xs mt-0.5">Needs approval</div>
             ) : (
-              <div className="text-[var(--danger)] text-xs mt-0.5">Over limit</div>
+              <div className="flex items-center gap-1 text-[var(--success)] text-xs mt-0.5">
+                <ShieldCheck size={10} />
+                <span>Within auto limit</span>
+              </div>
             )}
           </div>
           {!disabled && (
-            <button
-              className={`${isBest ? 'btn-trust' : 'btn-ghost'} text-xs py-2 px-3`}
-              style={{ borderRadius: 'var(--radius-md)' }}
-              onClick={(e) => { e.stopPropagation(); onSelect(product) }}
-            >
-              Select <ChevronRight size={12} />
-            </button>
+            <>
+              <div className="flex items-center gap-1 text-sm" role="group" aria-label="Quantity">
+                <button
+                  type="button" aria-label="Fewer" disabled={quantity <= 1}
+                  onClick={() => setQuantity(q => q - 1)}
+                  className="w-7 h-7 rounded-lg border border-[var(--border)] flex items-center justify-center disabled:opacity-30"
+                >
+                  <Minus size={12} />
+                </button>
+                <span className="w-7 text-center font-medium text-[var(--text-primary)]" aria-live="polite">{quantity}</span>
+                <button
+                  type="button" aria-label="More" disabled={quantity >= maxQuantity}
+                  onClick={() => setQuantity(q => q + 1)}
+                  className="w-7 h-7 rounded-lg border border-[var(--border)] flex items-center justify-center disabled:opacity-30"
+                >
+                  <Plus size={12} />
+                </button>
+              </div>
+              <button
+                className={`${isBest ? 'btn-trust' : 'btn-ghost'} text-xs py-2 px-3`}
+                style={{ borderRadius: 'var(--radius-md)' }}
+                onClick={() => onSelect(product, quantity)}
+              >
+                Select <ChevronRight size={12} />
+              </button>
+            </>
           )}
         </div>
       </div>

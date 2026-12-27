@@ -1,307 +1,311 @@
 """
-Merchant onboarding, ARM generation, and policy management routes.
+Merchant onboarding, catalog, ARM manifest and policy routes.
 
 SECURITY:
-- POST /import requires authentication (MERCHANT_OWNER/ADMIN/PLATFORM_ADMIN)
-- PUT /{merchant_id}/policy requires authentication with merchant access
-- GET / and GET /{merchant_id} are public catalog endpoints
+- Every change requires an owner or admin of that merchant.
+- GET / , GET /{merchant_id} and GET /{merchant_id}/arm are the public catalog.
 """
 import json
 
-from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel
-from sqlmodel import Session, select
+from fastapi import APIRouter, Depends, Query
+from pydantic import ValidationError
+from sqlmodel import Session, func, select
 
 from arm.generator import get_or_generate_arm
-from arm.schema import MerchantImportRequest, PolicyUpdateRequest
-from auth.dependencies import (
-    assert_merchant_owner_or_admin,
-    get_current_user,
+from arm.schema import (
+    MerchantImportRequest,
+    MerchantUpdateRequest,
+    PolicyUpdateRequest,
+    ProductInput,
 )
+from auth.dependencies import assert_merchant_owner_or_admin, get_current_user
 from database import get_session
+from errors import APIError, ErrorCode
 from models.merchant import Merchant, Product
-from models.merchant_user import MerchantUser
+from models.merchant_user import MerchantUser, MerchantUserRole
 from models.user import User, UserRole
-from utils.time import utc_now
+from utils.time import iso_utc, utc_now
 
 router = APIRouter()
 
 
-class ProductOut(BaseModel):
-    product_id: str
-    name: str
-    category: str
-    price_inr: int
-    inventory_count: int
-    availability: bool
-    delivery_sla_days_min: int
-    delivery_sla_days_max: int
-    return_policy: str
-    merchant_rating: float
-    description: str
+def _get_merchant(session: Session, merchant_id: str) -> Merchant:
+    merchant = session.exec(select(Merchant).where(Merchant.merchant_id == merchant_id)).first()
+    if not merchant:
+        raise APIError(ErrorCode.MERCHANT_NOT_FOUND, "Merchant not found.", 404)
+    return merchant
 
 
-class MerchantOut(BaseModel):
-    merchant_id: str
-    name: str
-    currency: str
-    description: str
-    category: str
-    max_autonomous_spend_inr: int
-    approval_threshold_inr: int
-    restricted_categories: list[str]
-    refund_authority: str
-    is_active: bool
-    product_count: int
+def _get_managed_merchant(session: Session, merchant_id: str, user: User) -> Merchant:
+    merchant = _get_merchant(session, merchant_id)
+    assert_merchant_owner_or_admin(merchant_id, user, session)
+    return merchant
+
+
+def _get_product(session: Session, merchant_id: str, product_id: str) -> Product | None:
+    return session.exec(
+        select(Product).where(Product.product_id == product_id, Product.merchant_id == merchant_id)
+    ).first()
+
+
+def _product_out(p: Product) -> dict:
+    return {
+        "product_id": p.product_id,
+        "name": p.name,
+        "category": p.category,
+        "price_inr": p.price_inr,
+        "inventory_count": p.inventory_count,
+        "availability": p.availability,
+        "delivery_sla_days": [p.delivery_sla_days_min, p.delivery_sla_days_max],
+        "return_policy": p.return_policy,
+        "merchant_rating": p.merchant_rating,
+        "description": p.description,
+        "image_url": p.image_url,
+    }
+
+
+def _merchant_out(m: Merchant) -> dict:
+    return {
+        "merchant_id": m.merchant_id,
+        "name": m.name,
+        "currency": m.currency,
+        "description": m.description,
+        "category": m.category,
+        "logo_url": m.logo_url,
+        "max_autonomous_spend_inr": m.max_autonomous_spend_inr,
+        "approval_threshold_inr": m.approval_threshold_inr,
+        "restricted_categories": m.get_restricted_categories(),
+        "refund_authority": m.refund_authority,
+        "is_active": m.is_active,
+    }
+
+
+def _save_product(session: Session, merchant_id: str, data: ProductInput, user: User) -> Product:
+    """Create or update. On an update, fields left out keep their current value."""
+    product = _get_product(session, merchant_id, data.product_id)
+    fields = data.model_dump(exclude_unset=product is not None)
+    if user.role != UserRole.PLATFORM_ADMIN:
+        fields.pop("merchant_rating", None)  # ratings affect ranking, so merchants can't set their own
+    if delivery := fields.pop("delivery_sla_days", None):
+        fields["delivery_sla_days_min"], fields["delivery_sla_days_max"] = delivery
+    if product is None:
+        product = Product(merchant_id=merchant_id, **fields)
+    else:
+        for name, value in fields.items():
+            setattr(product, name, value)
+        product.updated_at = utc_now()
+    session.add(product)
+    return product
 
 
 @router.post("/import", summary="Import merchant catalog and generate ARM")
-async def import_merchant(
+def import_merchant(
     request: MerchantImportRequest,
     session: Session = Depends(get_session),
-    current_user: User = Depends(get_current_user),
+    user: User = Depends(get_current_user),
 ):
     """
-    Import or update a merchant catalog. Generates ARM automatically.
-    C3 FIX: Requires authentication. Only MERCHANT_OWNER, MERCHANT_ADMIN,
-    or PLATFORM_ADMIN can import catalogs.
+    Create or update a merchant and its catalog. Invalid products are skipped and
+    listed in `errors`; the rest are saved. Whoever creates a merchant owns it.
     """
-    # Verify the user has permission to manage this merchant
-    allowed_roles = {UserRole.MERCHANT_OWNER, UserRole.MERCHANT_ADMIN, UserRole.PLATFORM_ADMIN}
-    if current_user.role not in allowed_roles:
-        raise HTTPException(status_code=403, detail="Only merchant owners/admins can import catalogs")
+    if user.role not in (UserRole.MERCHANT_OWNER, UserRole.MERCHANT_ADMIN, UserRole.PLATFORM_ADMIN):
+        raise APIError(ErrorCode.FORBIDDEN, "Only merchant owners and admins can import catalogs.", 403)
 
-    # For non-PLATFORM_ADMIN, verify merchant access
-    if current_user.role != UserRole.PLATFORM_ADMIN:
-        # Check if merchant exists and user has access
-        existing_merchant = session.exec(
-            select(Merchant).where(Merchant.merchant_id == request.merchant_id)
-        ).first()
-        if existing_merchant:
-            assert_merchant_owner_or_admin(request.merchant_id, current_user, session)
-        # If merchant doesn't exist yet, creating a new one is allowed for MERCHANT_OWNER
-
-    # Upsert merchant
-    merchant = session.exec(
-        select(Merchant).where(Merchant.merchant_id == request.merchant_id)
-    ).first()
-
-    if not merchant:
-        merchant = Merchant(merchant_id=request.merchant_id)
+    merchant = session.exec(select(Merchant).where(Merchant.merchant_id == request.merchant_id)).first()
+    if merchant:
+        assert_merchant_owner_or_admin(request.merchant_id, user, session)
+    else:
+        merchant = Merchant(merchant_id=request.merchant_id, name=request.merchant_name)
+        session.add(merchant)
+        session.flush()
+        if user.role != UserRole.PLATFORM_ADMIN:
+            session.add(MerchantUser(
+                merchant_id=merchant.merchant_id, user_id=user.user_id, role=MerchantUserRole.OWNER,
+            ))
 
     merchant.name = request.merchant_name
     merchant.currency = request.currency
     merchant.description = request.description
     merchant.category = request.category
-    merchant.max_autonomous_spend_inr = request.max_autonomous_spend_inr
-    merchant.approval_threshold_inr = request.approval_threshold_inr
-    merchant.restricted_categories = json.dumps(request.restricted_categories)
+    merchant.logo_url = request.logo_url or merchant.logo_url
+    if request.max_autonomous_spend_inr is not None:
+        merchant.max_autonomous_spend_inr = request.max_autonomous_spend_inr
+    if request.approval_threshold_inr is not None:
+        merchant.approval_threshold_inr = request.approval_threshold_inr
+    if request.restricted_categories is not None:
+        merchant.restricted_categories = json.dumps(request.restricted_categories)
+    if merchant.approval_threshold_inr < merchant.max_autonomous_spend_inr:
+        raise APIError(
+            ErrorCode.VALIDATION, "approval_threshold_inr must be at least max_autonomous_spend_inr.", 422,
+        )
     merchant.updated_at = utc_now()
 
-    session.add(merchant)
-    session.commit()
-    session.refresh(merchant)
-
-    # If this is a new merchant and the user is MERCHANT_OWNER, create membership
-    if current_user.role in {UserRole.MERCHANT_OWNER, UserRole.MERCHANT_ADMIN}:
-        existing_membership = session.exec(
-            select(MerchantUser).where(
-                MerchantUser.merchant_id == request.merchant_id,
-                MerchantUser.user_id == current_user.user_id,
-            )
-        ).first()
-        if not existing_membership:
-            from models.merchant_user import MerchantUserRole
-            membership = MerchantUser(
-                merchant_id=request.merchant_id,
-                user_id=current_user.user_id,
-                role=MerchantUserRole.OWNER if current_user.role == UserRole.MERCHANT_OWNER else MerchantUserRole.ADMIN,
-            )
-            session.add(membership)
-            session.commit()
-
-    # Import products
-    imported, errors = [], []
-    for p_data in request.products:
+    imported, errors = 0, []
+    for row in request.products:
         try:
-            required = ["product_id", "name", "price_inr", "category"]
-            missing = [f for f in required if f not in p_data]
-            if missing:
-                errors.append({"product_id": p_data.get("product_id", "?"), "error": f"Missing: {missing}"})
-                continue
-
-            existing = session.exec(
-                select(Product).where(
-                    Product.product_id == p_data["product_id"],
-                    Product.merchant_id == request.merchant_id
-                )
-            ).first()
-
-            if not existing:
-                existing = Product(
-                    product_id=p_data["product_id"],
-                    merchant_id=request.merchant_id
-                )
-
-            delivery_days = p_data.get("delivery_sla_days", [1, 3])
-            existing.name = p_data["name"]
-            existing.category = p_data["category"]
-            existing.price_inr = int(p_data["price_inr"])
-            existing.inventory_count = p_data.get("inventory_count", 10)
-            existing.availability = p_data.get("availability", True)
-            existing.delivery_sla_days_min = delivery_days[0] if isinstance(delivery_days, list) else delivery_days
-            existing.delivery_sla_days_max = delivery_days[-1] if isinstance(delivery_days, list) else delivery_days
-            existing.return_policy = p_data.get("return_policy", "7_days")
-            existing.merchant_rating = float(p_data.get("merchant_rating", 4.0))
-            existing.description = p_data.get("description", "")
-            existing.image_url = p_data.get("image_url", "")
-            # M4 FIX: payment_link_id removed — payment links are per-transaction, not per-product
-            existing.updated_at = utc_now()
-
-            session.add(existing)
-            imported.append(p_data["product_id"])
-        except Exception as e:
-            errors.append({"product_id": p_data.get("product_id", "?"), "error": str(e)})
-
+            _save_product(session, merchant.merchant_id, ProductInput.model_validate(row), user)
+            session.flush()
+            imported += 1
+        except ValidationError as e:
+            errors.append({
+                "product_id": str(row.get("product_id", "?"))[:64],
+                "error": "; ".join(f"{'.'.join(map(str, d['loc']))}: {d['msg']}" for d in e.errors()),
+            })
     session.commit()
 
-    # Generate ARM
-    arm = get_or_generate_arm(request.merchant_id, session)
-
+    arm = get_or_generate_arm(request.merchant_id, session, force_refresh=True)
     return {
-        "success": True,
+        "success": not errors,
         "merchant_id": request.merchant_id,
-        "products_imported": len(imported),
+        "products_imported": imported,
         "errors": errors,
         "arm_generated": arm is not None,
     }
 
 
+@router.get("/mine", summary="Merchants you belong to, with policies (all of them for platform admins)")
+def list_my_merchants(session: Session = Depends(get_session), user: User = Depends(get_current_user)):
+    if user.role == UserRole.PLATFORM_ADMIN:
+        rows = [(m, MerchantUserRole.ADMIN) for m in session.exec(select(Merchant).order_by(Merchant.name)).all()]
+    else:
+        rows = list(session.exec(
+            select(Merchant, MerchantUser.role)
+            .where(MerchantUser.merchant_id == Merchant.merchant_id, MerchantUser.user_id == user.user_id)
+            .order_by(Merchant.name)
+        ).all())
+    counts = _product_counts(session, [m.merchant_id for m, _ in rows])
+    return {"merchants": [
+        {**_merchant_out(m), "role": role, "product_count": counts.get(m.merchant_id, 0),
+         "created_at": iso_utc(m.created_at)}
+        for m, role in rows
+    ]}
+
+
+def _product_counts(session: Session, merchant_ids: list[str]) -> dict[str, int]:
+    return dict(session.exec(
+        select(Product.merchant_id, func.count()).where(Product.merchant_id.in_(merchant_ids))
+        .group_by(Product.merchant_id)
+    ).all())
+
+
 @router.get("/", summary="List all merchants")
-async def list_merchants(
+def list_merchants(
     session: Session = Depends(get_session),
     category: str | None = Query(default=None, description="Filter by merchant category"),
     active_only: bool = Query(default=True, description="Only show active merchants"),
     limit: int = Query(default=20, ge=1, le=100, description="Max results"),
     offset: int = Query(default=0, ge=0, description="Pagination offset"),
 ):
-    """
-    Public catalog endpoint — lists active merchants.
-    Phase 10: DB-side filtering, pagination, sensitive fields removed.
-    """
-    from sqlalchemy import func
-
+    """Public catalog. Spending policies are left out of the list (Phase 10)."""
     query = select(Merchant)
     if active_only:
         query = query.where(Merchant.is_active.is_(True))
     if category:
-        query = query.where(Merchant.category == category)
-    query = query.offset(offset).limit(limit)
-
-    merchants = session.exec(query).all()
-
-    # DB-side product count via subquery per merchant
-    result = []
-    for m in merchants:
-        product_count = session.exec(
-            select(func.count()).where(Product.merchant_id == m.merchant_id)
-        ).one()
-        result.append({
-            "merchant_id": m.merchant_id,
-            "name": m.name,
-            "currency": m.currency,
-            "description": m.description,
-            "category": m.category,
-            "is_active": m.is_active,
-            "product_count": product_count,
-        })
+        query = query.where(func.lower(Merchant.category) == category.lower())
+    total = session.exec(select(func.count()).select_from(query.subquery())).one()
+    merchants = session.exec(query.order_by(Merchant.id).offset(offset).limit(limit)).all()
+    counts = _product_counts(session, [m.merchant_id for m in merchants])
     return {
-        "merchants": result,
+        "merchants": [
+            {
+                "merchant_id": m.merchant_id,
+                "name": m.name,
+                "currency": m.currency,
+                "description": m.description,
+                "category": m.category,
+                "is_active": m.is_active,
+                "product_count": counts.get(m.merchant_id, 0),
+            }
+            for m in merchants
+        ],
         "limit": limit,
         "offset": offset,
-        "count": len(result),
+        "count": len(merchants),
+        "total": total,
     }
 
 
 @router.get("/{merchant_id}/arm", summary="Get ARM manifest for a merchant")
-async def get_arm(merchant_id: str, session: Session = Depends(get_session)):
+def get_arm(merchant_id: str, session: Session = Depends(get_session)):
     arm = get_or_generate_arm(merchant_id, session)
     if not arm:
-        raise HTTPException(status_code=404, detail="Merchant not found")
+        raise APIError(ErrorCode.MERCHANT_NOT_FOUND, "Merchant not found.", 404)
     return arm.model_dump()
 
 
 @router.get("/{merchant_id}", summary="Get merchant details")
-async def get_merchant(merchant_id: str, session: Session = Depends(get_session)):
-    merchant = session.exec(
-        select(Merchant).where(Merchant.merchant_id == merchant_id)
-    ).first()
-    if not merchant:
-        raise HTTPException(status_code=404, detail="Merchant not found")
+def get_merchant(merchant_id: str, session: Session = Depends(get_session)):
+    merchant = _get_merchant(session, merchant_id)
+    products = session.exec(select(Product).where(Product.merchant_id == merchant_id).order_by(Product.id)).all()
+    return {**_merchant_out(merchant), "products": [_product_out(p) for p in products]}
 
-    products = session.exec(
-        select(Product).where(Product.merchant_id == merchant_id)
-    ).all()
 
-    return {
-        "merchant_id": merchant.merchant_id,
-        "name": merchant.name,
-        "currency": merchant.currency,
-        "description": merchant.description,
-        "category": merchant.category,
-        "max_autonomous_spend_inr": merchant.max_autonomous_spend_inr,
-        "approval_threshold_inr": merchant.approval_threshold_inr,
-        "restricted_categories": merchant.get_restricted_categories(),
-        "refund_authority": merchant.refund_authority,
-        "is_active": merchant.is_active,
-        "products": [
-            {
-                "product_id": p.product_id,
-                "name": p.name,
-                "category": p.category,
-                "price_inr": p.price_inr,
-                "inventory_count": p.inventory_count,
-                "availability": p.availability,
-                "delivery_sla_days": [p.delivery_sla_days_min, p.delivery_sla_days_max],
-                "return_policy": p.return_policy,
-                "merchant_rating": p.merchant_rating,
-                "description": p.description,
-            }
-            for p in products
-        ]
-    }
+@router.patch("/{merchant_id}", summary="Update store details, or pause and resume sales")
+def update_merchant(
+    merchant_id: str,
+    request: MerchantUpdateRequest,
+    session: Session = Depends(get_session),
+    user: User = Depends(get_current_user),
+):
+    merchant = _get_managed_merchant(session, merchant_id, user)
+    for name, value in request.model_dump(exclude_none=True).items():
+        setattr(merchant, name, value)
+    merchant.updated_at = utc_now()
+    session.add(merchant)
+    session.commit()
+    get_or_generate_arm(merchant_id, session, force_refresh=True)
+    return _merchant_out(merchant)
 
 
 @router.put("/{merchant_id}/policy", summary="Update merchant agent policy")
-async def update_policy(
+def update_policy(
     merchant_id: str,
     request: PolicyUpdateRequest,
     session: Session = Depends(get_session),
-    current_user: User = Depends(get_current_user),
+    user: User = Depends(get_current_user),
 ):
-    """
-    H2 FIX: Changed from get_optional_user to get_current_user.
-    Authentication is ALWAYS required for policy mutation.
-    """
-    merchant = session.exec(
-        select(Merchant).where(Merchant.merchant_id == merchant_id)
-    ).first()
-    if not merchant:
-        raise HTTPException(status_code=404, detail="Merchant not found")
-
-    # Tenant isolation: only merchant owners/admins may change policy
-    assert_merchant_owner_or_admin(merchant_id, current_user, session)
-
+    merchant = _get_managed_merchant(session, merchant_id, user)
     merchant.max_autonomous_spend_inr = request.max_autonomous_spend_inr
     merchant.approval_threshold_inr = request.approval_threshold_inr
     merchant.set_restricted_categories(request.restricted_categories)
     merchant.refund_authority = request.refund_authority
     merchant.updated_at = utc_now()
-
     session.add(merchant)
     session.commit()
-
-    # Regenerate ARM
-    get_or_generate_arm(merchant_id, session)
-
+    get_or_generate_arm(merchant_id, session, force_refresh=True)
     return {"success": True, "merchant_id": merchant_id, "policy_updated": True}
+
+
+@router.put("/{merchant_id}/products/{product_id}", summary="Add or update one product")
+def save_product(
+    merchant_id: str,
+    product_id: str,
+    request: ProductInput,
+    session: Session = Depends(get_session),
+    user: User = Depends(get_current_user),
+):
+    if request.product_id != product_id:
+        raise APIError(ErrorCode.VALIDATION, "product_id does not match the address.", 422)
+    _get_managed_merchant(session, merchant_id, user)
+    product = _save_product(session, merchant_id, request, user)
+    session.commit()
+    get_or_generate_arm(merchant_id, session, force_refresh=True)
+    return _product_out(product)
+
+
+@router.delete("/{merchant_id}/products/{product_id}", summary="Remove a product from the catalog")
+def delete_product(
+    merchant_id: str,
+    product_id: str,
+    session: Session = Depends(get_session),
+    user: User = Depends(get_current_user),
+):
+    """Past orders and receipts keep their own copy of the name and price."""
+    _get_managed_merchant(session, merchant_id, user)
+    product = _get_product(session, merchant_id, product_id)
+    if not product:
+        raise APIError(ErrorCode.PRODUCT_NOT_FOUND, "Product not found.", 404)
+    session.delete(product)
+    session.commit()
+    get_or_generate_arm(merchant_id, session, force_refresh=True)
+    return {"success": True, "product_id": product_id}

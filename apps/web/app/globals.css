@@ -2,7 +2,6 @@
 
 @tailwind base;
 @tailwind components;
-@tailwind utilities;
 
 /* ═══════════════════════════════════════════════════════════════════════════
    AgentSetu Design System — Sea Green / Mint / Liquid Glass
@@ -522,3 +521,6 @@ body {
     animation: none;
   }
 }
+
+/* Last, so that a utility such as pl-11 or text-xs can adjust the components above. */
+@tailwind utilities;

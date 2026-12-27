@@ -3,14 +3,17 @@
 import { useState, useRef, useEffect, Suspense } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Send, Loader2, ArrowRight, History, Sparkles, Package, Shield, Settings } from 'lucide-react'
-import toast from 'react-hot-toast'
+import { Loader2, History, Sparkles, Package, Settings, FileText, Store, LogOut } from 'lucide-react'
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
-import { transactionsApi, paymentsApi, extractErrorMessage, type Product, type IntentResponse } from '@/lib/api'
+import {
+  buyerApi, extractApiError, extractErrorMessage, paymentsApi, transactionsApi,
+  type BuyerPolicy, type Constraints, type Product,
+} from '@/lib/api'
+import { deliveryText, inr, returnText } from '@/lib/orders'
 import { useAuth } from '@/lib/auth'
 import MerchantCard from '@/components/buyer/MerchantCard'
-import ApprovalSheet from '@/components/buyer/ApprovalSheet'
+import ApprovalSheet, { type PendingOrder } from '@/components/buyer/ApprovalSheet'
 import PaymentStatus from '@/components/buyer/PaymentStatus'
 import ConstraintChips from '@/components/buyer/ConstraintChips'
 import AmbientBackground from '@/components/ui/AmbientBackground'
@@ -25,14 +28,21 @@ const AgentSetuOrb = dynamic(() => import('@/components/agent/AgentSetuOrb'), {
   ),
 })
 
-type Step = 'idle' | 'parsing' | 'discovering' | 'comparing' | 'selecting' | 'policy' | 'approving' | 'paying' | 'done' | 'failed'
+/** What the agent is doing. Finished orders stay in the chat, so a new request can start at any time. */
+type Step = 'idle' | 'searching' | 'choosing' | 'checking' | 'approving' | 'confirming' | 'paying' | 'done' | 'failed'
+
+/** Cards belong to one transaction. Only the current one's can be used. */
+type Card =
+  | { type: 'candidates'; txn: string; candidates: Product[]; constraints: Constraints }
+  | { type: 'approval'; txn: string; order: PendingOrder; canGoBack: boolean }
+  | { type: 'payment'; txn: string }
+  | { type: 'blocked'; reasons: string[] }
 
 interface ChatMessage {
-  id: string
+  id: number
   role: 'user' | 'agent'
   content: string
-  timestamp: Date
-  data?: any
+  card?: Card
 }
 
 const QUICK_INTENTS = [
@@ -42,216 +52,218 @@ const QUICK_INTENTS = [
   { emoji: '🚀', label: 'Fast delivery', text: 'Garam masala under ₹200, deliver in 3 days' },
 ]
 
-const STEP_TO_ORB: Record<Step, 'idle' | 'thinking' | 'processing' | 'success' | 'error' | 'payment' | 'approval'> = {
-  idle: 'idle',
-  parsing: 'thinking',
-  discovering: 'processing',
-  comparing: 'idle',
-  selecting: 'processing',
-  policy: 'processing',
-  approving: 'approval',
-  paying: 'payment',
-  done: 'success',
-  failed: 'error',
+const STEP_INFO: Record<Step, {
+  orb: 'idle' | 'thinking' | 'processing' | 'success' | 'error' | 'payment' | 'approval'
+  label: string
+  loading?: string
+}> = {
+  idle: { orb: 'idle', label: 'Ready' },
+  searching: { orb: 'thinking', label: 'Searching…', loading: 'Searching merchants…' },
+  choosing: { orb: 'idle', label: 'Choose a product' },
+  checking: { orb: 'processing', label: 'Checking…', loading: 'Checking your spending rules…' },
+  approving: { orb: 'approval', label: 'Waiting for your approval' },
+  confirming: { orb: 'processing', label: 'Working…', loading: 'One moment…' },
+  paying: { orb: 'payment', label: 'Waiting for payment' },
+  done: { orb: 'success', label: 'Paid' },
+  failed: { orb: 'error', label: 'Not completed' },
 }
 
 /* ── Rail icons ─────────────────────────────────────────────── */
 const railItems = [
-  { icon: Sparkles, label: 'AI', href: '/buyer', active: true },
-  { icon: Package, label: 'Orders', href: '/buyer/orders', active: false },
-  { icon: Shield, label: 'Policy', href: '/merchant/policy', active: false },
-  { icon: Settings, label: 'Settings', href: '/merchant', active: false },
+  { icon: Sparkles, label: 'Shop', href: '/buyer' },
+  { icon: Package, label: 'Orders', href: '/buyer/orders' },
+  { icon: FileText, label: 'Audit', href: '/audit' },
+  { icon: Settings, label: 'Spending limits and account', href: '/settings' },
 ]
 
 function BuyerContent() {
-  const { user, isDemoMode } = useAuth()
+  const { user, isDemoMode, logout } = useAuth()
   const searchParams = useSearchParams()
   const initialIntent = searchParams.get('intent')
+  const resumeTxn = searchParams.get('txn')
 
-  const [input, setInput] = useState('')
   const [step, setStep] = useState<Step>('idle')
   const [messages, setMessages] = useState<ChatMessage[]>([])
-  const [intentResult, setIntentResult] = useState<IntentResponse | null>(null)
-  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null)
-  const [policyResult, setPolicyResult] = useState<any>(null)
-  const [paymentResult, setPaymentResult] = useState<any>(null)
-  const [currentTxnId, setCurrentTxnId] = useState<string | null>(null)
+  const [currentTxn, setCurrentTxn] = useState<string | null>(null)
+  const [policy, setPolicy] = useState<BuyerPolicy | null>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
-  const processedIntent = useRef(false)
+  const started = useRef(false)
+  const nextId = useRef(0)
 
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }
+  useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [messages, step])
 
-  useEffect(() => { scrollToBottom() }, [messages])
+  useEffect(() => { document.title = 'Shop · AgentSetu' }, [])
 
-  // Process initial intent from landing page
+  const refreshPolicy = () => { buyerApi.getPolicy().then(setPolicy).catch(() => {}) }
+
+  const say = (role: 'user' | 'agent', content: string, card?: Card) =>
+    setMessages(prev => [...prev, { id: nextId.current++, role, content, card }])
+
+  // Start from a link: a request typed on the landing page, or an order to continue.
   useEffect(() => {
-    if (initialIntent && !processedIntent.current) {
-      processedIntent.current = true
-      handleSubmit(initialIntent)
-    }
+    if (!user || started.current) return
+    started.current = true
+    refreshPolicy()
+    if (initialIntent || resumeTxn) window.history.replaceState(null, '', '/buyer') // reloading must not repeat it
+    if (resumeTxn) resume(resumeTxn)
+    else if (initialIntent) handleSubmit(initialIntent)
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialIntent])
+  }, [user])
 
-  const addMessage = (role: 'user' | 'agent', content: string, data?: any) => {
-    setMessages(prev => [...prev, {
-      id: Math.random().toString(36).slice(2),
-      role,
-      content,
-      timestamp: new Date(),
-      data,
-    }])
-  }
-
-  const handleSubmit = async (text?: string) => {
-    const query = typeof text === 'string' ? text : input.trim()
-    if (!query || step !== 'idle') return
-
-    setInput('')
-    addMessage('user', query)
-    setStep('parsing')
-
+  const handleSubmit = async (query: string) => {
+    say('user', query)
+    setCurrentTxn(null)
+    setStep('searching')
     try {
-      addMessage('agent', 'Searching merchants across the registry…')
-      setStep('discovering')
-
       const result = await transactionsApi.processIntent(query)
-      setIntentResult(result)
-      setCurrentTxnId(result.transaction_id)
-
-      setMessages(prev => prev.filter(m => m.content !== 'Searching merchants across the registry…'))
-
-      if (result.no_results || result.candidates.length === 0) {
-        addMessage('agent',
-          result.relaxation_hint ||
-          'No merchants match all your constraints. Try relaxing your budget or delivery preference.',
-          { type: 'no_results' }
-        )
+      if (result.no_results) {
+        say('agent', result.relaxation_hint || 'Nothing matches. Try a higher budget or a longer delivery time.')
         setStep('idle')
         return
       }
-
-      addMessage('agent', result.explanation || `Found ${result.total_found} matching products.`, {
-        type: 'candidates',
-        candidates: result.candidates,
-        constraints: result.constraints,
+      setCurrentTxn(result.transaction_id)
+      say('agent', result.explanation || `I found ${result.total_found} matching products.`, {
+        type: 'candidates', txn: result.transaction_id,
+        candidates: result.candidates, constraints: result.constraints,
       })
-      setStep('comparing')
-
-    } catch (err: any) {
-      const msg = extractErrorMessage(err, 'Failed to process your request.')
-      toast.error(msg)
-      addMessage('agent', msg)
-      setStep('idle')
-    }
-  }
-
-  const handleSelectProduct = async (product: Product) => {
-    if (!currentTxnId) return
-    setSelectedProduct(product)
-    setStep('policy')
-
-    try {
-      await transactionsApi.select(currentTxnId, product.product_id, product.merchant_id!)
-
-      const policy = await transactionsApi.evaluatePolicy({
-        merchant_id: product.merchant_id!,
-        product_id: product.product_id,
-        amount_inr: product.price_inr,
-      })
-      setPolicyResult(policy)
-
-      if (policy.is_denied) {
-        addMessage('agent', policy.message, { type: 'denied', policy })
-        setStep('idle')
-        return
-      }
-
-      if (policy.needs_approval) {
-        addMessage('agent',
-          `This transaction (₹${product.price_inr}) exceeds the autonomous limit of ₹${policy.requires_approval_above}. Your approval is required to proceed.`,
-          { type: 'needs_approval', product, policy }
-        )
-        setStep('approving')
-        return
-      }
-
-      setStep('paying')
-      await handleCreatePayment(false)
-
-    } catch (err: any) {
-      const msg = extractErrorMessage(err, 'Policy evaluation failed.')
-      toast.error(msg)
-      addMessage('agent', msg)
-      setStep('idle')
-    }
-  }
-
-  const handleApprove = async () => {
-    if (!currentTxnId) return
-    setStep('paying')
-
-    try {
-      await transactionsApi.approve(currentTxnId)
-      addMessage('agent', 'Your approval has been recorded. Creating payment link…')
-      await handleCreatePayment(true)
+      setStep('choosing')
     } catch (err) {
-      const msg = extractErrorMessage(err, 'Approval failed.')
-      toast.error(msg)
+      say('agent', extractErrorMessage(err, 'Could not process your request.'))
       setStep('idle')
     }
   }
 
-  const handleCreatePayment = async (wasApproved: boolean) => {
-    if (!currentTxnId) return
-
+  const resume = async (txnId: string) => {
+    setStep('checking')
     try {
-      const payment = await paymentsApi.createPaymentLink(currentTxnId)
-      setPaymentResult(payment)
+      const order = await transactionsApi.get(txnId)
+      say('user', order.buyer_intent)
+      setCurrentTxn(txnId)
+      if (order.razorpay_payment_link_id) {
+        say('agent', 'Here is your order.', { type: 'payment', txn: txnId })
+        setStep('paying')
+      } else if (['CANCELLED', 'RECOVERY_PROPOSED'].includes(order.state)) {
+        say('agent', order.failure_reason === 'cancelled_by_user'
+          ? 'This order was cancelled. Tell me what you want to buy.'
+          : order.failure_reason || 'This order is closed.')
+        setStep('idle')
+      } else {
+        const candidates = order.candidates.slice(0, 3)
+        if (candidates.length) {
+          say('agent', 'These are the products I found.', {
+            type: 'candidates', txn: txnId, candidates, constraints: order.parsed_constraints,
+          })
+        }
+        if (order.product_id && order.amount_inr) {
+          const product = order.candidates.find(c =>
+            c.product_id === order.product_id && c.merchant_id === order.merchant_id)
+          askApproval(txnId, {
+            product_name: order.product_name || '', merchant_name: order.merchant_name || '',
+            amount_inr: order.amount_inr, quantity: order.quantity,
+            delivery: product && deliveryText(product.delivery_sla_days_min, product.delivery_sla_days_max),
+            returns: product && returnText(product.return_policy),
+          }, candidates.length > 0)
+        } else {
+          setStep('choosing')
+        }
+      }
+    } catch (err) {
+      say('agent', extractErrorMessage(err, 'Could not open that order.'))
+      setStep('idle')
+    }
+  }
 
-      if (payment.needs_approval) {
-        addMessage('agent', payment.message, { type: 'needs_approval' })
-        setStep('approving')
+  const askApproval = (txn: string, order: PendingOrder, canGoBack = true) => {
+    say('agent', `Please review this ${inr(order.amount_inr)} purchase.`, { type: 'approval', txn, order, canGoBack })
+    setStep('approving')
+  }
+
+  const handleSelect = async (txn: string, product: Product, quantity: number) => {
+    setStep('checking')
+    try {
+      const selection = await transactionsApi.select(txn, product, quantity)
+      if (selection.policy.is_denied) {
+        say('agent', `${selection.policy.message} You can choose another product or a smaller quantity.`,
+          { type: 'blocked', reasons: selection.policy.reason_codes })
+        setStep('choosing')
         return
       }
-
-      addMessage('agent', 'Payment link created. Complete your purchase securely.', {
-        type: 'payment_ready',
-        payment,
-        product: selectedProduct,
-      })
-      setStep('done')
-
-    } catch (err: any) {
-      const detail = err.response?.data?.detail
-      if (typeof detail === 'object' && detail?.blocked) {
-        addMessage('agent', `Payment blocked: ${detail.reason}`, { type: 'blocked', detail })
-      } else if (typeof detail === 'object' && detail?.payment_failed) {
-        addMessage('agent',
-          'Payment did not complete. Your transaction is held safely — no retry has been attempted.',
-          { type: 'payment_failed' }
-        )
-      } else {
-        addMessage('agent', `Payment failed: ${err.message}`)
+      const order: PendingOrder = {
+        product_name: product.name, merchant_name: product.merchant_name,
+        amount_inr: selection.amount_inr, quantity,
+        delivery: deliveryText(product.delivery_sla_days_min, product.delivery_sla_days_max),
+        returns: returnText(product.return_policy),
+        message: selection.policy.message,
       }
-      setStep('failed')
+      if (selection.policy.needs_approval) askApproval(txn, order)
+      else await pay(txn, order)
+    } catch (err) {
+      say('agent', extractErrorMessage(err, 'Could not select that product.'))
+      setStep('choosing')
     }
+  }
+
+  const handleApprove = async (txn: string, order: PendingOrder) => {
+    setStep('confirming')
+    try {
+      const { state } = await transactionsApi.get(txn)
+      if (state !== 'APPROVED') await transactionsApi.approve(txn)
+      await pay(txn, order)
+    } catch (err) {
+      say('agent', extractErrorMessage(err, 'Could not record your approval.'))
+      setStep('approving')
+    }
+  }
+
+  const pay = async (txn: string, order: PendingOrder) => {
+    try {
+      const link = await paymentsApi.createPaymentLink(txn)
+      if (link.needs_approval) {
+        askApproval(txn, { ...order, amount_inr: link.amount_inr, message: link.message })
+        return
+      }
+      say('agent', 'Your payment link is ready.', { type: 'payment', txn })
+      setStep('paying')
+    } catch (err) {
+      const error = extractApiError(err)
+      say('agent', extractErrorMessage(err, 'Could not create the payment link.'),
+        error?.code === 'POLICY_BLOCKED'
+          ? { type: 'blocked', reasons: (error.details?.reason_codes as string[]) || [] } : undefined)
+      if (error?.code === 'PRICE_CHANGED') askApproval(txn, { ...order, amount_inr: Number(error.details?.new_price_inr) })
+      else if (error?.code === 'INVENTORY_CHANGED') setStep('choosing')
+      else if (error?.code === 'PAYMENT_FAILED') setStep('approving')
+      else setStep('failed')
+    }
+  }
+
+  const handleCancel = async (txn: string) => {
+    setStep('confirming')
+    try {
+      await paymentsApi.cancel(txn)
+      say('agent', 'Order cancelled. Nothing was charged.')
+      setCurrentTxn(null)
+      setStep('idle')
+    } catch (err) {
+      say('agent', extractErrorMessage(err, 'Could not cancel the order.'))
+      setStep('approving')
+    }
+  }
+
+  const handleSettled = (txn: string, state: string) => {
+    refreshPolicy()
+    if (txn === currentTxn) setStep(state === 'RECEIPT_ISSUED' ? 'done' : 'failed')
   }
 
   const handleReset = () => {
     setStep('idle')
-    setIntentResult(null)
-    setSelectedProduct(null)
-    setPolicyResult(null)
-    setPaymentResult(null)
-    setCurrentTxnId(null)
+    setCurrentTxn(null)
     setMessages([])
   }
 
-  const isLoading = ['parsing', 'discovering', 'policy', 'paying'].includes(step)
-  const orbStatus = STEP_TO_ORB[step]
+  const { orb: orbStatus, label: stepLabel, loading: loadingText } = STEP_INFO[step]
+  const isLoading = !!loadingText
   const hasMessages = messages.length > 0
+  const lastApproval = messages.filter(m => m.card?.type === 'approval').at(-1)?.id
 
   // Greeting
   const hour = new Date().getHours()
@@ -263,8 +275,8 @@ function BuyerContent() {
       {/* Demo mode banner */}
       {isDemoMode && (
         <div className="flex-shrink-0 bg-gradient-to-r from-[var(--sea-green)] to-[var(--mint)] text-white text-center text-xs py-1.5 px-4 flex items-center justify-center gap-3 relative z-50">
-          <span>🎮 Demo Mode — one-time access</span>
-          <Link href="/auth" className="underline font-semibold">Sign up for full access →</Link>
+          <span>🎮 Demo mode</span>
+          <Link href="/auth?mode=signup" className="underline font-semibold">Create a free account →</Link>
         </div>
       )}
       <div className="flex-1 flex overflow-hidden relative">
@@ -282,7 +294,7 @@ function BuyerContent() {
           </div>
         </Link>
 
-        {railItems.map(item => {
+        {[...railItems, ...(user && user.role !== 'BUYER' ? [{ icon: Store, label: 'Merchant console', href: '/merchant' }] : [])].map(item => {
           const Icon = item.icon
           return (
             <Link
@@ -291,12 +303,12 @@ function BuyerContent() {
               className={`
                 group relative w-10 h-10 flex items-center justify-center
                 rounded-xl transition-all duration-200
-                ${item.active
+                ${item.href === '/buyer'
                   ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                   : 'text-[var(--text-muted)] hover:text-[var(--accent)] hover:bg-[var(--accent-soft)]'
                 }
               `}
-              title={item.label}
+              aria-label={item.label}
             >
               <Icon size={18} />
               <span className="absolute left-14 px-2 py-1 rounded-lg bg-[var(--surface)] border border-[var(--border)] shadow-md text-[10px] font-medium text-[var(--text-primary)] opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity whitespace-nowrap">
@@ -310,22 +322,25 @@ function BuyerContent() {
       {/* ═══ MAIN ═══ */}
       <main className="flex-1 flex flex-col min-w-0 relative z-10">
         {/* ── Header ─────────────────────────────────────────── */}
-        <header className="flex items-center justify-between px-6 lg:px-8 py-4 relative z-20">
+        <header className="flex items-center justify-between px-4 sm:px-6 lg:px-8 py-4 relative z-20">
           {/* Mobile logo */}
           <div className="flex items-center gap-2 lg:hidden">
-            <Link href="/" className="w-8 h-8 rounded-xl bg-gradient-to-br from-[var(--mint)] to-[var(--sea-green)] flex items-center justify-center shadow-sm">
+            <Link href="/" aria-label="AgentSetu home" className="w-8 h-8 rounded-xl bg-gradient-to-br from-[var(--mint)] to-[var(--sea-green)] flex items-center justify-center shadow-sm">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
                 <circle cx="12" cy="12" r="5" fill="white" opacity="0.9"/>
                 <circle cx="12" cy="12" r="9" stroke="white" strokeWidth="1.5" opacity="0.5"/>
               </svg>
             </Link>
-            <span className="font-bold text-sm text-[var(--text-primary)]">AgentSetu</span>
+            <span className="hidden sm:inline font-bold text-sm text-[var(--text-primary)]">AgentSetu</span>
           </div>
 
           {/* Status */}
           <div className="hidden lg:flex items-center gap-2">
-            <div className="w-2 h-2 rounded-full bg-[var(--success)] animate-pulse" />
-            <span className="text-xs text-[var(--text-muted)] font-medium">Agent online</span>
+            {policy && (
+              <Link href="/settings" className="text-xs text-[var(--text-muted)] font-medium hover:text-[var(--accent)]">
+                {inr(policy.remaining_today_inr)} left of today&apos;s {inr(policy.daily_limit_inr)} limit
+              </Link>
+            )}
           </div>
 
           {/* Right */}
@@ -338,12 +353,18 @@ function BuyerContent() {
                 New
               </button>
             )}
+            <Link href="/settings" aria-label="Settings" className="btn-ghost text-xs py-2 px-3 rounded-xl lg:hidden">
+              <Settings size={13} />
+            </Link>
+            <button onClick={logout} aria-label="Sign out" title="Sign out" className="btn-ghost text-xs py-2 px-3 rounded-xl">
+              <LogOut size={13} />
+            </button>
           </div>
         </header>
 
         {/* ── Content area ───────────────────────────────────── */}
         <div className="flex-1 flex flex-col overflow-hidden">
-          <div className="flex-1 overflow-y-auto px-6 lg:px-8">
+          <div className="flex-1 overflow-y-auto px-4 sm:px-6 lg:px-8">
             <div className="max-w-2xl mx-auto w-full">
               {/* ── Empty state: orb + greeting + quick actions ─── */}
               {!hasMessages && (
@@ -398,13 +419,7 @@ function BuyerContent() {
                         step === 'failed' ? 'bg-[var(--danger)]' :
                         'bg-[var(--accent)]'
                       }`} />
-                      <span className="text-[10px] text-[var(--text-muted)] font-medium">
-                        {isLoading ? 'Processing…' :
-                         step === 'done' ? 'Complete' :
-                         step === 'failed' ? 'Failed' :
-                         step === 'approving' ? 'Awaiting approval' :
-                         'Ready'}
-                      </span>
+                      <span className="text-[10px] text-[var(--text-muted)] font-medium" aria-live="polite">{stepLabel}</span>
                     </div>
                   </div>
 
@@ -451,92 +466,60 @@ function BuyerContent() {
                                 </div>
                               </div>
 
-                              {/* Constraint chips */}
-                              {msg.data?.type === 'candidates' && msg.data?.constraints && (
-                                <div className="ml-9">
-                                  <ConstraintChips constraints={msg.data.constraints} />
-                                </div>
-                              )}
-
-                              {/* Product candidates */}
-                              {msg.data?.type === 'candidates' && msg.data?.candidates && (
+                              {msg.card?.type === 'candidates' && (
                                 <div className="ml-9 space-y-3">
-                                  {msg.data.candidates.slice(0, 3).map((p: Product, i: number) => (
-                                    <MerchantCard
-                                      key={p.product_id}
-                                      product={p}
-                                      rank={i}
-                                      isBest={i === 0}
-                                      disabled={step !== 'comparing'}
-                                      onSelect={handleSelectProduct}
+                                  <ConstraintChips constraints={msg.card.constraints} />
+                                  {msg.card.candidates.map((p, i) => {
+                                    const { txn, constraints } = msg.card as Extract<Card, { type: 'candidates' }>
+                                    return (
+                                      <MerchantCard
+                                        key={`${p.merchant_id}/${p.product_id}`}
+                                        product={p}
+                                        rank={i}
+                                        isBest={i === 0}
+                                        policy={policy}
+                                        initialQuantity={constraints.quantity || 1}
+                                        disabled={txn !== currentTxn || step !== 'choosing'}
+                                        onSelect={(product, quantity) => handleSelect(txn, product, quantity)}
+                                      />
+                                    )
+                                  })}
+                                </div>
+                              )}
+
+                              {msg.card?.type === 'approval' && msg.id === lastApproval && msg.card.txn === currentTxn
+                                && ['approving', 'confirming'].includes(step) && (() => {
+                                const { txn, order, canGoBack } = msg.card
+                                return (
+                                  <div className="ml-9">
+                                    <ApprovalSheet
+                                      order={order}
+                                      busy={step === 'confirming'}
+                                      onApprove={() => handleApprove(txn, order)}
+                                      onBack={canGoBack ? () => setStep('choosing') : undefined}
+                                      onCancel={() => handleCancel(txn)}
                                     />
+                                  </div>
+                                )
+                              })()}
+
+                              {msg.card?.type === 'payment' && (() => {
+                                const { txn } = msg.card
+                                return (
+                                  <div className="ml-9">
+                                    <PaymentStatus transactionId={txn} onSettled={state => handleSettled(txn, state)} />
+                                  </div>
+                                )
+                              })()}
+
+                              {msg.card?.type === 'blocked' && (
+                                <div className="ml-9 flex flex-wrap gap-1.5 items-center">
+                                  <span className="chip chip-danger">Blocked by policy</span>
+                                  {msg.card.reasons.map(code => (
+                                    <span key={code} className="text-xs bg-[var(--danger-bg)] text-[var(--danger)] border border-[var(--danger-border)] rounded-lg px-2 py-0.5 font-mono">
+                                      {code}
+                                    </span>
                                   ))}
-                                </div>
-                              )}
-
-                              {/* Approval sheet */}
-                              {msg.data?.type === 'needs_approval' && step === 'approving' && (
-                                <div className="ml-9">
-                                  <ApprovalSheet
-                                    product={selectedProduct!}
-                                    policyResult={policyResult}
-                                    onApprove={handleApprove}
-                                    onCancel={() => {
-                                      addMessage('agent', 'Transaction cancelled. No payment was attempted.')
-                                      setStep('idle')
-                                    }}
-                                  />
-                                </div>
-                              )}
-
-                              {/* Payment ready */}
-                              {msg.data?.type === 'payment_ready' && (
-                                <div className="ml-9">
-                                  <PaymentStatus
-                                    payment={msg.data.payment}
-                                    product={msg.data.product}
-                                    transactionId={currentTxnId!}
-                                    onVerify={async () => {
-                                      try {
-                                        const res = await paymentsApi.verify(currentTxnId!)
-                                        addMessage('agent',
-                                          res.state === 'RECEIPT_ISSUED'
-                                            ? 'Payment confirmed! Your receipt is ready.'
-                                            : res.recovery_message || 'Payment state updated.',
-                                          { type: 'verified', result: res }
-                                        )
-                                      } catch { toast.error('Verification failed') }
-                                    }}
-                                  />
-                                </div>
-                              )}
-
-                              {/* Policy denied */}
-                              {msg.data?.type === 'denied' && (
-                                <div className="ml-9 p-4 rounded-2xl border border-[var(--danger)]/20 bg-[var(--danger-bg)]">
-                                  <div className="flex items-center gap-2 mb-2">
-                                    <span className="chip chip-danger">Blocked</span>
-                                    <span className="text-xs text-[var(--text-muted)]">Policy engine decision</span>
-                                  </div>
-                                  <div className="flex flex-wrap gap-1.5 mt-2">
-                                    {msg.data.policy?.reason_codes?.map((code: string) => (
-                                      <span key={code} className="text-xs bg-[var(--danger-bg)] text-[var(--danger)] border border-[var(--danger-border)] rounded-lg px-2 py-0.5 font-mono">
-                                        {code}
-                                      </span>
-                                    ))}
-                                  </div>
-                                </div>
-                              )}
-
-                              {/* Receipt link */}
-                              {msg.data?.type === 'verified' && msg.data?.result?.receipt && (
-                                <div className="ml-9">
-                                  <Link
-                                    href={`/buyer/receipt?txn=${currentTxnId}`}
-                                    className="btn-trust text-sm py-2 px-4 rounded-xl"
-                                  >
-                                    View Receipt <ArrowRight size={14} />
-                                  </Link>
                                 </div>
                               )}
                             </div>
@@ -557,10 +540,7 @@ function BuyerContent() {
                         <Loader2 size={11} className="animate-spin text-[var(--accent)]" />
                       </div>
                       <span className="text-xs text-[var(--text-muted)]">
-                        {step === 'parsing' ? 'Parsing your intent…' :
-                         step === 'discovering' ? 'Searching merchants…' :
-                         step === 'policy' ? 'Evaluating policy…' :
-                         'Creating payment link…'}
+                        {loadingText}
                       </span>
                     </motion.div>
                   )}
@@ -578,9 +558,8 @@ function BuyerContent() {
                 onSubmit={handleSubmit}
                 showQuickActions={false}
                 placeholder="What would you like to buy?"
-                disabled={isLoading || step === 'approving'}
                 loading={isLoading}
-                autoFocus={!initialIntent}
+                autoFocus
               />
             </div>
           </div>

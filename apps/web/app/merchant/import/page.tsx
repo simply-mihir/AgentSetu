@@ -7,7 +7,8 @@ import Link from 'next/link'
 import toast from 'react-hot-toast'
 import Nav from '@/components/ui/Nav'
 import AmbientBackground from '@/components/ui/AmbientBackground'
-import { merchantsApi } from '@/lib/api'
+import { extractErrorMessage, merchantsApi } from '@/lib/api'
+import { useAuth } from '@/lib/auth'
 
 const EXAMPLE_CATALOG = {
   merchant_id: "my-store-01",
@@ -28,7 +29,6 @@ const EXAMPLE_CATALOG = {
       availability: true,
       delivery_sla_days: [1, 3],
       return_policy: "7_days",
-      merchant_rating: 4.5,
       description: "Product description here"
     }
   ]
@@ -39,14 +39,26 @@ export default function ImportPage() {
   const [result, setResult] = useState<any>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const { user } = useAuth()
+  const isBuyer = user?.role === 'BUYER'
+
+  const openFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    event.target.value = '' // so the same file can be chosen again after a fix
+    if (!file) return
+    setJson(await file.text())
+    setResult(null)
+    setError(null)
+  }
 
   const handleImport = async () => {
     setError(null)
+    setResult(null)
     let parsed
     try {
       parsed = JSON.parse(json)
-    } catch {
-      setError('Invalid JSON — please check your format')
+    } catch (err) {
+      setError(`This is not valid JSON. ${(err as Error).message}`)
       return
     }
 
@@ -54,10 +66,9 @@ export default function ImportPage() {
     try {
       const res = await merchantsApi.import(parsed)
       setResult(res)
-      toast.success(`Imported ${res.products_imported} products for ${parsed.merchant_name}`)
-    } catch (err: any) {
-      const msg = err.response?.data?.detail || err.message
-      setError(typeof msg === 'string' ? msg : JSON.stringify(msg))
+      if (res.products_imported) toast.success(`Imported ${res.products_imported} products.`)
+    } catch (err) {
+      setError(extractErrorMessage(err, 'Could not import this catalog.'))
     } finally {
       setLoading(false)
     }
@@ -108,12 +119,17 @@ export default function ImportPage() {
         {/* JSON editor */}
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <label className="text-sm text-[var(--text-secondary)] font-medium">Catalog JSON</label>
-            <button onClick={loadExample} className="text-xs text-[var(--accent)] hover:underline">
-              Load example
-            </button>
+            <label htmlFor="catalog" className="text-sm text-[var(--text-secondary)] font-medium">Catalog JSON</label>
+            <div className="flex gap-4 text-xs text-[var(--accent)]">
+              <label className="cursor-pointer hover:underline">
+                Open a file
+                <input type="file" accept=".json,application/json" onChange={openFile} className="sr-only" />
+              </label>
+              <button onClick={loadExample} className="hover:underline">Load example</button>
+            </div>
           </div>
           <textarea
+            id="catalog"
             value={json}
             onChange={e => setJson(e.target.value)}
             placeholder={JSON.stringify(EXAMPLE_CATALOG, null, 2)}
@@ -121,6 +137,8 @@ export default function ImportPage() {
             spellCheck={false}
           />
         </div>
+
+        {isBuyer && <p className="text-sm text-[var(--warning)]">You are signed in as a buyer. Only merchant accounts can import a catalog.</p>}
 
         {/* Error */}
         {error && (
@@ -138,8 +156,8 @@ export default function ImportPage() {
             className="neo-card p-6 border-[var(--success)]/20 bg-[var(--success-bg)]"
           >
             <div className="flex items-center gap-2 mb-3">
-              <CheckCircle2 className="text-[var(--success)]" size={20} />
-              <span className="font-semibold text-[var(--text-primary)]">Import Successful</span>
+              {result.success ? <CheckCircle2 className="text-[var(--success)]" size={20} /> : <AlertCircle className="text-[var(--warning)]" size={20} />}
+              <span className="font-semibold text-[var(--text-primary)]">{result.success ? 'Catalog imported' : 'Some products were skipped'}</span>
             </div>
             <div className="space-y-2 text-sm">
               <p className="text-[var(--text-secondary)]">✅ {result.products_imported} products imported</p>
@@ -154,8 +172,8 @@ export default function ImportPage() {
               )}
             </div>
             <div className="flex gap-2 mt-4">
-              <Link href="/merchant" className="btn-primary text-sm py-2 px-4">
-                View Merchant
+              <Link href={`/merchant/products?id=${encodeURIComponent(result.merchant_id)}`} className="btn-primary text-sm py-2 px-4">
+                View products
               </Link>
             </div>
           </motion.div>
@@ -163,7 +181,7 @@ export default function ImportPage() {
 
         <button
           onClick={handleImport}
-          disabled={!json.trim() || loading}
+          disabled={!json.trim() || loading || isBuyer}
           className="btn-primary w-full justify-center py-3"
         >
           {loading ? (

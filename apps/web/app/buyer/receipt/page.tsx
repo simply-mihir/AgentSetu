@@ -1,123 +1,151 @@
 'use client'
 
+import { Suspense, useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { useEffect, useState, Suspense } from 'react'
-import { motion } from 'framer-motion'
-import { CheckCircle2, ArrowLeft, ShieldCheck } from 'lucide-react'
 import Link from 'next/link'
-import { paymentsApi } from '@/lib/api'
-import Nav from '@/components/ui/Nav'
-import AmbientBackground from '@/components/ui/AmbientBackground'
+import { format } from 'date-fns'
+import { CheckCircle2, Printer, RotateCcw, ShieldCheck } from 'lucide-react'
+import AppShell from '@/components/ui/AppShell'
 import EventTimeline from '@/components/audit/EventTimeline'
+import RefundDialog from '@/components/orders/RefundDialog'
+import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews'
+import { extractErrorMessage, paymentsApi, type AuditEvent, type Refund } from '@/lib/api'
+import { REFUND_STATES, deliveryText, inr, orderState, returnText } from '@/lib/orders'
+import { useAuth } from '@/lib/auth'
+
+interface ReceiptData {
+  receipt: {
+    transaction_id: string
+    state: string
+    created_at: string
+    total_amount_inr: number | null
+    buyer: { buyer_id: string }
+    merchant: { name: string | null }
+    line_items: {
+      name: string | null; quantity: number; unit_price_inr: number | null
+      delivery_sla_days: [number, number] | null; return_policy: string | null
+    }[]
+    intent: { raw: string | null }
+    policy: { decision: string | null }
+    approval: { approval_id: string | null }
+    payment: { payment_id: string | null; payment_link_id: string | null }
+  }
+  receipt_hash: string
+  refund: Refund | null
+  audit_trail: AuditEvent[]
+}
 
 function ReceiptContent() {
-  const params = useSearchParams()
-  const txnId = params.get('txn')
-  const [data, setData] = useState<any>(null)
-  const [loading, setLoading] = useState(true)
+  const { user } = useAuth()
+  const txnId = useSearchParams().get('txn')
+  const [data, setData] = useState<ReceiptData | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [refunding, setRefunding] = useState(false)
 
-  useEffect(() => {
-    if (!txnId) return
+  const load = useCallback(() => {
+    if (!txnId || !user) return
+    setError(null)
     paymentsApi.getReceipt(txnId)
       .then(setData)
-      .catch(console.error)
-      .finally(() => setLoading(false))
-  }, [txnId])
+      .catch(err => setError(extractErrorMessage(err, 'Could not load this receipt.')))
+  }, [txnId, user])
 
-  if (loading) return (
-    <div className="flex-1 flex items-center justify-center">
-      <div className="text-[var(--text-muted)] animate-pulse">Loading receipt…</div>
-    </div>
-  )
+  useEffect(load, [load])
 
-  if (!data) return (
-    <div className="flex-1 flex items-center justify-center">
-      <div className="text-[var(--text-muted)]">Receipt not found</div>
-    </div>
-  )
+  if (!txnId) return <EmptyState message="Choose an order to see its receipt." action={{ label: 'Your orders', href: '/buyer/orders' }} />
+  if (error) return <ErrorState message={error} onRetry={load} />
+  if (!data) return <LoadingState message="Loading receipt…" />
 
-  const { receipt, audit_events } = data
+  const { receipt, receipt_hash, refund, audit_trail } = data
+  const item = receipt.line_items[0]
+  const paid = receipt.state === 'RECEIPT_ISSUED'
+  const status = orderState(receipt.state)
+  const isBuyer = receipt.buyer.buyer_id === user?.user_id
+  const canRefund = paid && isBuyer && (!refund || refund.status === 'FAILED')
+
+  const rows = [
+    ['You asked for', receipt.intent.raw],
+    ['Merchant', receipt.merchant.name],
+    ['Product', item?.name],
+    ['Quantity', item && `${item.quantity} × ${inr(item.unit_price_inr)}`],
+    ['Delivery', item?.delivery_sla_days && deliveryText(...item.delivery_sla_days)],
+    ['Returns', item?.return_policy && returnText(item.return_policy)],
+    ['Authorized by', receipt.approval.approval_id ? `Your approval (${receipt.approval.approval_id})` : 'Automatic, within limits'],
+    ['Payment ID', receipt.payment.payment_id || receipt.payment.payment_link_id],
+    ['Order date', format(new Date(receipt.created_at), 'd MMM yyyy, HH:mm')],
+  ].filter(([, value]) => value)
 
   return (
-    <div className="max-w-2xl mx-auto w-full px-4 py-6 space-y-6 relative z-10">
-      {/* Success header */}
-      <motion.div
-        initial={{ opacity: 0, y: -8 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="neo-card p-8 text-center border-[var(--success)]/20 bg-[var(--success-bg)]"
-      >
-        <div className="w-16 h-16 rounded-full bg-[var(--success-bg)] border-2 border-[var(--success-border)] flex items-center justify-center mx-auto mb-4">
-          <CheckCircle2 className="text-[var(--success)]" size={32} />
+    <>
+      <div className="neo-card p-8 text-center">
+        {paid && <CheckCircle2 className="text-[var(--success)] mx-auto mb-3" size={36} />}
+        <div className="text-3xl font-extrabold text-[var(--text-primary)]">{inr(receipt.total_amount_inr)}</div>
+        <div className="flex justify-center gap-2 mt-3 flex-wrap">
+          <span className={status.chip}>{status.label}</span>
+          {refund && <span className={REFUND_STATES[refund.status].chip}>{REFUND_STATES[refund.status].label}</span>}
         </div>
-        <h1 className="text-2xl font-bold text-[var(--text-primary)] mb-1">Transaction Receipt</h1>
-        <p className="text-[var(--text-muted)] text-sm font-mono">{receipt.transaction_id}</p>
-      </motion.div>
-
-      {/* Receipt details */}
-      <div className="neo-card p-6 space-y-4">
-        <h2 className="font-semibold text-[var(--text-primary)]">Transaction Details</h2>
-        <div className="space-y-3">
-          {[
-            { label: 'Intent', value: receipt.buyer_intent },
-            { label: 'Merchant', value: receipt.merchant_name },
-            { label: 'Product', value: receipt.product_name },
-            { label: 'Amount', value: `₹${receipt.amount_inr}`, highlight: true },
-            { label: 'Policy Decision', value: receipt.policy_decision },
-            { label: 'Approval ID', value: receipt.approval_id || 'Auto-authorized' },
-            { label: 'Payment Link ID', value: receipt.payment_link_id || 'N/A' },
-            { label: 'Status', value: receipt.state.replace('_', ' '), highlight: true },
-          ].map(item => (
-            <div key={item.label} className="flex justify-between items-start gap-4 py-2.5 border-b border-[var(--border)] last:border-0">
-              <span className="text-[var(--text-muted)] text-sm">{item.label}</span>
-              <span className={`text-sm text-right max-w-[60%] ${item.highlight ? 'text-[var(--text-primary)] font-semibold' : 'text-[var(--text-secondary)]'}`}>
-                {item.value}
-              </span>
-            </div>
-          ))}
-        </div>
+        <p className="text-[var(--text-muted)] text-xs font-mono mt-3 break-all">{receipt.transaction_id}</p>
       </div>
 
-      {/* Audit timeline */}
-      {audit_events?.length > 0 && (
-        <div className="neo-card p-6">
-          <div className="flex items-center gap-2 mb-4">
-            <ShieldCheck size={16} className="text-[var(--success)]" />
-            <h2 className="font-semibold text-[var(--text-primary)]">Audit Trail</h2>
+      <dl className="neo-card p-6">
+        {rows.map(([label, value]) => (
+          <div key={label} className="flex justify-between gap-4 py-2.5 border-b border-[var(--border)] last:border-0 text-sm">
+            <dt className="text-[var(--text-muted)]">{label}</dt>
+            <dd className="text-right text-[var(--text-primary)] break-words min-w-0">{value}</dd>
           </div>
-          <EventTimeline events={audit_events} />
+        ))}
+      </dl>
+
+      {refund && (
+        <div className="neo-card p-6 text-sm space-y-1">
+          <h2 className="font-semibold text-[var(--text-primary)]">{REFUND_STATES[refund.status].label}: {inr(refund.amount_inr)}</h2>
+          {refund.reason && <p className="text-[var(--text-secondary)]">Your reason: {refund.reason}</p>}
+          {refund.decision_note && <p className="text-[var(--text-secondary)]">Note: {refund.decision_note}</p>}
         </div>
       )}
 
-      {/* JSON tab */}
-      <details className="neo-card overflow-hidden">
-        <summary className="p-4 cursor-pointer text-[var(--text-secondary)] text-sm font-medium hover:text-[var(--text-primary)] transition-colors">
-          Machine-Readable Receipt (JSON)
-        </summary>
+      <div className="flex gap-3 flex-wrap print:hidden">
+        {canRefund && (
+          <button onClick={() => setRefunding(true)} className="btn-ghost flex-1 justify-center">
+            <RotateCcw size={15} /> Request a refund
+          </button>
+        )}
+        <button onClick={() => window.print()} className="btn-ghost flex-1 justify-center">
+          <Printer size={15} /> Print
+        </button>
+        <Link href="/buyer" className="btn-primary flex-1">New purchase</Link>
+      </div>
+
+      <div className="neo-card p-6">
+        <h2 className="flex items-center gap-2 font-semibold text-[var(--text-primary)] mb-4">
+          <ShieldCheck size={16} className="text-[var(--success)]" /> Audit trail
+        </h2>
+        <EventTimeline events={audit_trail} />
+      </div>
+
+      <details className="neo-card overflow-hidden print:hidden">
+        <summary className="p-4 cursor-pointer text-[var(--text-secondary)] text-sm font-medium">Machine-readable receipt</summary>
+        <p className="px-4 pb-3 text-xs text-[var(--text-muted)] font-mono break-all">SHA-256 {receipt_hash}</p>
         <pre className="p-4 text-xs text-[var(--text-muted)] overflow-x-auto font-mono border-t border-[var(--border)] bg-[var(--surface-inset)]">
           {JSON.stringify(receipt, null, 2)}
         </pre>
       </details>
 
-      <div className="flex gap-3">
-        <Link href="/buyer" className="btn-ghost flex-1 justify-center">
-          <ArrowLeft size={15} /> New Purchase
-        </Link>
-        <Link href="/audit" className="btn-ghost flex-1 justify-center">
-          View All Audits
-        </Link>
-      </div>
-    </div>
+      {refunding && (
+        <RefundDialog
+          transactionId={receipt.transaction_id} amount={receipt.total_amount_inr || 0}
+          onClose={() => setRefunding(false)}
+          onDone={() => { setRefunding(false); load() }}
+        />
+      )}
+    </>
   )
 }
 
 export default function ReceiptPage() {
   return (
-    <div className="min-h-screen flex flex-col relative">
-      <AmbientBackground variant="subtle" />
-      <Nav active="buyer" />
-      <Suspense fallback={<div className="flex-1 flex items-center justify-center text-[var(--text-muted)]">Loading…</div>}>
-        <ReceiptContent />
-      </Suspense>
-    </div>
+    <AppShell active="orders" title="Receipt" back="/buyer/orders" width="narrow">
+      <Suspense fallback={<LoadingState message="Loading receipt…" />}><ReceiptContent /></Suspense>
+    </AppShell>
   )
 }

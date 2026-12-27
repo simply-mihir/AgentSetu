@@ -13,6 +13,7 @@ import logging
 
 from openai import OpenAI
 
+from ai.intent_parser import MAX_QUANTITY, parse_intent_rules
 from config import settings
 
 logger = logging.getLogger(__name__)
@@ -49,15 +50,19 @@ def _sanitize_llm_output(raw: dict) -> dict:
 
     if "quantity" in sanitized:
         try:
-            sanitized["quantity"] = max(1, int(sanitized.get("quantity", 1)))
+            sanitized["quantity"] = max(1, min(int(sanitized["quantity"]), MAX_QUANTITY))
         except (ValueError, TypeError):
             sanitized["quantity"] = 1
 
-    if "keywords" in sanitized:
-        if not isinstance(sanitized["keywords"], list):
-            sanitized["keywords"] = []
-        # Limit keyword count and length
-        sanitized["keywords"] = [str(k)[:100] for k in sanitized["keywords"][:20]]
+    for key in ("keywords", "quality_preferences"):
+        if key in sanitized:
+            if not isinstance(sanitized[key], list):
+                sanitized[key] = []
+            # Limit keyword count and length
+            sanitized[key] = [str(k)[:100] for k in sanitized[key][:20]]
+
+    if sanitized.get("category") is not None:
+        sanitized["category"] = str(sanitized["category"])[:100]
 
     if "confidence" in sanitized:
         try:
@@ -75,7 +80,8 @@ class BuyerOrchestrator:
     @property
     def client(self):
         if self._client is None:
-            kwargs: dict = {"api_key": settings.openai_api_key}
+            # A buyer is waiting: fall back to the rules instead of hanging on a slow provider.
+            kwargs: dict = {"api_key": settings.openai_api_key, "timeout": 15.0, "max_retries": 1}
             if settings.openai_base_url:
                 kwargs["base_url"] = settings.openai_base_url
             self._client = OpenAI(**kwargs)
@@ -93,6 +99,10 @@ class BuyerOrchestrator:
         if len(user_message) > MAX_INTENT_LENGTH:
             logger.warning(f"Intent input truncated from {len(user_message)} to {MAX_INTENT_LENGTH}")
             user_message = user_message[:MAX_INTENT_LENGTH]
+
+        rules = parse_intent_rules(user_message)
+        if not settings.llm_configured:
+            return rules
 
         # Phase 13: System prompt with explicit injection defense
         system_prompt = """You are an intent parser for an AI commerce agent called AgentSetu.
@@ -133,20 +143,17 @@ Rules:
             raw = json.loads(response.choices[0].message.content)
             # Phase 13: Sanitize LLM output — strip unexpected keys, validate types
             result = _sanitize_llm_output(raw)
+            # Numbers the buyer typed are hard limits, so never lose them to an LLM miss.
+            for key in ("max_budget_inr", "delivery_sla_days"):
+                if not result.get(key):
+                    result[key] = rules[key]
+            result.setdefault("quantity", rules["quantity"])
+            if not result.get("keywords") and not result.get("category"):
+                result["keywords"] = rules["keywords"]
             return result
         except Exception as e:
-            logger.error(f"Intent parsing failed: {e}")
-            # Deterministic fallback
-            return {
-                "category": None,
-                "max_budget_inr": None,
-                "delivery_sla_days": None,
-                "quantity": 1,
-                "keywords": [],
-                "quality_preferences": [],
-                "confidence": 0.0,
-                "parse_error": str(e),
-            }
+            logger.error(f"Intent parsing failed, using rules instead: {e}")
+            return {**rules, "parse_error": type(e).__name__}
 
     def generate_comparison(
         self,
@@ -159,6 +166,9 @@ Rules:
         Phase 13: System prompt hardened with output constraints.
         Data is passed as structured JSON, not free-form user input.
         """
+        if not settings.llm_configured:
+            return self._explain(candidates, constraints, selected_product)
+
         system_prompt = """You are an AI commerce agent explaining a product recommendation.
 Be concise (2-4 sentences), factual, and cite specific product attributes.
 Do NOT mention prices calculated differently from the data.
@@ -192,12 +202,29 @@ Cite price, delivery time, rating, and any relevant quality aspects.
             return response.choices[0].message.content.strip()
         except Exception as e:
             logger.error(f"Comparison generation failed: {e}")
-            return (
-                f"Selected {selected_product.get('name', 'this product')} from "
-                f"{selected_product.get('merchant_name', 'merchant')} at "
-                f"₹{selected_product.get('price_inr', 'N/A')} — "
-                f"best match for your constraints."
-            )
+            return self._explain(candidates, constraints, selected_product)
+
+    @staticmethod
+    def _explain(candidates: list[dict], constraints: dict, selected: dict) -> str:
+        """Explanation built from the data alone, for when no LLM is available."""
+        price = selected.get("price_inr") or 0
+        quantity = constraints.get("quantity") or 1
+        text = f"{selected.get('name', 'This product')} from {selected.get('merchant_name', 'the merchant')} costs ₹{price}"
+        if quantity > 1:
+            text += f", so {quantity} cost ₹{price * quantity}"
+        budget = constraints.get("max_budget_inr")
+        if budget:
+            text += f", within your ₹{budget} budget"
+        days = selected.get("delivery_sla_days_max")
+        if days:
+            text += f", and arrives within {days} day{'s' if days != 1 else ''}"
+        text += "."
+        if selected.get("merchant_rating"):
+            text += f" It is rated {selected['merchant_rating']}/5."
+        others = [c for c in candidates if c is not selected]
+        if others and all(price <= (c.get("price_inr") or 0) for c in others):
+            text += " It is the lowest priced of the options found."
+        return text
 
     def generate_recovery_suggestion(
         self,
@@ -250,37 +277,33 @@ Suggest a safe recovery action in 2-3 sentences.
         constraints: dict,
     ) -> list[dict]:
         """
-        Deterministic scoring of candidates.
-        score = 0.45 * price_score + 0.25 * delivery_score + 0.20 * rating_score + 0.10 * policy_fit
+        Deterministic ranking: how well the product matches the words the buyer
+        used comes first, then a weighted score of price, delivery, rating and
+        policy fit (weights from settings).
         """
         if not candidates:
             return []
 
-        # Price scores (cheaper is better relative to budget)
+        quantity = constraints.get("quantity") or 1
         prices = [c["price_inr"] for c in candidates]
-        max_price = max(prices) or 1
-        min_price = min(prices) or 1
-
-        # Delivery scores
-        deliveries = [c.get("delivery_sla_days_max", 7) for c in candidates]
-        max_del = max(deliveries) or 7
+        max_price, min_price = max(prices), min(prices)
+        max_del = max(c.get("delivery_sla_days_max", 7) for c in candidates) or 7
 
         for c in candidates:
             price = c["price_inr"]
             delivery = c.get("delivery_sla_days_max", 7)
-            rating = c.get("merchant_rating", 3.0)
 
             # Normalized scores (1.0 = best)
             price_score = 1.0 - (price - min_price) / (max_price - min_price + 1)
-            delivery_score = 1.0 - (delivery - 1) / (max_del)
-            rating_score = rating / 5.0
-            policy_fit = 1.0 if price <= c.get("max_autonomous_spend_inr", 500) else 0.5
+            delivery_score = min(1.0, 1.0 - (delivery - 1) / max_del)
+            rating_score = c.get("merchant_rating", 3.0) / 5.0
+            policy_fit = 1.0 if price * quantity <= c.get("max_autonomous_spend_inr", 500) else 0.5
 
             score = (
-                0.45 * price_score
-                + 0.25 * delivery_score
-                + 0.20 * rating_score
-                + 0.10 * policy_fit
+                settings.score_weight_price * price_score
+                + settings.score_weight_delivery * delivery_score
+                + settings.score_weight_rating * rating_score
+                + settings.score_weight_policy * policy_fit
             )
 
             c["_score"] = round(score, 4)
@@ -289,7 +312,7 @@ Suggest a safe recovery action in 2-3 sentences.
             c["_rating_score"] = round(rating_score, 3)
             c["_policy_fit"] = policy_fit
 
-        candidates.sort(key=lambda x: x["_score"], reverse=True)
+        candidates.sort(key=lambda x: (x.get("_relevance", 1.0), x["_score"]), reverse=True)
         return candidates
 
 

@@ -1,83 +1,129 @@
 'use client'
 
-import { motion } from 'framer-motion'
-import { ExternalLink, RefreshCw, CheckCircle2, Lock, ShieldCheck } from 'lucide-react'
-import { useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
+import { motion } from 'framer-motion'
+import toast from 'react-hot-toast'
+import { ArrowRight, CheckCircle2, ExternalLink, Lock, RefreshCw } from 'lucide-react'
+import { extractErrorMessage, paymentsApi, transactionsApi, type TransactionDetail } from '@/lib/api'
+import { UNPAID_STATES, inr, orderState } from '@/lib/orders'
 
 interface Props {
-  payment: any
-  product: any
   transactionId: string
-  onVerify: () => Promise<void>
+  /** Called once, when the payment is settled or the order is closed. */
+  onSettled?: (state: string) => void
 }
 
-export default function PaymentStatus({ payment, product, transactionId, onVerify }: Props) {
-  const [verifying, setVerifying] = useState(false)
+const POLL_MS = 4000
 
-  const handleVerify = async () => {
-    setVerifying(true)
-    try { await onVerify() } finally { setVerifying(false) }
+/** Follows one order from its payment link to a final state. */
+export default function PaymentStatus({ transactionId, onSettled }: Props) {
+  const [order, setOrder] = useState<TransactionDetail | null>(null)
+  const [busy, setBusy] = useState(false)
+  const settled = useRef(false)
+  const notify = useRef(onSettled)
+  notify.current = onSettled
+
+  const load = useCallback(async () => {
+    const next = await transactionsApi.get(transactionId)
+    setOrder(next)
+    if (!UNPAID_STATES.includes(next.state) && next.state !== 'PAYMENT_UNKNOWN' && !settled.current) {
+      settled.current = true
+      notify.current?.(next.state)
+    }
+  }, [transactionId])
+
+  // Reads our own database, which the payment webhook updates.
+  useEffect(() => {
+    load().catch(() => {})
+    const refresh = () => { if (!settled.current && !document.hidden) load().catch(() => {}) }
+    const timer = setInterval(refresh, POLL_MS)
+    document.addEventListener('visibilitychange', refresh) // coming back from the payment tab
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [load])
+
+  const run = async (action: () => Promise<unknown>, failure: string) => {
+    setBusy(true)
+    try {
+      await action()
+    } catch (err) {
+      toast.error(extractErrorMessage(err, failure))
+    } finally {
+      await load().catch(() => {})
+      setBusy(false)
+    }
   }
 
+  const check = () => run(async () => {
+    const result = await paymentsApi.verify(transactionId)
+    if (result.state === 'PAYMENT_LINK_CREATED') toast('Not paid yet.')
+  }, 'Could not check the payment.')
+
+  if (!order) return <div className="neo-card shimmer h-[360px]" />
+
+  const paid = order.state === 'RECEIPT_ISSUED' || order.state === 'PAYMENT_SUCCESS'
+  const open = order.state === 'PAYMENT_LINK_CREATED'
+  const unclear = order.state === 'PAYMENT_UNKNOWN'
+  const status = orderState(order.state)
+
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="neo-card p-6 border-[var(--success)]/20 bg-[var(--success-bg)]"
-    >
-      {/* Header */}
+    <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="neo-card p-6">
       <div className="flex items-center gap-2 mb-5">
         <div className="w-9 h-9 rounded-xl bg-[var(--success-bg)] border border-[var(--success-border)] flex items-center justify-center">
-          <CheckCircle2 className="text-[var(--success)]" size={18} />
+          {paid ? <CheckCircle2 className="text-[var(--success)]" size={18} /> : <Lock className="text-[var(--success)]" size={16} />}
         </div>
-        <div>
-          <span className="font-semibold text-[var(--text-primary)] block text-sm">Payment Link Ready</span>
-          <span className="text-[var(--text-muted)] text-xs">One-time authorization</span>
-        </div>
-        <span className="chip chip-success ml-auto text-[10px]">Authorized</span>
+        <span className="font-semibold text-[var(--text-primary)] text-sm">
+          {paid ? 'Payment confirmed' : open ? 'Ready to pay' : 'Payment'}
+        </span>
+        <span className={`${status.chip} ml-auto`} aria-live="polite">{status.label}</span>
       </div>
 
-      {/* Amount */}
       <div className="text-center py-5 mb-5 rounded-2xl bg-[var(--surface-soft)] border border-[var(--border)]">
-        <p className="text-[var(--text-muted)] text-sm mb-1">Authorized Amount</p>
-        <div className="text-4xl font-extrabold text-[var(--text-primary)] tracking-tight">₹{payment.amount_inr}</div>
-        <p className="text-[var(--text-muted)] text-xs mt-2">{product?.name} · {product?.merchant_name}</p>
+        <div className="text-4xl font-extrabold text-[var(--text-primary)] tracking-tight">{inr(order.amount_inr)}</div>
+        <p className="text-[var(--text-muted)] text-xs mt-2">
+          {order.quantity > 1 && `${order.quantity} × `}{order.product_name} · {order.merchant_name}
+        </p>
       </div>
 
-      {/* Payment link */}
-      {payment.payment_link_url && (
-        <a
-          href={payment.payment_link_url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="btn-primary w-full justify-center mb-4"
-        >
-          <Lock size={15} />
-          Complete Payment on Razorpay
-          <ExternalLink size={14} />
+      {paid && (
+        <Link href={`/buyer/receipt?txn=${transactionId}`} className="btn-primary w-full mb-3">
+          View receipt <ArrowRight size={14} />
+        </Link>
+      )}
+      {open && order.razorpay_payment_link_url && (
+        <a href={order.razorpay_payment_link_url} target="_blank" rel="noopener noreferrer" className="btn-primary w-full mb-3">
+          Pay {inr(order.amount_inr)} <ExternalLink size={14} />
         </a>
       )}
+      {!paid && order.recovery_action && (
+        <p className="text-sm text-[var(--text-secondary)] mb-4">{order.recovery_action}</p>
+      )}
 
-      {/* Verify + Audit */}
-      <div className="flex gap-2">
-        <button onClick={handleVerify} disabled={verifying} className="btn-ghost flex-1 justify-center text-sm py-2.5">
-          {verifying ? (
-            <><RefreshCw size={14} className="animate-spin" /> Verifying…</>
-          ) : (
-            <><RefreshCw size={14} /> Verify Status</>
-          )}
-        </button>
-        <Link href={`/audit?txn=${transactionId}`} className="btn-ghost text-sm py-2.5 px-4">
-          View Audit
-        </Link>
+      <div className="flex gap-2 flex-wrap">
+        {(open || unclear) && (
+          <button onClick={check} disabled={busy} className="btn-ghost flex-1 justify-center text-sm py-2.5">
+            <RefreshCw size={14} className={busy ? 'animate-spin' : ''} /> Check status
+          </button>
+        )}
+        {open && (
+          <button
+            onClick={() => run(() => paymentsApi.cancel(transactionId), 'Could not cancel the order.')}
+            disabled={busy} className="btn-ghost text-sm py-2.5 px-4"
+          >
+            Cancel order
+          </button>
+        )}
+        <Link href={`/audit?txn=${transactionId}`} className="btn-ghost text-sm py-2.5 px-4">Audit trail</Link>
       </div>
 
-      {/* Trust note */}
-      <div className="mt-4 flex items-center justify-center gap-1.5 text-[var(--text-muted)] text-xs">
-        <ShieldCheck size={10} className="text-[var(--success)]" />
-        <span>Bound to this purchase · Cannot be reused · Payment link ID: {payment.payment_link_id}</span>
-      </div>
+      {open && (
+        <p className="mt-4 text-center text-[var(--text-muted)] text-xs">
+          This page updates by itself after you pay.
+        </p>
+      )}
     </motion.div>
   )
 }

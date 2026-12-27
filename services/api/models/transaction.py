@@ -34,11 +34,13 @@ ALLOWED_TRANSITIONS: dict[TransactionState, set[TransactionState]] = {
         TransactionState.APPROVED,
         TransactionState.CANCELLED,
         TransactionState.PAYMENT_LINK_CREATED,  # auto-approved path
+        TransactionState.PENDING_APPROVAL,  # buyer picks another product or the price changed
     },
     TransactionState.APPROVED: {
         TransactionState.PAYMENT_LINK_CREATED,
         TransactionState.CANCELLED,
-        TransactionState.DRAFT,  # price change → reset to DRAFT
+        TransactionState.DRAFT,
+        TransactionState.PENDING_APPROVAL,  # product or price changed, so consent is void
     },
     TransactionState.PAYMENT_LINK_CREATED: {
         TransactionState.PAYMENT_SUCCESS,
@@ -135,4 +137,4 @@ class Transaction(SQLModel, table=True):
     failure_reason: str | None = None
 
     created_at: datetime = Field(default_factory=utc_now)
-    updated_at: datetime = Field(default_factory=utc_now)
+    updated_at: datetime = Field(default_factory=utc_now, sa_column_kwargs={"onupdate": utc_now})

@@ -1,11 +1,9 @@
-# AgentSetu — Local Development Stack
-# Usage: docker compose up -d
-# API:     http://localhost:8000
-# Docs:    http://localhost:8000/docs
-# Web:     http://localhost:3000
-# PGAdmin: http://localhost:5050 (optional)
-
-version: "3.9"
+# AgentSetu — local API, PostgreSQL and Redis
+# Usage: docker compose up --build
+# API:   http://localhost:8000
+# Docs:  http://localhost:8000/docs
+# The web app is not included: cd apps/web && npm install && npm run dev
+# Port already taken? Set API_PORT, POSTGRES_PORT or REDIS_PORT.
 
 services:
   # ── PostgreSQL ───────────────────────────────────────────────────────────────
@@ -16,7 +14,7 @@ services:
       POSTGRES_PASSWORD: agentsetu_dev
       POSTGRES_DB: agentsetu
     ports:
-      - "5432:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - pg_data:/var/lib/postgresql/data
     healthcheck:
@@ -29,7 +27,7 @@ services:
   redis:
     image: redis:7-alpine
     ports:
-      - "6379:6379"
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
@@ -42,11 +40,12 @@ services:
       context: ./services/api
       dockerfile: Dockerfile
     ports:
-      - "8000:8000"
+      - "127.0.0.1:${API_PORT:-8000}:8000"
     environment:
       APP_MODE: demo
       ENVIRONMENT: development
-      BASE_URL: http://localhost:8000
+      BASE_URL: http://localhost:${API_PORT:-8000}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
       DATABASE_URL: postgresql://agentsetu:agentsetu_dev@postgres:5432/agentsetu
       REDIS_URL: redis://redis:6379/0
       SECRET_KEY: dev-only-docker-secret-key-change-in-prod

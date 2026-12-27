@@ -1,86 +1,84 @@
 'use client'
 
 import { motion } from 'framer-motion'
-import { ShieldAlert, CheckCircle, XCircle } from 'lucide-react'
-import type { Product } from '@/lib/api'
+import { ShieldAlert, CheckCircle, ArrowLeft } from 'lucide-react'
+import { inr } from '@/lib/orders'
+
+export interface PendingOrder {
+  product_name: string
+  merchant_name: string
+  amount_inr: number
+  quantity: number
+  delivery?: string
+  returns?: string
+  /** Why approval is needed. Missing when the buyer resumes an order. */
+  message?: string
+}
 
 interface Props {
-  product: Product
-  policyResult: any
+  order: PendingOrder
+  busy: boolean
   onApprove: () => void
+  onBack?: () => void
   onCancel: () => void
 }
 
-export default function ApprovalSheet({ product, policyResult, onApprove, onCancel }: Props) {
+export default function ApprovalSheet({ order, busy, onApprove, onBack, onCancel }: Props) {
+  const rows = [
+    ['Product', order.quantity > 1 ? `${order.quantity} × ${order.product_name}` : order.product_name],
+    ['Merchant', order.merchant_name],
+    ['Delivery', order.delivery],
+    ['Returns', order.returns],
+  ].filter(([, value]) => value)
+
   return (
     <motion.div
       initial={{ opacity: 0, scale: 0.97 }}
       animate={{ opacity: 1, scale: 1 }}
-      className="neo-card p-6 border-[var(--warning)]/20 bg-[var(--warning-bg)]"
+      className="neo-card p-6"
     >
-      {/* Header */}
       <div className="flex items-center gap-2 mb-5">
         <div className="w-9 h-9 rounded-xl bg-[var(--warning-bg)] border border-[var(--warning-border)] flex items-center justify-center">
           <ShieldAlert className="text-[var(--warning)]" size={18} />
         </div>
-        <div>
-          <span className="font-semibold text-[var(--text-primary)] block text-sm">Approval Required</span>
-          <span className="text-[var(--text-muted)] text-xs">Above autonomous spending limit</span>
-        </div>
-        <span className="chip chip-warning ml-auto text-[10px]">Action needed</span>
+        <span className="font-semibold text-[var(--text-primary)] text-sm">Your approval is needed</span>
       </div>
 
-      {/* Amount — the star of the show */}
       <div className="text-center py-5 mb-5 rounded-2xl bg-[var(--surface-soft)] border border-[var(--border)]">
-        <p className="text-[var(--text-muted)] text-sm mb-1">Transaction Amount</p>
-        <div className="text-4xl font-extrabold text-[var(--text-primary)] tracking-tight">₹{product.price_inr}</div>
-        <p className="text-[var(--text-muted)] text-xs mt-2">
-          Above autonomous limit of ₹{policyResult?.requires_approval_above || 500}
-        </p>
+        <p className="text-[var(--text-muted)] text-sm mb-1">Total</p>
+        <div className="text-4xl font-extrabold text-[var(--text-primary)] tracking-tight">{inr(order.amount_inr)}</div>
+        {order.message && <p className="text-[var(--text-muted)] text-xs mt-2 px-4">{order.message}</p>}
       </div>
 
-      {/* Product details */}
-      <div className="space-y-2.5 mb-5">
-        {[
-          { label: 'Product', value: product.name },
-          { label: 'Merchant', value: product.merchant_name },
-          { label: 'Delivery', value: `${product.delivery_sla_days_min}–${product.delivery_sla_days_max} days` },
-          { label: 'Return', value: product.return_policy.replace('_', ' ') },
-        ].map(row => (
-          <div key={row.label} className="flex justify-between text-sm">
-            <span className="text-[var(--text-muted)]">{row.label}</span>
-            <span className="text-[var(--text-primary)] font-medium text-right max-w-[60%] truncate">{row.value}</span>
+      <dl className="space-y-2.5 mb-5">
+        {rows.map(([label, value]) => (
+          <div key={label} className="flex justify-between text-sm gap-4">
+            <dt className="text-[var(--text-muted)]">{label}</dt>
+            <dd className="text-[var(--text-primary)] font-medium text-right">{value}</dd>
           </div>
         ))}
-      </div>
+      </dl>
 
-      {/* Policy reason */}
-      {policyResult?.reason_codes?.length > 0 && (
-        <div className="flex flex-wrap gap-1.5 mb-5">
-          {policyResult.reason_codes.map((code: string) => (
-            <span key={code} className="text-xs bg-[var(--warning-bg)] text-[var(--warning)] border border-[var(--warning-border)] rounded-lg px-2 py-0.5 font-mono">
-              {code}
-            </span>
-          ))}
-        </div>
-      )}
-
-      {/* Trust note */}
       <p className="text-[var(--text-muted)] text-xs text-center mb-5 leading-relaxed">
-        This approval is scoped to this exact amount, merchant, and product.<br />No other action is authorized.
+        This approval covers this exact amount, merchant and product. You still pay yourself in the next step.
       </p>
 
-      {/* Actions */}
       <div className="flex gap-3">
-        <button onClick={onCancel} className="btn-ghost flex-1 justify-center py-3">
-          <XCircle size={16} />
-          Cancel
-        </button>
-        <button onClick={onApprove} className="btn-trust flex-1 justify-center py-3">
-          <CheckCircle size={16} />
-          Approve ₹{product.price_inr}
+        {onBack && (
+          <button onClick={onBack} disabled={busy} className="btn-ghost flex-1 justify-center py-3">
+            <ArrowLeft size={16} /> Choose another
+          </button>
+        )}
+        <button onClick={onApprove} disabled={busy} className="btn-trust flex-1 justify-center py-3 disabled:opacity-50">
+          <CheckCircle size={16} /> Approve {inr(order.amount_inr)}
         </button>
       </div>
+      <button
+        onClick={onCancel} disabled={busy}
+        className="block mx-auto mt-4 text-xs text-[var(--text-muted)] hover:text-[var(--danger)] transition-colors"
+      >
+        Cancel this order
+      </button>
     </motion.div>
   )
 }

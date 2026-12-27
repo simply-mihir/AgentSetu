@@ -1,0 +1,385 @@
+"""
+What happens after a payment link exists: settling, cancelling, receipts, refunds.
+
+Webhooks, manual verification and the demo simulator all report through
+`apply_payment_status`, so a payment has the same effect however we learn of it.
+"""
+import hashlib
+import json
+import logging
+import re
+from datetime import timedelta
+
+from sqlmodel import Session, case, select, update
+
+from audit.service import audit_service
+from auth.dependencies import assert_merchant_owner_or_admin
+from capability.service import capability_service
+from database import run_update
+from errors import APIError, ErrorCode
+from models.audit import AuditEvent
+from models.merchant import Merchant, Product
+from models.refund import Refund, RefundStatus
+from models.transaction import Transaction, TransactionState
+from models.user import User
+from payments.razorpay_adapter import PaymentStatus, razorpay_adapter
+from services.access import load_transaction
+from services.purchase import UNPAID_STATES, load_json, quantity_of
+from utils.time import iso_utc, utc_now
+
+logger = logging.getLogger(__name__)
+S = TransactionState
+
+MESSAGE_UNKNOWN = (
+    "The payment status is uncertain. Nothing has been retried. "
+    "Check again in a few minutes before paying a second time."
+)
+MESSAGE_CLOSED = "The payment link closed before it was paid. You have not been charged and can order again."
+MESSAGE_AMOUNT = "The amount paid does not match this order. Contact support with the transaction ID."
+
+
+# ── Payment status ──────────────────────────────────────────────────────────
+
+def apply_payment_status(
+    session: Session,
+    txn: Transaction,
+    status: PaymentStatus,
+    *,
+    actor: str,
+    amount_inr: int | None = None,
+    payment_id: str | None = None,
+    source: dict | None = None,
+) -> bool:
+    """
+    Move a transaction to match what the provider reports. The caller locks the
+    row and commits. Returns False if the report cannot apply to this state.
+    """
+    def record(event_type: str, result: str, next_state: str | None = None, by: str = actor):
+        audit_service.record(
+            session, transaction_id=txn.transaction_id, correlation_id=txn.correlation_id, actor=by,
+            event_type=event_type, payment_reference=payment_id or txn.razorpay_payment_link_id,
+            input_summary={**(source or {}), "provider_status": status.value},
+            result=result, next_state=next_state, flush_only=True,
+        )
+
+    if txn.state not in (S.PAYMENT_LINK_CREATED, S.PAYMENT_UNKNOWN):
+        if status == PaymentStatus.PAID and txn.state not in (S.PAYMENT_SUCCESS, S.RECEIPT_ISSUED):
+            # Money arrived for a closed order. A person has to resolve this.
+            logger.error("Payment received for %s order %s", S(txn.state).value, txn.transaction_id)
+            record("payment.unexpected", "paid_after_order_closed")
+        return False
+
+    session.add(txn)
+
+    if status == PaymentStatus.PAID:
+        txn.razorpay_payment_id = payment_id or txn.razorpay_payment_id
+        if amount_inr is not None and txn.amount_inr is not None and amount_inr != txn.amount_inr:
+            logger.error("Amount mismatch on %s: paid %s, expected %s", txn.transaction_id, amount_inr, txn.amount_inr)
+            txn.state, txn.recovery_action = S.PAYMENT_UNKNOWN, MESSAGE_AMOUNT
+            record("payment.amount_mismatch", f"paid_{amount_inr}_expected_{txn.amount_inr}", "PAYMENT_UNKNOWN")
+            return True
+        txn.failure_reason = txn.recovery_action = None
+        record("payment.status", "payment_captured", "PAYMENT_SUCCESS")
+        txn.state = S.RECEIPT_ISSUED
+        record("receipt.issued", "receipt_generated", "RECEIPT_ISSUED", by="agentsetu")
+        _reduce_stock(session, txn)
+    elif status in (PaymentStatus.CANCELLED, PaymentStatus.EXPIRED):
+        record("payment.status", f"payment_link_{status.value}", "PAYMENT_FAILED")
+        txn.state = S.RECOVERY_PROPOSED
+        txn.failure_reason = f"payment_link_{status.value}"
+        txn.recovery_action = MESSAGE_CLOSED
+        record("recovery.proposed", "order_again", "RECOVERY_PROPOSED", by="agentsetu")
+    elif status == PaymentStatus.FAILED:
+        # One failed attempt. The link is still live and the buyer can try again on it.
+        record("payment.attempt_failed", "link_still_open")
+    elif status == PaymentStatus.UNKNOWN and txn.state != S.PAYMENT_UNKNOWN:
+        txn.state, txn.recovery_action = S.PAYMENT_UNKNOWN, MESSAGE_UNKNOWN
+        record("payment.status", "status_unknown", "PAYMENT_UNKNOWN")
+    return True
+
+
+def _reduce_stock(session: Session, txn: Transaction) -> None:
+    if not (txn.merchant_id and txn.product_id):
+        return
+    quantity = quantity_of(txn)
+    # Computed in SQL so simultaneous sales cannot overwrite each other.
+    run_update(
+        session,
+        update(Product)
+        .where(Product.merchant_id == txn.merchant_id, Product.product_id == txn.product_id)
+        .values(inventory_count=case(
+            (Product.inventory_count > quantity, Product.inventory_count - quantity), else_=0,
+        ))
+        .execution_options(synchronize_session=False)
+    )
+
+
+def verify_payment(session: Session, user: User, transaction_id: str) -> dict:
+    """Ask the provider for the current status. Never retries or charges anything."""
+    txn = load_transaction(session, user, transaction_id)
+    if not txn.razorpay_payment_link_id:
+        raise APIError(ErrorCode.VALIDATION, "This order has no payment link yet.", 400)
+
+    link = razorpay_adapter.fetch_payment_link(txn.razorpay_payment_link_id)
+    txn = load_transaction(session, user, transaction_id, lock=True)
+    apply_payment_status(
+        session, txn, link.status, actor="agentsetu", amount_inr=link.amount_inr,
+        payment_id=link.payment_id, source={"source": "verify"},
+    )
+    session.commit()
+    return {
+        "transaction_id": txn.transaction_id,
+        "state": txn.state,
+        "razorpay_status": link.status,
+        "payment_link_url": txn.razorpay_payment_link_url,
+        "recovery_message": txn.recovery_action,
+        "receipt_available": txn.state == S.RECEIPT_ISSUED,
+    }
+
+
+def cancel(session: Session, user: User, transaction_id: str) -> dict:
+    """Cancel an unpaid order. A live link must be closed at the provider first."""
+    txn = load_transaction(session, user, transaction_id, lock=True)
+    if txn.state not in (*UNPAID_STATES, S.PAYMENT_LINK_CREATED):
+        raise APIError(
+            ErrorCode.INVALID_STATE,
+            f"Cannot cancel: this order is {S(txn.state).value.replace('_', ' ').lower()}.",
+            400, {"state": S(txn.state).value},
+        )
+
+    link_cancelled = False
+    if txn.state == S.PAYMENT_LINK_CREATED and txn.razorpay_payment_link_id:
+        link_cancelled = razorpay_adapter.cancel_payment_link(txn.razorpay_payment_link_id)
+        if not link_cancelled:
+            link = razorpay_adapter.fetch_payment_link(txn.razorpay_payment_link_id)
+            if link.status == PaymentStatus.PAID:
+                apply_payment_status(
+                    session, txn, link.status, actor="agentsetu", amount_inr=link.amount_inr,
+                    payment_id=link.payment_id, source={"source": "cancel"},
+                )
+                session.commit()
+                raise APIError(ErrorCode.ALREADY_PAID, "This order has already been paid. Request a refund instead.", 409)
+            if link.status not in (PaymentStatus.CANCELLED, PaymentStatus.EXPIRED):
+                raise APIError(
+                    ErrorCode.CANCEL_FAILED,
+                    "The payment provider could not cancel the link, so it can still be paid. Please try again.", 502,
+                )
+
+    txn.state, txn.failure_reason = S.CANCELLED, "cancelled_by_user"
+    session.add(txn)
+    capability_service.revoke_for_transaction(session, txn.transaction_id, reason="user_cancelled", commit=False)
+    audit_service.record(
+        session, transaction_id=txn.transaction_id, correlation_id=txn.correlation_id, actor=user.user_id,
+        event_type="payment.cancelled", input_summary={"razorpay_cancelled": link_cancelled},
+        result="cancelled_by_user", next_state="CANCELLED", flush_only=True,
+    )
+    session.commit()
+    return {"transaction_id": txn.transaction_id, "state": txn.state, "razorpay_cancelled": link_cancelled}
+
+
+# ── Receipt ─────────────────────────────────────────────────────────────────
+
+def build_receipt(session: Session, user: User, transaction_id: str) -> dict:
+    """A self-contained record of the order. `receipt_hash` covers the `receipt` object."""
+    txn = load_transaction(session, user, transaction_id)
+    merchant = session.exec(select(Merchant).where(Merchant.merchant_id == txn.merchant_id)).first()
+    product = session.exec(
+        select(Product).where(Product.product_id == txn.product_id, Product.merchant_id == txn.merchant_id)
+    ).first()
+    events = session.exec(
+        select(AuditEvent).where(AuditEvent.transaction_id == transaction_id)
+        .order_by(AuditEvent.timestamp, AuditEvent.id)
+    ).all()
+    quantity = quantity_of(txn)
+
+    receipt = {
+        "receipt_version": "1.0",
+        "schema": "agentsetu-receipt-v1",
+        "transaction_id": txn.transaction_id,
+        "correlation_id": txn.correlation_id,
+        "fingerprint": txn.fingerprint,
+        "buyer": {"buyer_id": txn.buyer_id},
+        "merchant": {
+            "merchant_id": txn.merchant_id,
+            "name": txn.merchant_name,
+            "category": merchant.category if merchant else None,
+        },
+        "line_items": [{
+            "product_id": txn.product_id,
+            "name": txn.product_name,
+            "category": product.category if product else None,
+            "quantity": quantity,
+            # From the amount paid, not today's catalog price.
+            "unit_price_inr": txn.amount_inr // quantity if txn.amount_inr else txn.amount_inr,
+            "delivery_sla_days": [product.delivery_sla_days_min, product.delivery_sla_days_max] if product else None,
+            "return_policy": product.return_policy if product else None,
+        }],
+        "total_amount_inr": txn.amount_inr,
+        "currency": merchant.currency if merchant else "INR",
+        "intent": {
+            "raw": txn.buyer_intent[:500] if txn.buyer_intent else None,
+            "parsed_constraints": load_json(txn.parsed_constraints, {}),
+        },
+        "policy": {"decision": txn.policy_result, "reason_codes": load_json(txn.policy_reason_codes, [])},
+        "approval": {
+            "approval_id": txn.approval_id,
+            "approved_by": txn.approved_by,
+            "approved_at": iso_utc(txn.approved_at),
+        },
+        "payment": {
+            "provider": "razorpay",
+            "payment_link_id": txn.razorpay_payment_link_id,
+            "payment_link_url": txn.razorpay_payment_link_url,
+            "payment_id": txn.razorpay_payment_id,
+            "order_id": txn.razorpay_order_id,
+        },
+        "state": txn.state.value,
+        "failure_reason": txn.failure_reason,
+        "recovery_action": txn.recovery_action,
+        "created_at": iso_utc(txn.created_at),
+        "updated_at": iso_utc(txn.updated_at),
+        "audit_event_count": len(events),
+    }
+    refund = session.exec(select(Refund).where(Refund.transaction_id == transaction_id)).first()
+    return {
+        "receipt": receipt,
+        "receipt_hash": hashlib.sha256(json.dumps(receipt, sort_keys=True, default=str).encode()).hexdigest(),
+        "refund": refund_dict(refund) if refund else None,
+        "audit_trail": [{
+            "event_id": e.event_id,
+            "event_type": e.event_type,
+            "actor": e.actor,
+            "timestamp": iso_utc(e.timestamp),
+            "decision": e.decision,
+            "reason_codes": load_json(e.reason_codes, []),
+            "result": e.result,
+            "next_state": e.next_state,
+        } for e in events],
+    }
+
+
+# ── Refunds ─────────────────────────────────────────────────────────────────
+
+def refund_dict(r: Refund) -> dict:
+    return {
+        "refund_id": r.refund_id,
+        "transaction_id": r.transaction_id,
+        "merchant_id": r.merchant_id,
+        "amount_inr": r.amount_inr,
+        "reason": r.reason,
+        "status": r.status,
+        "provider_refund_id": r.provider_refund_id,
+        "decision_note": r.decision_note,
+        "created_at": iso_utc(r.created_at),
+        "updated_at": iso_utc(r.updated_at),
+    }
+
+
+def _within_return_window(session: Session, txn: Transaction) -> bool:
+    """True if the product's policy ("7_days") still covers the order."""
+    product = session.exec(
+        select(Product).where(Product.product_id == txn.product_id, Product.merchant_id == txn.merchant_id)
+    ).first()
+    match = re.match(r"(\d+)[_ -]?days?", product.return_policy) if product else None
+    paid_at = session.exec(
+        select(AuditEvent.timestamp)
+        .where(AuditEvent.transaction_id == txn.transaction_id, AuditEvent.event_type == "receipt.issued")
+    ).first() or txn.created_at
+    return match is not None and utc_now() <= paid_at + timedelta(days=int(match.group(1)))
+
+
+def _record_refund(session: Session, txn: Transaction, refund: Refund, actor: str, event_type: str) -> None:
+    audit_service.record(
+        session, transaction_id=txn.transaction_id, correlation_id=txn.correlation_id, actor=actor,
+        event_type=event_type, decision=refund.status, payment_reference=refund.provider_refund_id,
+        input_summary={"refund_id": refund.refund_id, "amount_inr": refund.amount_inr},
+        result=refund.decision_note or refund.reason or None, flush_only=True,
+    )
+
+
+def _pay_refund(session: Session, txn: Transaction, refund: Refund, decided_by: str) -> None:
+    """Send the refund to the provider. The transaction row must be locked."""
+    refund.decided_by, refund.updated_at = decided_by, utc_now()
+    payment_id = txn.razorpay_payment_id
+    if not payment_id and txn.razorpay_payment_link_id:
+        payment_id = txn.razorpay_payment_id = razorpay_adapter.fetch_payment_link(txn.razorpay_payment_link_id).payment_id
+    result = razorpay_adapter.refund_payment(payment_id, refund.amount_inr, refund.refund_id)
+    refund.status = RefundStatus.PROCESSED if result.success else RefundStatus.FAILED
+    refund.provider_refund_id = result.refund_id
+    if not result.success:
+        logger.error("Refund %s failed: %s", refund.refund_id, result.error)
+        refund.decision_note = "The payment provider could not process the refund."
+    session.add_all([txn, refund])
+    _record_refund(session, txn, refund, decided_by, "refund.processed" if result.success else "refund.failed")
+
+
+def request_refund(session: Session, user: User, transaction_id: str, reason: str) -> dict:
+    """
+    Buyer asks for a full refund. It is paid at once if the merchant allows agent
+    refunds and the return window is open; otherwise the merchant decides.
+    """
+    txn = load_transaction(session, user, transaction_id, buyer_action=True, lock=True)
+    if txn.state != S.RECEIPT_ISSUED or not (txn.merchant_id and txn.amount_inr and txn.buyer_id):
+        raise APIError(ErrorCode.REFUND_NOT_ALLOWED, "Only a paid order can be refunded.", 400)
+
+    refund = session.exec(select(Refund).where(Refund.transaction_id == transaction_id)).first()
+    if refund and refund.status != RefundStatus.FAILED:
+        raise APIError(
+            ErrorCode.REFUND_EXISTS, f"A refund for this order is already {refund.status.lower()}.",
+            409, {"refund_id": refund.refund_id, "status": refund.status},
+        )
+    if refund is None:
+        refund = Refund(
+            transaction_id=txn.transaction_id, merchant_id=txn.merchant_id,
+            buyer_id=txn.buyer_id, amount_inr=txn.amount_inr,
+        )
+    refund.reason, refund.status, refund.decision_note = reason.strip(), RefundStatus.REQUESTED, ""
+    refund.updated_at = utc_now()
+    session.add(refund)
+    session.flush()
+    _record_refund(session, txn, refund, user.user_id, "refund.requested")
+
+    merchant = session.exec(select(Merchant).where(Merchant.merchant_id == txn.merchant_id)).one()
+    if merchant.refund_authority == "agent_allowed" and _within_return_window(session, txn):
+        _pay_refund(session, txn, refund, decided_by="policy")
+    session.commit()
+    return refund_dict(refund)
+
+
+def decide_refund(session: Session, user: User, refund_id: str, accept: bool, note: str = "") -> dict:
+    """Merchant owner or admin approves or rejects a waiting refund."""
+    refund = session.exec(select(Refund).where(Refund.refund_id == refund_id)).first()
+    if not refund:
+        raise APIError(ErrorCode.NOT_FOUND, "Refund not found.", 404)
+    assert_merchant_owner_or_admin(refund.merchant_id, user, session)
+
+    # Locking the order makes a double click pay once.
+    txn = load_transaction(session, user, refund.transaction_id, lock=True)
+    session.refresh(refund)
+    if refund.status not in (RefundStatus.REQUESTED, RefundStatus.FAILED):
+        raise APIError(ErrorCode.REFUND_EXISTS, f"This refund is already {refund.status.lower()}.", 409,
+                       {"status": refund.status})
+    refund.decision_note = note.strip()
+    if accept:
+        _pay_refund(session, txn, refund, decided_by=user.user_id)
+    else:
+        refund.status, refund.decided_by, refund.updated_at = RefundStatus.REJECTED, user.user_id, utc_now()
+        session.add(refund)
+        _record_refund(session, txn, refund, user.user_id, "refund.rejected")
+    session.commit()
+    if refund.status == RefundStatus.FAILED:
+        raise APIError(ErrorCode.REFUND_FAILED, "The payment provider could not process the refund. Please try again.", 502)
+    return refund_dict(refund)
+
+
+def apply_refund_webhook(session: Session, provider_refund_id: str, processed: bool) -> bool:
+    refund = session.exec(select(Refund).where(Refund.provider_refund_id == provider_refund_id)).first()
+    if not refund:
+        return False
+    status = RefundStatus.PROCESSED if processed else RefundStatus.FAILED
+    if refund.status != status:
+        refund.status, refund.updated_at = status, utc_now()
+        session.add(refund)
+        txn = session.exec(select(Transaction).where(Transaction.transaction_id == refund.transaction_id)).one()
+        _record_refund(session, txn, refund, "razorpay", "refund.processed" if processed else "refund.failed")
+    return True

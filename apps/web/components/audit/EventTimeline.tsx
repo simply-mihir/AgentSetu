@@ -2,19 +2,7 @@
 
 import { motion } from 'framer-motion'
 import { format } from 'date-fns'
-
-interface AuditEvent {
-  event_id: string
-  event_type: string
-  actor: string
-  timestamp: string
-  decision?: string
-  result?: string
-  next_state?: string
-  reason_codes?: string[]
-  input_summary?: Record<string, any>
-  payment_reference?: string
-}
+import type { AuditEvent } from '@/lib/api'
 
 interface Props {
   events: AuditEvent[]
@@ -26,18 +14,29 @@ const EVENT_ICONS: Record<string, string> = {
   'catalog.discovered': '🔍',
   'recommendation.made': '🎯',
   'policy.decision': '🛡️',
+  'product.selected': '🛒',
+  'price.changed': '🏷️',
   'approval.granted': '✅',
   'payment.created': '💳',
   'payment.status': '📊',
   'receipt.issued': '🧾',
-  'recovery.executed': '🔄',
+  'recovery.proposed': '🔄',
+  'payment.cancelled': '🚫',
+  'payment.attempt_failed': '⚠️',
+  'payment.unexpected': '🚨',
+  'payment.amount_mismatch': '🚨',
+  'order.repeated': '🔁',
+  'refund.requested': '↩️',
+  'refund.processed': '💸',
+  'refund.rejected': '⛔',
+  'refund.failed': '⚠️',
 }
 
 const ACTOR_COLORS: Record<string, string> = {
-  buyer: 'var(--accent)',
   agentsetu: 'var(--teal-500)',
   razorpay: 'var(--success)',
-  merchant: 'var(--warning)',
+  simulator: 'var(--warning)',
+  policy: 'var(--teal-500)',
 }
 
 const DECISION_COLORS: Record<string, string> = {
@@ -46,6 +45,9 @@ const DECISION_COLORS: Record<string, string> = {
   SUCCESS: 'var(--success)',
   DENY: 'var(--danger)',
   FAILED: 'var(--danger)',
+  REJECTED: 'var(--danger)',
+  PROCESSED: 'var(--success)',
+  REQUESTED: 'var(--warning)',
   NEEDS_APPROVAL: 'var(--warning)',
 }
 
@@ -54,7 +56,7 @@ export default function EventTimeline({ events, compact = false }: Props) {
     <div className="space-y-0">
       {events.map((event, i) => {
         const icon = EVENT_ICONS[event.event_type] || '⚡'
-        const actorColor = ACTOR_COLORS[event.actor] || 'var(--text-muted)'
+        const actorColor = ACTOR_COLORS[event.actor] || 'var(--accent)'
         const decisionColor = event.decision ? DECISION_COLORS[event.decision] || 'var(--text-muted)' : undefined
 
         return (
@@ -81,7 +83,7 @@ export default function EventTimeline({ events, compact = false }: Props) {
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-sm">{icon}</span>
                 <span className="text-sm text-[var(--text-primary)] font-medium">
-                  {event.event_type.replace(/\./g, ' ')}
+                  {event.event_type.replace(/[._]/g, ' ')}
                 </span>
                 <span
                   className="text-[10px] font-mono px-1.5 py-0.5 rounded-md"
@@ -98,7 +100,7 @@ export default function EventTimeline({ events, compact = false }: Props) {
                   </span>
                 )}
                 <span className="text-[var(--text-muted)] text-[10px] ml-auto">
-                  {format(new Date(event.timestamp), 'HH:mm:ss')}
+                  {format(new Date(event.timestamp), 'd MMM, HH:mm:ss')}
                 </span>
               </div>
 

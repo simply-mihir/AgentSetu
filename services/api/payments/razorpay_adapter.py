@@ -1,11 +1,14 @@
 """
-Razorpay Payment Links adapter.
-Handles creation, fetching, and status resolution.
-Idempotent: always checks existing state before creating.
+Razorpay adapter: payment links, refunds, and webhook signatures.
+
+In demo mode without Razorpay keys nothing leaves the machine: links point at the
+web app's simulator page, which reports the outcome through
+POST /v1/payments/simulate/{transaction_id}.
 """
 import hashlib
 import hmac
 import logging
+import uuid
 from dataclasses import dataclass
 from enum import Enum
 
@@ -14,6 +17,9 @@ import razorpay
 from config import settings
 
 logger = logging.getLogger(__name__)
+
+# Seconds. A buyer is waiting and a database row is locked meanwhile.
+REQUEST_TIMEOUT = 15
 
 
 class PaymentStatus(str, Enum):
@@ -33,8 +39,16 @@ class PaymentLinkResult:
     payment_link_url: str | None = None
     amount_inr: int | None = None
     status: PaymentStatus = PaymentStatus.UNKNOWN
+    payment_id: str | None = None  # set once paid; needed for refunds
     error: str | None = None
     raw: dict | None = None
+
+
+@dataclass
+class RefundResult:
+    success: bool
+    refund_id: str | None = None
+    error: str | None = None
 
 
 class RazorpayAdapter:
@@ -69,9 +83,18 @@ class RazorpayAdapter:
         reference_id: str | None = None,
     ) -> PaymentLinkResult:
         """
-        Create a Razorpay Payment Link in test mode.
+        Create a Razorpay Payment Link.
         Amount is in INR (converted to paise internally).
         """
+        if settings.payments_simulated:
+            return PaymentLinkResult(
+                success=True,
+                payment_link_id=f"plink_sim_{uuid.uuid4().hex[:12]}",
+                payment_link_url=f"{settings.effective_frontend_url}/payment/simulate?txn={transaction_id}",
+                amount_inr=amount_inr,
+                status=PaymentStatus.CREATED,
+            )
+
         amount_paise = amount_inr * 100
         ref_id = reference_id or transaction_id
 
@@ -89,18 +112,18 @@ class RazorpayAdapter:
                 "product_name": product_name,
                 "source": "agentsetu",
             },
-            "callback_url": settings.razorpay_callback_url,
+            "callback_url": f"{settings.razorpay_callback_url}?txn={transaction_id}",
             "callback_method": "get",
         }
 
         try:
-            resp = self.client.payment_link.create(payload)
+            resp = self.client.payment_link.create(payload, timeout=REQUEST_TIMEOUT)
             return PaymentLinkResult(
                 success=True,
                 payment_link_id=resp.get("id"),
                 payment_link_url=resp.get("short_url"),
                 amount_inr=amount_inr,
-                status=PaymentStatus(resp.get("status", "created")),
+                status=self.map_rzp_status(resp.get("status", "created")),
                 raw=resp,
             )
         except Exception as e:
@@ -113,26 +136,22 @@ class RazorpayAdapter:
 
     def fetch_payment_link(self, payment_link_id: str) -> PaymentLinkResult:
         """Fetch current status of a payment link."""
+        if payment_link_id.startswith("plink_sim_"):
+            # The simulator writes its outcome to the database, so "open" is all there is to say.
+            return PaymentLinkResult(success=True, payment_link_id=payment_link_id, status=PaymentStatus.CREATED)
         try:
-            resp = self.client.payment_link.fetch(payment_link_id)
-            rzp_status = resp.get("status", "unknown")
-            amount_paise = resp.get("amount", 0)
-
-            status_map = {
-                "created": PaymentStatus.CREATED,
-                "pending": PaymentStatus.PENDING,
-                "paid": PaymentStatus.PAID,
-                "cancelled": PaymentStatus.CANCELLED,
-                "expired": PaymentStatus.EXPIRED,
-            }
-            status = status_map.get(rzp_status, PaymentStatus.UNKNOWN)
-
+            resp = self.client.payment_link.fetch(payment_link_id, timeout=REQUEST_TIMEOUT)
+            status = self.map_rzp_status(resp.get("status", "unknown"))
+            paid: dict = next(
+                (p for p in resp.get("payments") or [] if p.get("status") == "captured"), {},
+            )
             return PaymentLinkResult(
                 success=True,
                 payment_link_id=payment_link_id,
                 payment_link_url=resp.get("short_url"),
-                amount_inr=amount_paise // 100,
+                amount_inr=(resp.get("amount_paid") or resp.get("amount") or 0) // 100,
                 status=status,
+                payment_id=paid.get("payment_id"),
                 raw=resp,
             )
         except Exception as e:
@@ -145,13 +164,30 @@ class RazorpayAdapter:
             )
 
     def cancel_payment_link(self, payment_link_id: str) -> bool:
-        """Cancel a payment link."""
+        """Cancel a payment link. False means it may still be payable."""
+        if payment_link_id.startswith("plink_sim_"):
+            return True
         try:
-            self.client.payment_link.cancel(payment_link_id)
+            self.client.payment_link.cancel(payment_link_id, timeout=REQUEST_TIMEOUT)
             return True
         except Exception as e:
             logger.error(f"Razorpay cancel failed: {e}")
             return False
+
+    def refund_payment(self, payment_id: str | None, amount_inr: int, reference: str) -> RefundResult:
+        """Refund a captured payment."""
+        if not payment_id:
+            return RefundResult(success=False, error="No captured payment found for this order")
+        if payment_id.startswith("pay_sim_"):
+            return RefundResult(success=True, refund_id=f"rfnd_sim_{uuid.uuid4().hex[:12]}")
+        try:
+            resp = self.client.payment.refund(
+                payment_id, amount_inr * 100, {"notes": {"refund_id": reference}}, timeout=REQUEST_TIMEOUT,
+            )
+            return RefundResult(success=True, refund_id=resp.get("id"))
+        except Exception as e:
+            logger.error(f"Razorpay refund failed: {e}")
+            return RefundResult(success=False, error=str(e))
 
     def verify_webhook_signature(self, body: bytes, signature: str) -> bool:
         """Validate Razorpay webhook HMAC-SHA256 signature."""
@@ -166,9 +202,15 @@ class RazorpayAdapter:
             return False
 
     def map_rzp_status(self, rzp_status: str) -> PaymentStatus:
+        """Map payment-link and payment statuses to ours."""
         mapping = {
             "created": PaymentStatus.CREATED,
+            "issued": PaymentStatus.CREATED,
             "pending": PaymentStatus.PENDING,
+            "authorized": PaymentStatus.PENDING,
+            "partially_paid": PaymentStatus.PENDING,
+            "captured": PaymentStatus.PAID,
+            "failed": PaymentStatus.FAILED,
             "paid": PaymentStatus.PAID,
             "cancelled": PaymentStatus.CANCELLED,
             "expired": PaymentStatus.EXPIRED,

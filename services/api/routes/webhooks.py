@@ -1,209 +1,180 @@
 """
 Razorpay webhook handler.
 Security: HMAC-SHA256 signature verified BEFORE any state mutation.
-Idempotency: Provider event ID stored; duplicate events are safely skipped.
+Idempotency: provider event ID stored; duplicate events are safely skipped.
 """
 import hashlib
 import json
 import logging
+from datetime import timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlmodel import Session, select
+from fastapi import APIRouter, Depends, Request
+from sqlalchemy.exc import IntegrityError
+from sqlmodel import Session, select, update
 
-from audit.service import audit_service
-from database import get_session
-from errors import ErrorCode, make_error
-from models.transaction import Transaction, TransactionState, validate_transition
+from database import get_session, run_update
+from errors import APIError, ErrorCode
+from models.transaction import Transaction
 from models.webhook import WebhookEvent
 from payments.razorpay_adapter import PaymentStatus, razorpay_adapter
+from services import settlement
 from utils.time import utc_now
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
+# A worker that dies mid-event leaves it RECEIVED. After this long, a redelivery may take over.
+STALE_AFTER = timedelta(minutes=5)
+
+
+async def _raw_body(request: Request) -> bytes:
+    return await request.body()
+
 
 @router.post("/razorpay", summary="Razorpay webhook endpoint")
-async def razorpay_webhook(request: Request, session: Session = Depends(get_session)):
-    body = await request.body()
+def razorpay_webhook(request: Request, body: bytes = Depends(_raw_body), session: Session = Depends(get_session)):
     signature = request.headers.get("X-Razorpay-Signature", "")
-
-    # ── 1. Verify signature BEFORE touching any state ─────────────────────────
-    sig_valid = razorpay_adapter.verify_webhook_signature(body, signature)
-    if not sig_valid:
+    if not razorpay_adapter.verify_webhook_signature(body, signature):
         logger.warning("Webhook signature validation FAILED — request rejected")
-        # Persist the invalid attempt for security auditing
-        try:
-            _persist_webhook_event(
-                session, body, provider_event_id="INVALID",
-                event_type="unknown", sig_valid=False,
-                status="INVALID_SIGNATURE"
-            )
-        except Exception:
-            pass
-        raise HTTPException(status_code=400, detail=make_error(
-            ErrorCode.WEBHOOK_INVALID,
-            "Invalid webhook signature.",
-            400,
-        ).body.decode())
+        _record_invalid_attempt(session, body)
+        raise APIError(ErrorCode.WEBHOOK_INVALID, "Invalid webhook signature.", 400)
 
-    # ── 2. Parse payload ───────────────────────────────────────────────────────
     try:
         payload = json.loads(body)
-    except Exception:
-        raise HTTPException(status_code=400, detail="Invalid JSON payload")
+        event_type = str(payload.get("event", "unknown"))
+        entities = {name: (part or {}).get("entity") or {} for name, part in (payload.get("payload") or {}).items()}
+    except (ValueError, AttributeError):
+        raise APIError(ErrorCode.VALIDATION, "Invalid JSON payload.", 400) from None
 
-    event_type = payload.get("event", "unknown")
-    # Extract provider event ID (Razorpay sends this as payload.event_id in recent API)
-    provider_event_id = payload.get("id") or payload.get("event_id") or hashlib.sha256(body).hexdigest()[:32]
-
-    # ── 3. Idempotency check — skip duplicate events ──────────────────────────
-    # Phase 7 fix: check BOTH RECEIVED (in-flight) and PROCESSED to prevent
-    # concurrent duplicate processing. A webhook in RECEIVED state is already
-    # being handled by another request.
-    existing = session.exec(
-        select(WebhookEvent).where(
-            WebhookEvent.provider == "razorpay",
-            WebhookEvent.provider_event_id == provider_event_id,
-        )
-    ).first()
-    if existing:
-        if existing.processing_status in ("RECEIVED", "PROCESSED"):
-            logger.info(f"Webhook duplicate skipped: {provider_event_id} (status={existing.processing_status})")
-            return {"received": True, "duplicate": True, "webhook_id": existing.webhook_id}
-        # FAILED records can be retried — reuse the existing record
-        logger.info(f"Webhook retry for FAILED event: {provider_event_id}")
-        existing.processing_status = "RECEIVED"
-        existing.error_message = None
-        existing.processed_at = None
-        session.add(existing)
-        session.commit()
-        wh_event = existing
-    else:
-        # ── 4. Persist the raw event ──────────────────────────────────────────
-        wh_event = _persist_webhook_event(
-            session, body, provider_event_id=provider_event_id,
-            event_type=event_type, sig_valid=True, status="RECEIVED"
-        )
-
-    # ── 5. Extract entity data ────────────────────────────────────────────────
-    entity = (
-        payload.get("payload", {}).get("payment_link", {}).get("entity", {})
-        or payload.get("payload", {}).get("payment", {}).get("entity", {})
+    event_id = (
+        request.headers.get("X-Razorpay-Event-Id")
+        or payload.get("id") or payload.get("event_id")
+        or hashlib.sha256(body).hexdigest()[:32]
     )
-    reference_id = entity.get("reference_id") or entity.get("description", "")
-    rzp_status = entity.get("status", "unknown")
-    payment_link_id = entity.get("id")
+    event, duplicate = _claim_event(session, str(event_id), event_type, body)
+    if duplicate:
+        logger.info("Webhook duplicate skipped: %s", event_id)
+        return {"received": True, "duplicate": True, "webhook_id": event.webhook_id}
 
-    # ── 6. Locate transaction ──────────────────────────────────────────────────
-    txn = None
-    if reference_id:
-        txn = session.exec(
-            select(Transaction).where(Transaction.transaction_id == reference_id)
-        ).first()
-    if not txn and payment_link_id:
-        txn = session.exec(
-            select(Transaction).where(Transaction.razorpay_payment_link_id == payment_link_id)
-        ).first()
+    webhook_id = event.webhook_id
+    try:
+        result = _process(session, event, event_type, entities)
+        session.commit()
+        return {"received": True, "webhook_id": webhook_id, **result}
+    except Exception as e:
+        # Mark it FAILED and return a 500, so Razorpay redelivers and we try again.
+        session.rollback()
+        logger.exception("Webhook %s failed", event_id)
+        run_update(
+        session,
+        update(WebhookEvent).where(WebhookEvent.webhook_id == webhook_id)
+            .values(processing_status="FAILED", error_message=type(e).__name__, processed_at=utc_now())
+        )
+        session.commit()
+        raise
 
+
+def _claim_event(session: Session, event_id: str, event_type: str, body: bytes) -> tuple[WebhookEvent, bool]:
+    """Take ownership of an event. The second value is True if someone else has it."""
+    event = WebhookEvent(
+        provider="razorpay", provider_event_id=event_id, event_type=event_type,
+        payload_hash=hashlib.sha256(body).hexdigest(), signature_valid=True, processing_status="RECEIVED",
+    )
+    session.add(event)
+    try:
+        session.commit()
+        return event, False
+    except IntegrityError:
+        session.rollback()
+
+    now = utc_now()
+    mine = WebhookEvent.provider == "razorpay", WebhookEvent.provider_event_id == event_id
+    # Conditional update: of several simultaneous redeliveries, exactly one matches.
+    claimed = run_update(
+        session,
+        update(WebhookEvent)
+        .where(*mine, (WebhookEvent.processing_status == "FAILED") | (
+            (WebhookEvent.processing_status == "RECEIVED") & (WebhookEvent.received_at < now - STALE_AFTER)
+        ))
+        .values(processing_status="RECEIVED", received_at=now, error_message=None, processed_at=None)
+    )
+    session.commit()
+    return session.exec(select(WebhookEvent).where(*mine)).one(), claimed == 0
+
+
+def _process(session: Session, event: WebhookEvent, event_type: str, entities: dict) -> dict:
+    def finish(status: str, error: str | None = None):
+        event.processing_status, event.error_message, event.processed_at = status, error, utc_now()
+        session.add(event)
+
+    if event_type.startswith("refund."):
+        matched = event_type not in ("refund.processed", "refund.failed") or settlement.apply_refund_webhook(
+            session, entities.get("refund", {}).get("id", ""), event_type == "refund.processed",
+        )
+        finish("PROCESSED" if matched else "FAILED", None if matched else "refund_not_found")
+        return {"matched": matched}
+
+    link, payment = entities.get("payment_link", {}), entities.get("payment", {})
+    entity = link or payment
+    txn = _find_transaction(session, link, payment)
     if not txn:
-        logger.warning(f"Webhook: no transaction for reference_id={reference_id} payment_link_id={payment_link_id}")
-        _mark_webhook_processed(session, wh_event, status="FAILED", error="transaction_not_found")
-        return {"received": True, "matched": False}
+        logger.warning("Webhook: no transaction for %s", entity.get("id"))
+        finish("FAILED", "transaction_not_found")
+        return {"matched": False}
 
-    # ── 7. Map status and update transaction ──────────────────────────────────
-    status_obj = razorpay_adapter.map_rzp_status(rzp_status)
-    old_state = txn.state
+    event.transaction_id, event.payment_link_id = txn.transaction_id, link.get("id")
+    status = razorpay_adapter.map_rzp_status(entity.get("status", "unknown"))
+    if status in (PaymentStatus.UNKNOWN, PaymentStatus.CREATED, PaymentStatus.PENDING):
+        # Nothing has been settled, so there is nothing to change.
+        finish("PROCESSED")
+        return {"matched": True, "new_state": txn.state}
 
-    if status_obj == PaymentStatus.PAID:
-        new_state = TransactionState.PAYMENT_SUCCESS
-        result = "payment_captured"
-    elif status_obj in [PaymentStatus.FAILED, PaymentStatus.CANCELLED]:
-        new_state = TransactionState.PAYMENT_FAILED
-        result = f"payment_{status_obj.value}"
-    elif status_obj == PaymentStatus.EXPIRED:
-        new_state = TransactionState.PAYMENT_FAILED
-        result = "payment_link_expired"
-    else:
-        new_state = TransactionState.PAYMENT_UNKNOWN
-        result = "status_unknown"
+    paise = link.get("amount_paid") or payment.get("amount")
+    applied = settlement.apply_payment_status(
+        session, txn, status, actor="razorpay",
+        amount_inr=paise // 100 if status == PaymentStatus.PAID and isinstance(paise, int) else None,
+        payment_id=payment.get("id"),
+        source={"webhook_event": event_type},
+    )
+    if not applied:
+        finish("PROCESSED", f"ignored_in_state:{txn.state.value}")
+        return {"matched": True, "skipped": True, "reason": "illegal_transition"}
+    finish("PROCESSED")
+    logger.info("Webhook processed: txn=%s state=%s", txn.transaction_id, txn.state.value)
+    return {"matched": True, "new_state": txn.state}
 
-    # Phase 7: Validate state transition before mutating
-    if not validate_transition(old_state, new_state):
-        logger.warning(
-            f"Webhook: illegal transition {old_state}→{new_state} for txn={txn.transaction_id}, skipping"
-        )
-        _mark_webhook_processed(session, wh_event, status="FAILED", error=f"illegal_transition:{old_state}→{new_state}")
+
+def _find_transaction(session: Session, link: dict, payment: dict) -> Transaction | None:
+    """Match by our own reference first, then by link ID. Returns the row locked."""
+    candidates = []
+    for entity in (link, payment):
+        notes = entity.get("notes")  # Razorpay sends [] when there are none
+        candidates.append(notes.get("transaction_id") if isinstance(notes, dict) else None)
+        candidates.append(str(entity.get("reference_id") or "").split("-")[0])
+    for transaction_id in filter(None, candidates):
+        txn = _lock(session, Transaction.transaction_id == transaction_id)
+        if txn:
+            return txn
+    return _lock(session, Transaction.razorpay_payment_link_id == link["id"]) if link.get("id") else None
+
+
+def _lock(session: Session, condition) -> Transaction | None:
+    run_update(
+        session,
+        update(Transaction).where(condition).values(updated_at=Transaction.updated_at)
+        .execution_options(synchronize_session=False)
+    )
+    return session.exec(select(Transaction).where(condition).execution_options(populate_existing=True)).first()
+
+
+def _record_invalid_attempt(session: Session, body: bytes) -> None:
+    """Keep a trace of forged or misconfigured calls. One row per distinct body."""
+    digest = hashlib.sha256(body).hexdigest()
+    session.add(WebhookEvent(
+        provider="razorpay", provider_event_id=f"INVALID:{digest[:32]}", event_type="unknown",
+        payload_hash=digest, signature_valid=False, processing_status="INVALID_SIGNATURE",
+    ))
+    try:
         session.commit()
-        return {"received": True, "matched": True, "skipped": True, "reason": "illegal_transition"}
-
-    txn.state = new_state
-    txn.updated_at = utc_now()
-    session.add(txn)
-
-    # L2 FIX: flush_only — webhook handler commits once at the end
-    audit_service.record(
-        session=session,
-        transaction_id=txn.transaction_id,
-        correlation_id=txn.correlation_id,
-        actor="razorpay",
-        event_type="payment.status",
-        input_summary={"webhook_event": event_type, "rzp_status": rzp_status, "prev_state": old_state},
-        payment_reference=payment_link_id,
-        result=result,
-        next_state=new_state,
-        flush_only=True,
-    )
-
-    if new_state == TransactionState.PAYMENT_SUCCESS:
-        txn.state = TransactionState.RECEIPT_ISSUED
-        session.add(txn)
-        audit_service.record(
-            session=session,
-            transaction_id=txn.transaction_id,
-            correlation_id=txn.correlation_id,
-            actor="agentsetu",
-            event_type="receipt.issued",
-            result="receipt_generated",
-            next_state="RECEIPT_ISSUED",
-            flush_only=True,
-        )
-
-    wh_event.transaction_id = txn.transaction_id
-    wh_event.payment_link_id = payment_link_id
-    _mark_webhook_processed(session, wh_event, status="PROCESSED")
-
-    session.commit()
-    logger.info(f"Webhook processed: {provider_event_id} | txn={txn.transaction_id} | {old_state}→{txn.state}")
-    return {"received": True, "matched": True, "new_state": txn.state, "webhook_id": wh_event.webhook_id}
-
-
-def _persist_webhook_event(
-    session: Session,
-    body: bytes,
-    provider_event_id: str,
-    event_type: str,
-    sig_valid: bool,
-    status: str,
-) -> WebhookEvent:
-    payload_hash = hashlib.sha256(body).hexdigest()
-    wh = WebhookEvent(
-        provider="razorpay",
-        provider_event_id=provider_event_id,
-        event_type=event_type,
-        payload_hash=payload_hash,
-        signature_valid=sig_valid,
-        processing_status=status,
-    )
-    session.add(wh)
-    session.commit()
-    session.refresh(wh)
-    return wh
-
-
-def _mark_webhook_processed(session: Session, wh: WebhookEvent, status: str, error: str = None):
-    wh.processing_status = status
-    wh.processed_at = utc_now()
-    if error:
-        wh.error_message = error
-    session.add(wh)
-    session.commit()
+    except IntegrityError:
+        session.rollback()

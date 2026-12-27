@@ -1,7 +1,10 @@
 'use client'
 
+import type { Constraints } from '@/lib/api'
+import { inr } from '@/lib/orders'
+
 interface Props {
-  constraints: Record<string, any>
+  constraints: Constraints
 }
 
 export default function ConstraintChips({ constraints }: Props) {
@@ -11,7 +14,7 @@ export default function ConstraintChips({ constraints }: Props) {
     chips.push({ label: `📦 ${constraints.category}`, type: 'mint' })
   }
   if (constraints.max_budget_inr) {
-    chips.push({ label: `💰 under ₹${constraints.max_budget_inr}`, type: 'accent' })
+    chips.push({ label: `💰 under ${inr(constraints.max_budget_inr)}`, type: 'accent' })
   }
   if (constraints.delivery_sla_days) {
     chips.push({ label: `🚚 in ${constraints.delivery_sla_days}d`, type: 'mint' })
@@ -41,9 +44,9 @@ export default function ConstraintChips({ constraints }: Props) {
           {c.label}
         </span>
       ))}
-      {constraints.confidence !== undefined && (
+      {constraints.confidence != null && (
         <span className="chip chip-success" style={{ fontSize: 10 }}>
-          {Math.round(constraints.confidence * 100)}% conf
+          {Math.round(constraints.confidence * 100)}% sure
         </span>
       )}
     </div>

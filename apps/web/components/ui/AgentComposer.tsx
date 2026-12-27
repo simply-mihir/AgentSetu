@@ -1,12 +1,24 @@
 'use client'
 
 import { useState, useRef, useEffect } from 'react'
-import { Send, Paperclip, Mic } from 'lucide-react'
+import toast from 'react-hot-toast'
+import { Send, Mic } from 'lucide-react'
 
 interface QuickAction {
   emoji: string
   label: string
   text: string
+}
+
+/** The part of the browser's speech recognition API used here. TypeScript has no types for it. */
+interface SpeechRecognition {
+  lang: string
+  interimResults: boolean
+  onresult: (event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void
+  onerror: (event: { error: string }) => void
+  onend: () => void
+  start: () => void
+  stop: () => void
 }
 
 interface AgentComposerProps {
@@ -39,6 +51,39 @@ export default function AgentComposer({
 }: AgentComposerProps) {
   const [input, setInput] = useState('')
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const [canListen, setCanListen] = useState(false)
+  const [listening, setListening] = useState(false)
+  const recognition = useRef<SpeechRecognition | null>(null)
+
+  useEffect(() => {
+    setCanListen('SpeechRecognition' in window || 'webkitSpeechRecognition' in window)
+    return () => recognition.current?.stop()
+  }, [])
+
+  // Fit the box to its text, including text that voice input or a reset puts there.
+  useEffect(() => {
+    const el = inputRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${Math.min(el.scrollHeight, 128)}px`
+  }, [input])
+
+  const toggleVoice = () => {
+    if (listening) { recognition.current?.stop(); return }
+    const w = window as unknown as Record<string, new () => SpeechRecognition>
+    const speech = new (w.SpeechRecognition || w.webkitSpeechRecognition)()
+    speech.lang = 'en-IN'
+    speech.interimResults = true
+    speech.onresult = event => setInput(Array.from(event.results, r => r[0].transcript).join(' '))
+    speech.onerror = event => {
+      if (event.error === 'not-allowed') toast.error('Allow microphone access to use voice input.')
+      else if (event.error !== 'aborted') toast.error('Could not hear that. Please try again.')
+    }
+    speech.onend = () => { setListening(false); inputRef.current?.focus() }
+    recognition.current = speech
+    speech.start()
+    setListening(true)
+  }
 
   useEffect(() => {
     if (autoFocus) inputRef.current?.focus()
@@ -47,12 +92,13 @@ export default function AgentComposer({
   const handleSubmit = () => {
     const text = input.trim()
     if (!text || disabled || loading) return
+    recognition.current?.stop()
     onSubmit(text)
     setInput('')
   }
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault()
       handleSubmit()
     }
@@ -94,20 +140,6 @@ export default function AgentComposer({
         focus-within:border-[var(--accent)]/30
         focus-within:shadow-[0_0_0_3px_var(--accent-ring),var(--shadow-neo)]
       ">
-        {/* Left icon */}
-        <button
-          className="
-            flex-shrink-0 w-8 h-8 flex items-center justify-center
-            rounded-xl text-[var(--text-muted)]
-            hover:text-[var(--text-secondary)] hover:bg-[var(--surface-soft)]
-            transition-colors mb-0.5
-          "
-          aria-label="Attach"
-          tabIndex={-1}
-        >
-          <Paperclip size={16} />
-        </button>
-
         {/* Input */}
         <textarea
           ref={inputRef}
@@ -125,31 +157,30 @@ export default function AgentComposer({
             max-h-32 min-h-[36px]
             disabled:opacity-50
           "
-          style={{
-            height: 'auto',
-            overflowY: input.split('\n').length > 3 ? 'auto' : 'hidden',
-          }}
-          onInput={(e) => {
-            const el = e.target as HTMLTextAreaElement
-            el.style.height = 'auto'
-            el.style.height = Math.min(el.scrollHeight, 128) + 'px'
-          }}
+          aria-label="What would you like to buy?"
+          maxLength={2000}
         />
 
         {/* Right icons */}
         <div className="flex items-center gap-1 flex-shrink-0 mb-0.5">
-          <button
-            className="
-              w-8 h-8 flex items-center justify-center
-              rounded-xl text-[var(--text-muted)]
-              hover:text-[var(--text-secondary)] hover:bg-[var(--surface-soft)]
-              transition-colors
-            "
-            aria-label="Voice"
-            tabIndex={-1}
-          >
-            <Mic size={16} />
-          </button>
+          {canListen && (
+            <button
+              type="button"
+              onClick={toggleVoice}
+              disabled={disabled || loading}
+              aria-pressed={listening}
+              aria-label={listening ? 'Stop listening' : 'Speak your request'}
+              title={listening ? 'Stop listening' : 'Speak your request'}
+              className={`
+                w-8 h-8 flex items-center justify-center rounded-xl transition-colors disabled:opacity-50
+                ${listening
+                  ? 'text-[var(--danger)] bg-[var(--danger-bg)] animate-pulse'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)] hover:bg-[var(--surface-soft)]'}
+              `}
+            >
+              <Mic size={16} />
+            </button>
+          )}
 
           <button
             onClick={handleSubmit}

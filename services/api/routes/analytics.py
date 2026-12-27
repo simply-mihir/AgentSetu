@@ -9,58 +9,40 @@ Provides merchants with actionable insights:
 All data is scoped to the authenticated merchant owner's merchants.
 Identity is ALWAYS derived from auth context — never from client-supplied merchant_id.
 """
-import logging
 from datetime import timedelta
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Query
 from sqlmodel import Session, func, select
 
-from auth.dependencies import get_current_user
+from auth.dependencies import get_current_user, get_merchant_access
 from database import get_session
+from errors import APIError, ErrorCode
 from models.merchant import Merchant
-from models.merchant_user import MerchantUser
+from models.refund import Refund, RefundStatus
 from models.transaction import Transaction, TransactionState
 from models.user import User
 from services.visibility_score import compute_visibility_score
-from utils.time import utc_now
+from utils.time import start_of_day_utc, to_ist, utc_now
 
 router = APIRouter()
-logger = logging.getLogger(__name__)
 
 
-def _get_merchant_ids_for_user(user: User, session: Session) -> list[str]:
-    """Get all merchant_ids the authenticated user owns/manages.
-    Identity derived from auth context — never trust client-supplied IDs."""
-    memberships = session.exec(
-        select(MerchantUser.merchant_id).where(MerchantUser.user_id == user.user_id)
-    ).all()
-    return list(memberships)
+SUCCESS_STATES = [TransactionState.PAYMENT_SUCCESS, TransactionState.RECEIPT_ISSUED]
+# A failed payment moves straight on to RECOVERY_PROPOSED.
+FAILED_STATES = [TransactionState.PAYMENT_FAILED, TransactionState.RECOVERY_PROPOSED]
 
 
 def _verify_merchant_access(user: User, merchant_id: str, session: Session) -> Merchant:
-    """Verify the user has access to this merchant. Raises 403 if not."""
-    membership = session.exec(
-        select(MerchantUser).where(
-            MerchantUser.user_id == user.user_id,
-            MerchantUser.merchant_id == merchant_id,
-        )
-    ).first()
-    if not membership:
-        raise HTTPException(status_code=403, detail={
-            "error": {"code": "FORBIDDEN", "message": "You do not have access to this merchant."}
-        })
-    merchant = session.exec(
-        select(Merchant).where(Merchant.merchant_id == merchant_id)
-    ).first()
+    """Any member of the merchant, or a platform admin."""
+    get_merchant_access(merchant_id, user, session)
+    merchant = session.exec(select(Merchant).where(Merchant.merchant_id == merchant_id)).first()
     if not merchant:
-        raise HTTPException(status_code=404, detail={
-            "error": {"code": "NOT_FOUND", "message": "Merchant not found."}
-        })
+        raise APIError(ErrorCode.NOT_FOUND, "Merchant not found.", 404)
     return merchant
 
 
 @router.get("/{merchant_id}/overview", summary="Merchant analytics overview")
-async def analytics_overview(
+def analytics_overview(
     merchant_id: str,
     user: User = Depends(get_current_user),
     session: Session = Depends(get_session),
@@ -90,12 +72,11 @@ async def analytics_overview(
     ).one()
 
     # Successful transactions
-    success_states = [TransactionState.PAYMENT_SUCCESS, TransactionState.RECEIPT_ISSUED]
     success_30d = session.exec(
         select(func.count(Transaction.id)).where(
             Transaction.merchant_id == merchant_id,
             Transaction.created_at >= cutoff_30d,
-            Transaction.state.in_(success_states),
+            Transaction.state.in_(SUCCESS_STATES),
         )
     ).one()
 
@@ -104,7 +85,7 @@ async def analytics_overview(
         select(func.coalesce(func.sum(Transaction.amount_inr), 0)).where(
             Transaction.merchant_id == merchant_id,
             Transaction.created_at >= cutoff_30d,
-            Transaction.state.in_(success_states),
+            Transaction.state.in_(SUCCESS_STATES),
         )
     ).one()
 
@@ -113,7 +94,7 @@ async def analytics_overview(
         select(func.count(Transaction.id)).where(
             Transaction.merchant_id == merchant_id,
             Transaction.created_at >= cutoff_30d,
-            Transaction.state == TransactionState.PAYMENT_FAILED,
+            Transaction.state.in_(FAILED_STATES),
         )
     ).one()
 
@@ -127,6 +108,19 @@ async def analytics_overview(
     ).one()
 
     success_rate = round(success_30d / total_30d * 100, 1) if total_30d > 0 else 0.0
+
+    refunded_30d = session.exec(
+        select(func.coalesce(func.sum(Refund.amount_inr), 0)).where(
+            Refund.merchant_id == merchant_id,
+            Refund.updated_at >= cutoff_30d,
+            Refund.status == RefundStatus.PROCESSED,
+        )
+    ).one()
+    refunds_waiting = session.exec(
+        select(func.count(Refund.id)).where(
+            Refund.merchant_id == merchant_id, Refund.status == RefundStatus.REQUESTED,
+        )
+    ).one()
 
     # ── Visibility score ──────────────────────────────────────────────────────
     score = compute_visibility_score(merchant_id, session)
@@ -145,14 +139,17 @@ async def analytics_overview(
         },
         "revenue": {
             "total_30d_inr": revenue_30d,
-            "total_30d_display": f"₹{revenue_30d / 100:.2f}" if revenue_30d else "₹0.00",
+            "total_30d_display": f"₹{revenue_30d:,}",
+            "refunded_30d_inr": refunded_30d,
+            "net_30d_inr": revenue_30d - refunded_30d,
         },
+        "refunds_waiting": refunds_waiting,
         "visibility_score": score.to_dict(),
     }
 
 
 @router.get("/{merchant_id}/visibility", summary="Visibility score with improvement tips")
-async def visibility_score(
+def visibility_score(
     merchant_id: str,
     user: User = Depends(get_current_user),
     session: Session = Depends(get_session),
@@ -164,7 +161,7 @@ async def visibility_score(
 
 
 @router.get("/{merchant_id}/transactions/breakdown", summary="Transaction state breakdown")
-async def transaction_breakdown(
+def transaction_breakdown(
     merchant_id: str,
     days: int = 30,
     user: User = Depends(get_current_user),
@@ -193,4 +190,44 @@ async def transaction_breakdown(
         "period_days": days,
         "breakdown": breakdown,
         "total": sum(breakdown.values()),
+    }
+
+
+@router.get("/{merchant_id}/timeseries", summary="Daily orders and revenue, with top products")
+def timeseries(
+    merchant_id: str,
+    days: int = Query(30, ge=1, le=90),
+    user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    """Days are Indian calendar days. Days without orders are included as zeros."""
+    _verify_merchant_access(user, merchant_id, session)
+    start = start_of_day_utc() - timedelta(days=days - 1)
+    rows = session.exec(
+        select(Transaction.created_at, Transaction.state, Transaction.amount_inr, Transaction.product_name)
+        .where(Transaction.merchant_id == merchant_id, Transaction.created_at >= start)
+    ).all()
+
+    series = {
+        (to_ist(start) + timedelta(days=i)).date().isoformat(): {"orders": 0, "paid": 0, "revenue_inr": 0}
+        for i in range(days)
+    }
+    products: dict[str, dict] = {}
+    for created_at, state, amount, product_name in rows:
+        day = series.get(to_ist(created_at).date().isoformat())
+        if day is None:
+            continue
+        day["orders"] += 1
+        if state in SUCCESS_STATES:
+            day["paid"] += 1
+            day["revenue_inr"] += amount or 0
+            product = products.setdefault(product_name or "Unknown", {"orders": 0, "revenue_inr": 0})
+            product["orders"] += 1
+            product["revenue_inr"] += amount or 0
+    top = sorted(products.items(), key=lambda item: item[1]["revenue_inr"], reverse=True)[:5]
+    return {
+        "merchant_id": merchant_id,
+        "period_days": days,
+        "series": [{"date": date, **values} for date, values in series.items()],
+        "top_products": [{"name": name, **values} for name, values in top],
     }

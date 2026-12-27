@@ -6,8 +6,9 @@ from product-level data (internal implementation detail).
 import hashlib
 import json
 import uuid
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from utils.time import utc_now
 
@@ -67,20 +68,101 @@ class ARMManifest(BaseModel):
         ).hexdigest()
 
 
+Identifier = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")]
+Rupees = Annotated[int, Field(ge=0, le=10_000_000)]
+Categories = Annotated[list[str], Field(max_length=200)]
+# Shown as an <img> in the web app, so only real web addresses are accepted.
+ImageUrl = Annotated[str, Field(max_length=2000, pattern=r"^(https?://\S+)?$")]
+
+# These would be shadowed by routes with the same path.
+RESERVED_MERCHANT_IDS = {"mine", "import"}
+
+
+def _clean_categories(categories: list[str]) -> list[str]:
+    return sorted({c.strip().lower() for c in categories if c.strip()})
+
+
 class MerchantImportRequest(BaseModel):
-    merchant_id: str
-    merchant_name: str
-    currency: str = "INR"
-    description: str = ""
-    category: str = ""
-    max_autonomous_spend_inr: int = 500
-    approval_threshold_inr: int = 500
-    restricted_categories: list[str] = []
-    products: list[dict]
+    """Policy fields left out keep their current value when a merchant is re-imported."""
+    merchant_id: Identifier
+    merchant_name: str = Field(min_length=1, max_length=200)
+    currency: Literal["INR"] = "INR"
+    description: str = Field(default="", max_length=2000)
+    category: str = Field(default="", max_length=60)
+    logo_url: ImageUrl = ""
+    max_autonomous_spend_inr: Rupees | None = None
+    approval_threshold_inr: Rupees | None = None
+    restricted_categories: Categories | None = None
+    # Validated one at a time with ProductInput, so one bad row does not reject the rest.
+    products: list[dict] = Field(max_length=2000)
+
+    @field_validator("merchant_id")
+    @classmethod
+    def _not_reserved(cls, value: str) -> str:
+        if value.lower() in RESERVED_MERCHANT_IDS:
+            raise ValueError("This merchant ID is reserved")
+        return value
+
+
+class ProductInput(BaseModel):
+    product_id: Identifier
+    name: str = Field(min_length=1, max_length=200)
+    category: str = Field(min_length=1, max_length=60)
+    price_inr: int = Field(gt=0, le=10_000_000)
+    inventory_count: int = Field(default=10, ge=0, le=10_000_000)
+    availability: bool = True
+    delivery_sla_days: list[int] = Field(default=[1, 3], min_length=1, max_length=2)
+    return_policy: str = Field(default="7_days", max_length=50)
+    merchant_rating: float = Field(default=4.0, ge=0, le=5)
+    description: str = Field(default="", max_length=2000)
+    image_url: ImageUrl = ""
+
+    @field_validator("name", "category", mode="before")
+    @classmethod
+    def _strip(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("delivery_sla_days", mode="before")
+    @classmethod
+    def _delivery_as_range(cls, value):
+        return [value, value] if isinstance(value, int) else value
+
+    @field_validator("delivery_sla_days")
+    @classmethod
+    def _delivery_ordered(cls, value: list[int]) -> list[int]:
+        low, high = value[0], value[-1]
+        if not 0 <= low <= high <= 365:
+            raise ValueError("Delivery days must be [min, max] between 0 and 365")
+        return [low, high]
+
+
+class MerchantUpdateRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    description: str | None = Field(default=None, max_length=2000)
+    category: str | None = Field(default=None, max_length=60)
+    logo_url: ImageUrl | None = None
+    is_active: bool | None = None
 
 
 class PolicyUpdateRequest(BaseModel):
-    max_autonomous_spend_inr: int
-    approval_threshold_inr: int
-    restricted_categories: list[str] = []
+    max_autonomous_spend_inr: Rupees
+    approval_threshold_inr: Rupees
+    restricted_categories: Categories = []
     refund_authority: str = "human_only"
+
+    @field_validator("restricted_categories")
+    @classmethod
+    def _clean(cls, value: list[str]) -> list[str]:
+        return _clean_categories(value)
+
+    @field_validator("refund_authority")
+    @classmethod
+    def _known_authority(cls, value: str) -> str:
+        """Only the exact value enables automatic refunds. Anything else means a person decides."""
+        return "agent_allowed" if value == "agent_allowed" else "human_only"
+
+    @model_validator(mode="after")
+    def _ordered(self):
+        if self.approval_threshold_inr < self.max_autonomous_spend_inr:
+            raise ValueError("The approval threshold must be at least the autonomous spend limit")
+        return self

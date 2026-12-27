@@ -1,32 +1,44 @@
 """
 MCP (Model Context Protocol) routes.
 
-Exposes the standard MCP endpoints:
-  - GET  /mcp/tools         → list available tools
-  - POST /mcp/tools/call    → execute a tool call
+  - POST /mcp               → standard MCP endpoint (JSON-RPC 2.0, Streamable HTTP)
+  - GET  /mcp/tools         → plain REST: list tools
+  - POST /mcp/tools/call    → plain REST: call a tool
 
-SECURITY:
-  - Public tools (discovery) work without auth.
-  - All financial and data-access tools require a valid JWT.
-  - Identity is ALWAYS from the JWT, never from tool arguments.
+Connect an MCP client to POST /v1/mcp with an `Authorization: Bearer <token>`
+header. Catalog tools also work without one.
+
+SECURITY: identity is ALWAYS from the JWT, never from tool arguments.
 """
-
+import json
 import logging
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Request, Response
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlmodel import Session
 
 from auth.dependencies import get_optional_user
 from database import get_session
-from mcp.handler import MCPError, handle_tool_call
-from mcp.tools import TOOLS
+from errors import APIError
+from mcp.handler import handle_tool_call
+from mcp.tools import TOOLS, TOOLS_BY_NAME
 from models.user import User
+from utils.rate_limit import limiter
 
 logger = logging.getLogger("agentsetu.mcp")
 
 router = APIRouter()
+
+# Newest first. The features used here are the same in all of them.
+PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"]
+INSTRUCTIONS = (
+    "Buy from Indian merchants on behalf of a signed-in buyer. Typical order: process_purchase_intent, "
+    "select_product, create_payment_link. If a tool returns needs_approval, show the buyer the product and "
+    "amount and call approve_transaction only after they say yes. The buyer pays on the returned link; "
+    "then call verify_payment."
+)
 
 
 class ToolCallRequest(BaseModel):
@@ -41,72 +53,86 @@ class ToolCallResponse(BaseModel):
     isError: bool = Field(default=False, description="Whether this is an error response")
 
 
+def _content(value: Any) -> list[dict[str, Any]]:
+    return [{"type": "text", "text": json.dumps(value, default=str, ensure_ascii=False)}]
+
+
 @router.get("/tools", summary="List available MCP tools")
-async def list_tools():
-    """
-    Return the list of MCP tool definitions.
-    Each tool has: name, description, inputSchema.
-    """
+def list_tools():
+    """Each tool has: name, description, inputSchema."""
     return {"tools": TOOLS}
 
 
 @router.post("/tools/call", summary="Execute an MCP tool call", response_model=ToolCallResponse)
-async def call_tool(
-    request: ToolCallRequest,
+@limiter.limit("60/minute")
+def call_tool(
+    request: Request,
+    body: ToolCallRequest,
     session: Session = Depends(get_session),
-    current_user: User | None = Depends(get_optional_user),
+    user: User | None = Depends(get_optional_user),
 ):
-    """
-    Execute an MCP tool call.
+    """REST shortcut for clients that don't speak JSON-RPC. Failures use HTTP status codes."""
+    return ToolCallResponse(content=_content(handle_tool_call(body.name, body.arguments, session, user)))
 
-    - Public tools (discover_products, get_merchant_arm, list_merchants) work
-      without authentication.
-    - All other tools require a valid JWT in the Authorization header.
-    - The caller's identity is derived from the JWT, never from tool arguments.
-    """
+
+async def _json_body(request: Request) -> Any:
     try:
-        result = await handle_tool_call(
-            tool_name=request.name,
-            arguments=request.arguments,
-            session=session,
-            user=current_user,
-        )
-        return ToolCallResponse(
-            content=[{"type": "text", "text": _serialize(result)}],
-            isError=False,
-        )
-
-    except MCPError as e:
-        logger.warning("MCP tool error: %s — %s", request.name, str(e))
-        status = 401 if e.code == "AUTH_REQUIRED" else (
-            403 if e.code == "FORBIDDEN" else (
-            404 if e.code == "NOT_FOUND" else (
-            422 if e.code == "VALIDATION_ERROR" else 400
-        )))
-        raise HTTPException(
-            status_code=status,
-            detail={
-                "error": {
-                    "code": e.code,
-                    "message": str(e),
-                }
-            },
-        )
-
-    except Exception:
-        logger.exception("Unexpected MCP error: %s", request.name)
-        raise HTTPException(
-            status_code=500,
-            detail={
-                "error": {
-                    "code": "INTERNAL_ERROR",
-                    "message": "An unexpected error occurred processing the tool call.",
-                }
-            },
-        )
+        return json.loads(await request.body())
+    except ValueError:
+        return ValueError
 
 
-def _serialize(result: Any) -> str:
-    """Serialize a result dict to a JSON string for the MCP content block."""
-    import json
-    return json.dumps(result, default=str, ensure_ascii=False)
+@router.post("", summary="MCP endpoint (JSON-RPC 2.0)")
+@limiter.limit("120/minute")
+def json_rpc(
+    request: Request,
+    message: Any = Depends(_json_body),
+    session: Session = Depends(get_session),
+    user: User | None = Depends(get_optional_user),
+):
+    """`initialize`, `ping`, `tools/list` and `tools/call`."""
+    if message is ValueError:
+        return _rpc_error(None, -32700, "Parse error", 400)
+    if not isinstance(message, dict) or message.get("jsonrpc") != "2.0" or not isinstance(message.get("method"), str):
+        return _rpc_error(None, -32600, "Invalid request", 400)
+    if "id" not in message:
+        return Response(status_code=202)  # a notification, which never gets a reply
+
+    params = message.get("params") or {}
+    if not isinstance(params, dict):
+        return _rpc_error(message["id"], -32602, "params must be an object")
+    method = message["method"]
+    if method == "initialize":
+        requested = params.get("protocolVersion")
+        result: dict[str, Any] = {
+            "protocolVersion": requested if requested in PROTOCOL_VERSIONS else PROTOCOL_VERSIONS[0],
+            "capabilities": {"tools": {"listChanged": False}},
+            "serverInfo": {"name": "agentsetu", "version": "1.0.0"},
+            "instructions": INSTRUCTIONS,
+        }
+    elif method == "ping":
+        result = {}
+    elif method == "tools/list":
+        result = {"tools": TOOLS}
+    elif method == "tools/call":
+        name, arguments = params.get("name"), params.get("arguments") or {}
+        if name not in TOOLS_BY_NAME or not isinstance(arguments, dict):
+            return _rpc_error(message["id"], -32602, f"Unknown tool or invalid arguments: {name}")
+        try:
+            result = {"content": _content(handle_tool_call(name, arguments, session, user)), "isError": False}
+        except APIError as e:
+            # Tool failures are results, so the model can read them and react.
+            result = {"content": _content({"code": e.code, "message": e.message, **e.details}),
+                      "isError": True}
+        except Exception:
+            logger.exception("Unexpected MCP error: %s", name)
+            return _rpc_error(message["id"], -32603, "Internal error")
+    else:
+        return _rpc_error(message["id"], -32601, f"Method not found: {method}")
+    return {"jsonrpc": "2.0", "id": message["id"], "result": result}
+
+
+def _rpc_error(message_id: Any, code: int, text: str, status: int = 200) -> JSONResponse:
+    return JSONResponse(
+        {"jsonrpc": "2.0", "id": message_id, "error": {"code": code, "message": text}}, status,
+    )

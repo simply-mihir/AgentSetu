@@ -1,237 +1,179 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import { motion } from 'framer-motion'
-import { Store, Package, Shield, Code, RefreshCw, ShoppingBag, CreditCard, Eye, TrendingUp, Zap, BarChart3 } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
-import Nav from '@/components/ui/Nav'
-import AmbientBackground from '@/components/ui/AmbientBackground'
-import { merchantsApi, extractErrorMessage, type Merchant } from '@/lib/api'
-import { LoadingState, EmptyState, ErrorState } from '@/components/ui/StateViews'
+import toast from 'react-hot-toast'
+import { Code, CreditCard, Package, Pause, Pencil, Play, RotateCcw, Shield, ShoppingBag, Upload } from 'lucide-react'
+import StorePage from '@/components/merchant/StorePage'
+import SalesChart from '@/components/merchant/SalesChart'
+import StoreForm from '@/components/merchant/StoreForm'
+import Dialog from '@/components/ui/Dialog'
+import RemoteImage from '@/components/ui/RemoteImage'
+import { ErrorState } from '@/components/ui/StateViews'
+import { analyticsApi, extractErrorMessage, healthApi, merchantsApi, type Health, type Merchant, type Overview } from '@/lib/api'
+import { inr } from '@/lib/orders'
 
 export default function MerchantPage() {
-  const [merchants, setMerchants] = useState<Merchant[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-
-  const loadMerchants = () => {
-    setLoading(true)
-    setError(null)
-    merchantsApi.list()
-      .then(setMerchants)
-      .catch(err => setError(extractErrorMessage(err, 'Failed to load merchants.')))
-      .finally(() => setLoading(false))
-  }
-
-  useEffect(() => { loadMerchants() }, [])
-
-  const totalProducts = merchants.reduce((s, m) => s + (m.product_count || 0), 0)
-
   return (
-    <div className="min-h-screen flex flex-col relative">
-      <AmbientBackground variant="subtle" />
-      <Nav active="merchant" />
-
-      <div className="max-w-6xl mx-auto w-full px-4 lg:px-8 py-6 space-y-6 relative z-10">
-        {/* ── Header ──────────────────────────────────────────── */}
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-xl font-bold text-[var(--text-primary)]">Merchant Console</h1>
-            <p className="text-[var(--text-muted)] text-sm">Manage catalogs, ARM manifests, and agent policies</p>
-          </div>
-          <Link href="/merchant/import" className="btn-primary text-sm py-2.5 px-5">
-            <Package size={14} /> Import Catalog
-          </Link>
-        </div>
-
-        {/* ── Top metrics ─────────────────────────────────────── */}
-        {!loading && merchants.length > 0 && (
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            {[
-              { label: 'AI Visibility Score', value: `${Math.min(100, merchants.length * 28 + 16)}%`, icon: Zap, color: 'var(--sea-green)' },
-              { label: 'Products', value: totalProducts.toString(), icon: Package, color: 'var(--mint)' },
-              { label: 'Active Merchants', value: merchants.filter(m => m.is_active).length.toString(), icon: Store, color: 'var(--success)' },
-              { label: 'AI Discoveries', value: '—', icon: BarChart3, color: 'var(--warning)' },
-            ].map((stat, i) => (
-              <motion.div
-                key={stat.label}
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: i * 0.05 }}
-                className="glass-card p-4 hover:shadow-sm transition-shadow"
-              >
-                <div className="flex items-center gap-2 mb-2">
-                  <div
-                    className="w-7 h-7 rounded-xl flex items-center justify-center"
-                    style={{ background: `color-mix(in srgb, ${stat.color} 12%, transparent)` }}
-                  >
-                    <stat.icon size={14} style={{ color: stat.color }} />
-                  </div>
-                </div>
-                <div className="text-xl font-bold text-[var(--text-primary)]" style={{ color: stat.color }}>{stat.value}</div>
-                <div className="text-[10px] text-[var(--text-muted)] mt-0.5">{stat.label}</div>
-              </motion.div>
-            ))}
-          </div>
-        )}
-
-        {/* ── Razorpay status ─────────────────────────────────── */}
-        <div className="glass-card p-4 flex items-center gap-3">
-          <div className="w-8 h-8 rounded-xl bg-[var(--success-bg)] flex items-center justify-center">
-            <CreditCard size={15} className="text-[var(--success)]" />
-          </div>
-          <div className="flex-1">
-            <span className="text-sm text-[var(--text-primary)] font-medium">Razorpay Integration</span>
-            <span className="text-[var(--text-muted)] text-xs ml-2">Server-side only — keys never exposed to browser</span>
-          </div>
-          <span className="chip chip-success text-[10px]">Connected</span>
-        </div>
-
-        {/* ── Quick actions ───────────────────────────────────── */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          {[
-            { icon: Package, label: 'Import Catalog', desc: 'Upload product catalog', href: '/merchant/import', color: 'var(--sea-green)' },
-            { icon: Shield, label: 'Policy Controls', desc: 'Spend caps & thresholds', href: '/merchant/policy', color: 'var(--success)' },
-            { icon: ShoppingBag, label: 'Orders', desc: 'View incoming orders', href: '/merchant/orders', color: 'var(--warning)' },
-            { icon: Eye, label: 'Audit Trail', desc: 'Transaction evidence', href: '/audit', color: 'var(--mint)' },
-          ].map((item, i) => (
-            <motion.div
-              key={item.label}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.1 + i * 0.05 }}
-            >
-              <Link href={item.href} className="
-                block glass-card p-5
-                hover:border-[var(--border-strong)] hover:shadow-sm hover:-translate-y-0.5
-                transition-all duration-200 cursor-pointer
-              ">
-                <div className="w-9 h-9 rounded-xl flex items-center justify-center mb-3" style={{ background: `color-mix(in srgb, ${item.color} 10%, transparent)` }}>
-                  <item.icon size={18} style={{ color: item.color }} />
-                </div>
-                <h3 className="font-semibold text-[var(--text-primary)] text-sm mb-0.5">{item.label}</h3>
-                <p className="text-[var(--text-muted)] text-[11px]">{item.desc}</p>
-              </Link>
-            </motion.div>
-          ))}
-        </div>
-
-        {/* ── Merchants ───────────────────────────────────────── */}
-        <div>
-          <h2 className="font-semibold text-[var(--text-primary)] mb-4">Active Merchants ({merchants.length})</h2>
-
-          {loading ? (
-            <LoadingState message="Loading merchants…" rows={3} />
-          ) : error ? (
-            <ErrorState message={error} onRetry={loadMerchants} />
-          ) : merchants.length === 0 ? (
-            <EmptyState
-              icon={<Store size={32} />}
-              message="No merchants yet. Import a product catalog to get started."
-              action={{ label: 'Import Catalog', href: '/merchant/import' }}
-            />
-          ) : (
-            <div className="space-y-3">
-              {merchants.map((merchant, i) => (
-                <motion.div
-                  key={merchant.merchant_id}
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.15 + i * 0.06 }}
-                >
-                  <MerchantRow merchant={merchant} />
-                </motion.div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
+    <StorePage title="Merchant console" subtitle="Your catalog, sales and rules for AI agents" width="wide">
+      {(store, reload) => <Dashboard store={store} reload={reload} />}
+    </StorePage>
   )
 }
 
-function MerchantRow({ merchant }: { merchant: Merchant }) {
-  const [showArm, setShowArm] = useState(false)
-  const [arm, setArm] = useState<any>(null)
-  const [loadingArm, setLoadingArm] = useState(false)
-  const [armError, setArmError] = useState<string | null>(null)
+const SCORE_PARTS: [key: string, label: string, max: number][] = [
+  ['catalog_completeness', 'Catalog', 25],
+  ['policy_quality', 'Policy', 20],
+  ['transaction_health', 'Orders', 25],
+  ['arm_freshness', 'Manifest freshness', 15],
+  ['account_standing', 'Account', 15],
+]
 
-  const fetchArm = async () => {
-    if (arm) { setShowArm(v => !v); return }
-    setLoadingArm(true)
-    setArmError(null)
-    try {
-      const data = await merchantsApi.getArm(merchant.merchant_id)
-      setArm(data)
-      setShowArm(true)
-    } catch (err) {
-      setArmError(extractErrorMessage(err, 'Failed to load ARM manifest.'))
-    } finally { setLoadingArm(false) }
+function Dashboard({ store, reload }: { store: Merchant; reload: () => void }) {
+  const [overview, setOverview] = useState<Overview | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [health, setHealth] = useState<Health | null>(null)
+  const [arm, setArm] = useState<unknown>(null)
+  const [busy, setBusy] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const canManage = store.role !== 'OPERATOR'
+  const query = `?id=${encodeURIComponent(store.merchant_id)}`
+
+  const load = useCallback(() => {
+    setError(null)
+    analyticsApi.overview(store.merchant_id).then(setOverview)
+      .catch(err => setError(extractErrorMessage(err, 'Could not load your numbers.')))
+  }, [store.merchant_id])
+  useEffect(load, [load, store.is_active])
+  useEffect(() => { healthApi.get().then(setHealth).catch(() => {}) }, [])
+
+  const run = async (action: () => Promise<unknown>, failure: string) => {
+    setBusy(true)
+    try { await action() } catch (err) { toast.error(extractErrorMessage(err, failure)) } finally { setBusy(false) }
   }
 
+  const toggleActive = () => run(async () => {
+    await merchantsApi.update(store.merchant_id, { is_active: !store.is_active })
+    toast.success(store.is_active ? 'Store paused. Agents can no longer find it.' : 'Store is open again.')
+    reload()
+  }, 'Could not update the store.')
+
+  const stats = overview && [
+    ['Net revenue, 30 days', inr(overview.revenue.net_30d_inr),
+      overview.revenue.refunded_30d_inr ? `after ${inr(overview.revenue.refunded_30d_inr)} refunded` : `${overview.transactions.successful_30d} paid orders`],
+    ['Orders, 30 days', overview.transactions.total_30d, `${overview.transactions.success_rate_pct}% were paid`],
+    ['Products', store.product_count ?? 0, store.category],
+    ['Visibility score', `${overview.visibility_score.total}/100`, 'how well agents can use your store'],
+  ]
+
   return (
-    <div className="glass-card overflow-hidden hover:shadow-sm transition-shadow">
-      <div className="p-5">
-        <div className="flex items-start justify-between gap-4">
-          <div className="flex-1">
-            <div className="flex items-center gap-2 mb-1.5">
-              <h3 className="font-semibold text-[var(--text-primary)]">{merchant.name}</h3>
-              <span className="chip chip-mint text-[10px]">{merchant.category}</span>
-              {merchant.is_active && <span className="chip chip-success text-[10px]">Active</span>}
-            </div>
-            <p className="text-[var(--text-muted)] text-xs mb-3 line-clamp-2">{merchant.description}</p>
-
-            <div className="flex flex-wrap gap-3 text-xs text-[var(--text-secondary)]">
-              <span>🛡️ Auto-limit: <strong className="text-[var(--text-primary)]">₹{merchant.max_autonomous_spend_inr}</strong></span>
-              <span>📋 Approval above: <strong className="text-[var(--text-primary)]">₹{merchant.approval_threshold_inr}</strong></span>
-              <span>📦 {merchant.product_count} products</span>
-            </div>
+    <>
+      <div className="neo-card p-5 flex items-center gap-4 flex-wrap">
+        <RemoteImage src={store.logo_url} className="w-12 h-12" />
+        <div className="flex-1 min-w-[220px]">
+          <div className="flex items-center gap-2 mb-1">
+            <h2 className="font-semibold text-[var(--text-primary)]">{store.name}</h2>
+            <span className={store.is_active ? 'chip chip-success' : 'chip chip-warning'}>{store.is_active ? 'Open' : 'Paused'}</span>
           </div>
-
-          <div className="flex flex-col gap-2 flex-shrink-0">
-            <Link
-              href={`/merchant/policy?id=${merchant.merchant_id}`}
-              className="btn-ghost text-xs py-1.5 px-3 rounded-xl"
-            >
-              <Shield size={12} /> Policy
-            </Link>
-            <button
-              onClick={fetchArm}
-              disabled={loadingArm}
-              className="btn-ghost text-xs py-1.5 px-3 rounded-xl"
-            >
-              {loadingArm ? <RefreshCw size={12} className="animate-spin" /> : <Code size={12} />}
-              ARM
-            </button>
-          </div>
+          <p className="text-sm text-[var(--text-muted)]">{store.description || 'No description yet.'}</p>
         </div>
+        <button onClick={() => run(async () => setArm(await merchantsApi.getArm(store.merchant_id)), 'Could not load the manifest.')} disabled={busy} className="btn-ghost text-sm py-2 px-4">
+          <Code size={14} /> View manifest
+        </button>
+        {canManage && (
+          <>
+            <button onClick={() => setEditing(true)} disabled={busy} className="btn-ghost text-sm py-2 px-4">
+              <Pencil size={14} /> Edit details
+            </button>
+            <button onClick={toggleActive} disabled={busy} className="btn-ghost text-sm py-2 px-4">
+              {store.is_active ? <><Pause size={14} /> Pause store</> : <><Play size={14} /> Reopen store</>}
+            </button>
+          </>
+        )}
+      </div>
+      {editing && <StoreForm store={store} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); reload(); load() }} />}
+
+      {overview && overview.refunds_waiting > 0 && (
+        <Link href={`/merchant/orders${query}`} className="neo-card p-4 flex items-center gap-3 text-sm text-[var(--text-primary)]">
+          <RotateCcw size={16} className="text-[var(--warning)]" />
+          {overview.refunds_waiting} refund request{overview.refunds_waiting === 1 ? '' : 's'} waiting for your decision
+          <span className="ml-auto text-[var(--accent)]">Review</span>
+        </Link>
+      )}
+
+      {error ? <ErrorState message={error} onRetry={load} /> : (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {(stats || Array.from({ length: 4 }, () => null)).map((stat, i) => stat ? (
+            <div key={stat[0]} className="neo-card p-4">
+              <div className="text-xs text-[var(--text-muted)]">{stat[0]}</div>
+              <div className="text-2xl font-bold text-[var(--text-primary)] my-1">{stat[1]}</div>
+              <div className="text-xs text-[var(--text-secondary)]">{stat[2]}</div>
+            </div>
+          ) : <div key={i} className="neo-card h-24 shimmer" />)}
+        </div>
+      )}
+
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        {[
+          { icon: Package, label: 'Products', desc: 'Prices, stock and details', href: `/merchant/products${query}` },
+          { icon: ShoppingBag, label: 'Orders and refunds', desc: 'What agents bought', href: `/merchant/orders${query}` },
+          { icon: Shield, label: 'Agent policy', desc: 'Limits and refunds', href: `/merchant/policy${query}` },
+          { icon: Upload, label: 'Import catalog', desc: 'Add many products at once', href: '/merchant/import' },
+        ].map(item => (
+          <Link key={item.label} href={item.href} className="neo-card neo-card-interactive p-5 block">
+            <item.icon size={18} className="text-[var(--accent)] mb-3" />
+            <h3 className="font-semibold text-[var(--text-primary)] text-sm">{item.label}</h3>
+            <p className="text-[var(--text-muted)] text-xs mt-0.5">{item.desc}</p>
+          </Link>
+        ))}
       </div>
 
-      {armError && (
-        <div className="p-4 border-t border-[var(--border)]">
-          <ErrorState message={armError} onRetry={fetchArm} inline />
+      <SalesChart merchantId={store.merchant_id} />
+
+      {overview && (
+        <section className="neo-card p-6">
+          <h2 className="font-semibold text-[var(--text-primary)] mb-4">Visibility score: {overview.visibility_score.total}/100</h2>
+          <div className="space-y-2.5">
+            {SCORE_PARTS.map(([key, label, max]) => {
+              const value = overview.visibility_score.breakdown[key] ?? 0
+              return (
+                <div key={key} className="flex items-center gap-3 text-xs">
+                  <span className="w-32 text-[var(--text-secondary)]">{label}</span>
+                  <div className="score-bar flex-1"><div className="score-bar-fill" style={{ width: `${Math.min(100, value / max * 100)}%`, background: 'var(--accent)' }} /></div>
+                  <span className="w-10 text-right text-[var(--text-muted)]">{value}/{max}</span>
+                </div>
+              )
+            })}
+          </div>
+          {overview.visibility_score.tips.length > 0 && (
+            <ul className="mt-5 space-y-1.5 text-sm text-[var(--text-secondary)] list-disc pl-5">
+              {overview.visibility_score.tips.map(tip => <li key={tip}>{tip}</li>)}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {health && (
+        <div className="neo-card p-4 flex items-center gap-3 text-sm">
+          <CreditCard size={16} className="text-[var(--accent)]" />
+          <span className="text-[var(--text-secondary)] flex-1">
+            {health.payments === 'razorpay'
+              ? 'Payments go through Razorpay.'
+              : 'Payments are simulated because the API has no Razorpay keys. No real money moves.'}
+          </span>
+          <span className={health.payments === 'razorpay' ? 'chip chip-success' : 'chip chip-warning'}>
+            {health.payments === 'razorpay' ? 'Razorpay' : 'Simulated'}
+          </span>
         </div>
       )}
 
-      {showArm && arm && (
-        <motion.div
-          initial={{ height: 0, opacity: 0 }}
-          animate={{ height: 'auto', opacity: 1 }}
-          className="border-t border-[var(--border)] overflow-hidden"
-        >
-          <div className="p-4">
-            <div className="flex items-center justify-between mb-2">
-              <span className="chip chip-mint text-[10px]">ARM Manifest · arm-0.1</span>
-              <button onClick={() => setShowArm(false)} className="text-[var(--text-muted)] text-xs hover:text-[var(--text-primary)]">
-                Close
-              </button>
-            </div>
-            <pre className="text-xs text-[var(--text-muted)] font-mono overflow-x-auto max-h-64 overflow-y-auto p-3 rounded-xl bg-[var(--surface-inset)]">
-              {JSON.stringify(arm, null, 2)}
-            </pre>
-          </div>
-        </motion.div>
+      {arm !== null && (
+        <Dialog title="Agent-readable manifest" onClose={() => setArm(null)}>
+          <pre className="text-xs text-[var(--text-secondary)] font-mono overflow-auto max-h-[60vh] p-3 rounded-xl bg-[var(--surface-inset)]">
+            {JSON.stringify(arm, null, 2)}
+          </pre>
+        </Dialog>
       )}
-    </div>
+    </>
   )
 }

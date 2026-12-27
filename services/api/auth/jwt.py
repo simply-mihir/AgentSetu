@@ -1,6 +1,6 @@
 """
 JWT token creation and validation.
-Uses python-jose with HS256. Never expose the secret_key.
+Uses PyJWT with HS256. Never expose the secret_key.
 
 L8: Added refresh token helpers — generate raw token, hash for storage.
 """
@@ -8,7 +8,7 @@ import hashlib
 import secrets
 from datetime import timedelta
 
-from jose import JWTError, jwt
+import jwt
 
 from config import settings
 from utils.time import utc_now
@@ -37,7 +37,7 @@ def decode_access_token(token: str) -> dict | None:
     try:
         payload = jwt.decode(token, settings.effective_secret_key, algorithms=[ALGORITHM])
         return payload
-    except JWTError:
+    except jwt.PyJWTError:
         return None
 
 
