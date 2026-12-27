@@ -24,6 +24,7 @@ from models.transaction import Transaction, TransactionState
 from models.user import User
 from payments.razorpay_adapter import PaymentStatus, razorpay_adapter
 from services.access import load_transaction
+from services.delivery import delivery_for
 from services.purchase import UNPAID_STATES, load_json, quantity_of
 from utils.time import iso_utc, utc_now
 
@@ -245,6 +246,7 @@ def build_receipt(session: Session, user: User, transaction_id: str) -> dict:
         "receipt": receipt,
         "receipt_hash": hashlib.sha256(json.dumps(receipt, sort_keys=True, default=str).encode()).hexdigest(),
         "refund": refund_dict(refund) if refund else None,
+        "delivery": delivery_for(session, user, txn),
         "audit_trail": [{
             "event_id": e.event_id,
             "event_type": e.event_type,

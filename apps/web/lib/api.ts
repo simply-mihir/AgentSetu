@@ -190,6 +190,26 @@ export interface Refund {
   merchant_name?: string
 }
 
+export interface Address {
+  recipient_name: string
+  phone: string
+  line1: string
+  line2: string
+  city: string
+  state: string
+  postal_code: string
+}
+
+export interface Shipment { carrier: string; tracking_number: string; tracking_url: string }
+
+export interface Delivery extends Shipment {
+  status: 'PENDING' | 'SHIPPED' | 'DELIVERED'
+  /** Hidden from the store until the order is paid. */
+  address: Address | null
+  shipped_at: string | null
+  delivered_at: string | null
+}
+
 export interface Transaction {
   transaction_id: string
   correlation_id: string
@@ -202,6 +222,7 @@ export interface Transaction {
   amount_inr?: number | null
   created_at: string
   refund_status?: Refund['status'] | null
+  delivery_status?: Delivery['status'] | null
 }
 
 export interface TransactionDetail extends Transaction {
@@ -214,6 +235,7 @@ export interface TransactionDetail extends Transaction {
   failure_reason?: string | null
   recovery_action?: string | null
   refund?: Refund | null
+  delivery?: Delivery | null
 }
 
 export interface TransactionQuery {
@@ -333,6 +355,18 @@ export const paymentsApi = {
   getReceipt: (transactionId: string) => api.get(`/payments/receipt/${id(transactionId)}`).then(r => r.data),
   simulate: (transactionId: string, outcome: 'paid' | 'failed' | 'expired') =>
     api.post<{ state: string }>(`/payments/simulate/${id(transactionId)}`, { outcome }).then(r => r.data),
+}
+
+export const deliveryApi = {
+  savedAddress: () => api.get<{ address: Address | null }>('/delivery/address').then(r => r.data.address),
+  get: (transactionId: string) =>
+    api.get<{ delivery: Delivery | null }>(`/delivery/${id(transactionId)}`).then(r => r.data.delivery),
+  setAddress: (transactionId: string, address: Address) =>
+    api.put<Delivery>(`/delivery/${id(transactionId)}/address`, address).then(r => r.data),
+  ship: (transactionId: string, shipment: Shipment) =>
+    api.post<Delivery>(`/delivery/${id(transactionId)}/ship`, shipment).then(r => r.data),
+  confirmDelivered: (transactionId: string) =>
+    api.post<Delivery>(`/delivery/${id(transactionId)}/delivered`).then(r => r.data),
 }
 
 export const refundsApi = {

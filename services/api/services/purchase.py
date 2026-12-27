@@ -23,6 +23,7 @@ from payments.razorpay_adapter import razorpay_adapter
 from policy.engine import BuyerPolicyContext, PolicyDecision, PolicyEngine, PolicyResult
 from services.access import load_transaction
 from services.catalog import match_intent
+from services.delivery import require_address
 from utils.time import iso_utc, start_of_day_utc, utc_now
 
 logger = logging.getLogger(__name__)
@@ -385,6 +386,8 @@ def create_payment_link(session: Session, user: User, transaction_id: str) -> di
             "requires_approval_above": policy.requires_approval_above,
             "reason_codes": policy.reason_codes,
         }
+
+    require_address(session, txn, buyer_id)
 
     binding = {"transaction_id": txn.transaction_id, "merchant_id": merchant.merchant_id,
                "amount_inr": txn.amount_inr, "buyer_id": buyer_id}
