@@ -80,6 +80,7 @@ The LLM **never** directly authorizes money movement. The deterministic policy e
 | **Spending rules** | Automatic limit, approval limit, daily limit, blocked merchants and blocked categories, all editable in Settings. |
 | **Approval** | Orders above the automatic limit wait for the buyer. Changing the product, price or quantity cancels the approval. |
 | **Orders** | Search, filter, CSV export, continue an unfinished order, order again, cancel. |
+| **Order emails** | Receipts, shipping and refund decisions for buyers, new orders and refund requests for stores. Sent to confirmed addresses only. |
 | **Delivery** | One address per order, asked for before paying and reused next time. Buyers see when it was sent and its tracking link. |
 | **Receipts and refunds** | A receipt with its audit trail, and one full refund request per paid order. |
 

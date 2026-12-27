@@ -1,0 +1,99 @@
+"""
+Emails about orders: receipts, new sales, shipping and refund decisions.
+
+They go only to confirmed addresses. A mistyped address would otherwise send
+someone's purchases to a stranger.
+"""
+from sqlmodel import Session, select
+
+from config import settings
+from models.delivery import Delivery
+from models.merchant_user import MerchantUser, MerchantUserRole
+from models.refund import Refund
+from models.transaction import Transaction
+from models.user import User, UserStatus
+from services.mailer import queue_email
+
+
+def _inr(amount: int | None) -> str:
+    """₹1,23,456: the last three digits, then pairs."""
+    digits = str(amount or 0)
+    head, tail = digits[:-3], digits[-3:]
+    groups = [tail]
+    while head:
+        groups.insert(0, head[-2:])
+        head = head[:-2]
+    return "₹" + ",".join(groups)
+
+
+def _send(session: Session, users: list[User], subject: str, paragraphs: list[str], label: str, page: str) -> None:
+    for user in users:
+        if user.email_verified and user.status == UserStatus.ACTIVE:
+            queue_email(session, user.email, subject, [f"Hi {user.display_name},", *paragraphs],
+                        (label, f"{settings.effective_frontend_url}{page}"))
+
+
+def _buyer(session: Session, txn: Transaction) -> list[User]:
+    return list(session.exec(select(User).where(User.user_id == txn.buyer_id)).all())
+
+
+def _managers(session: Session, txn: Transaction) -> list[User]:
+    """The people who may decide about refunds."""
+    return list(session.exec(
+        select(User).join(MerchantUser, MerchantUser.user_id == User.user_id).where(
+            MerchantUser.merchant_id == txn.merchant_id,
+            MerchantUser.role.in_((MerchantUserRole.OWNER, MerchantUserRole.ADMIN)),
+        )
+    ).all())
+
+
+def order_paid(session: Session, txn: Transaction, quantity: int) -> None:
+    if not settings.email_configured:
+        return
+    item, total = f"{quantity} × {txn.product_name}", _inr(txn.amount_inr)
+    _send(session, _buyer(session, txn), f"Your receipt: {txn.product_name}", [
+        f"Thank you for your order from {txn.merchant_name}.",
+        f"{item}: {total}, paid.",
+        f"Order {txn.transaction_id}",
+    ], "View receipt", f"/buyer/receipt?txn={txn.transaction_id}")
+    _send(session, _managers(session, txn), f"New order: {item}", [
+        f"{txn.merchant_name} sold {item} for {total}.",
+        "The delivery address is on your orders page.",
+        f"Order {txn.transaction_id}",
+    ], "Open orders", "/merchant/orders")
+
+
+def order_shipped(session: Session, txn: Transaction, delivery: Delivery) -> None:
+    if not settings.email_configured:
+        return
+    how = f" with {delivery.carrier}" if delivery.carrier else ""
+    number = f" Tracking number: {delivery.tracking_number}." if delivery.tracking_number else ""
+    _send(session, _buyer(session, txn), f"On its way: {txn.product_name}", [
+        f"{txn.merchant_name} sent your order{how}.{number}",
+        f"Order {txn.transaction_id}",
+    ], "Follow your order", f"/buyer/receipt?txn={txn.transaction_id}")
+
+
+def refund_changed(session: Session, txn: Transaction, refund: Refund, event: str) -> None:
+    """`event` is the audit event that was just recorded for this refund."""
+    if not settings.email_configured:
+        return
+    amount, receipt = _inr(refund.amount_inr), f"/buyer/receipt?txn={txn.transaction_id}"
+    note = [f"Note from the store: {refund.decision_note}"] if refund.decision_note else []
+    order = f"Order {txn.transaction_id}"
+    if event == "refund.requested":
+        _send(session, _managers(session, txn), f"Refund requested: {txn.product_name}", [
+            f"A buyer asks for {amount} back for {txn.product_name}.",
+            f"Their reason: {refund.reason}" if refund.reason else "They gave no reason.",
+            order,
+        ], "Decide", "/merchant/orders")
+    elif event == "refund.processed":
+        _send(session, _buyer(session, txn), f"Refunded: {txn.product_name}", [
+            f"{txn.merchant_name} refunded {amount} for {txn.product_name}. Banks usually take 5 to 7 working days to show it.",
+            *note, order,
+        ], "View receipt", receipt)
+    elif event == "refund.rejected":
+        _send(session, _buyer(session, txn), f"Refund declined: {txn.product_name}", [
+            f"{txn.merchant_name} declined your refund of {amount} for {txn.product_name}.",
+            *note, order,
+        ], "View receipt", receipt)

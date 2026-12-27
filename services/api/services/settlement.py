@@ -23,6 +23,7 @@ from models.refund import Refund, RefundStatus
 from models.transaction import Transaction, TransactionState
 from models.user import User
 from payments.razorpay_adapter import PaymentStatus, razorpay_adapter
+from services import order_email
 from services.access import load_transaction
 from services.delivery import delivery_for
 from services.purchase import UNPAID_STATES, load_json, quantity_of
@@ -84,6 +85,7 @@ def apply_payment_status(
         txn.state = S.RECEIPT_ISSUED
         record("receipt.issued", "receipt_generated", "RECEIPT_ISSUED", by="agentsetu")
         _reduce_stock(session, txn)
+        order_email.order_paid(session, txn, quantity_of(txn))
     elif status in (PaymentStatus.CANCELLED, PaymentStatus.EXPIRED):
         record("payment.status", f"payment_link_{status.value}", "PAYMENT_FAILED")
         txn.state = S.RECOVERY_PROPOSED
@@ -297,6 +299,8 @@ def _record_refund(session: Session, txn: Transaction, refund: Refund, actor: st
         input_summary={"refund_id": refund.refund_id, "amount_inr": refund.amount_inr},
         result=refund.decision_note or refund.reason or None, flush_only=True,
     )
+    if event_type != "refund.requested":
+        order_email.refund_changed(session, txn, refund, event_type)
 
 
 def _pay_refund(session: Session, txn: Transaction, refund: Refund, decided_by: str) -> None:
@@ -344,6 +348,8 @@ def request_refund(session: Session, user: User, transaction_id: str, reason: st
     merchant = session.exec(select(Merchant).where(Merchant.merchant_id == txn.merchant_id)).one()
     if merchant.refund_authority == "agent_allowed" and _within_return_window(session, txn):
         _pay_refund(session, txn, refund, decided_by="policy")
+    if refund.status != RefundStatus.PROCESSED:  # paid at once: there is nothing left to decide
+        order_email.refund_changed(session, txn, refund, "refund.requested")
     session.commit()
     return refund_dict(refund)
 

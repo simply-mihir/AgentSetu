@@ -172,6 +172,7 @@ function EmailStatus() {
       <button type="button" onClick={send} disabled={busy} className="text-[var(--accent)] font-medium">
         {busy ? 'Sending…' : 'Send the link again'}
       </button>
+      <span className="basis-full text-xs">Confirm it to get receipts and order updates by email.</span>
     </span>
   )
 }
