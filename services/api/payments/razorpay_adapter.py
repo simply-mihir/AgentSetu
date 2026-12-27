@@ -182,7 +182,7 @@ class RazorpayAdapter:
             return RefundResult(success=True, refund_id=f"rfnd_sim_{uuid.uuid4().hex[:12]}")
         try:
             resp = self.client.payment.refund(
-                payment_id, amount_inr * 100, {"notes": {"refund_id": reference}}, timeout=REQUEST_TIMEOUT,
+                payment_id, {"amount": amount_inr * 100, "notes": {"refund_id": reference}}, timeout=REQUEST_TIMEOUT,
             )
             return RefundResult(success=True, refund_id=resp.get("id"))
         except Exception as e:
