@@ -166,6 +166,9 @@ Rules:
         Phase 13: System prompt hardened with output constraints.
         Data is passed as structured JSON, not free-form user input.
         """
+        if selected_product.get("_loose"):
+            # Asked why this is the best match, the LLM would praise a product nobody asked for.
+            return self._explain_loose(constraints, selected_product)
         if not settings.llm_configured:
             return self._explain(candidates, constraints, selected_product)
 
@@ -203,6 +206,15 @@ Cite price, delivery time, rating, and any relevant quality aspects.
         except Exception as e:
             logger.error(f"Comparison generation failed: {e}")
             return self._explain(candidates, constraints, selected_product)
+
+    @staticmethod
+    def _explain_loose(constraints: dict, selected: dict) -> str:
+        wanted = ", ".join(str(k) for k in constraints.get("keywords") or [])
+        return (
+            f"I found no product named “{wanted}”. The closest is {selected['name']} from "
+            f"{selected['merchant_name']} for ₹{selected['price_inr']}. Only its description "
+            "matches your request, so check that it is what you want."
+        )
 
     @staticmethod
     def _explain(candidates: list[dict], constraints: dict, selected: dict) -> str:

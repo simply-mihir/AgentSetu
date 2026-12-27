@@ -76,6 +76,8 @@ def _relevance(candidate: dict, terms: list[str]) -> float:
 def match_intent(session: Session, constraints: dict) -> list[dict]:
     """
     Products that satisfy a parsed intent, each with a `_relevance` from 0 to 1.
+    `_loose` marks a product that has none of the keywords in its name or category:
+    "compatible with laptops" in a description does not make a USB hub a laptop.
 
     The budget covers the whole order. A category is only a filter when there are
     no keywords, because it is the LLM's guess and may not be the merchant's label.
@@ -102,5 +104,6 @@ def match_intent(session: Session, constraints: dict) -> list[dict]:
     terms = list(dict.fromkeys(keywords + preferences))
     for c in candidates:
         c.pop("_match", None)
+        c["_loose"] = bool(keywords) and tokenize(f"{c['name']} {c['category']}").isdisjoint(keywords)
         c["_relevance"] = _relevance(c, terms) if terms else 1.0
     return candidates

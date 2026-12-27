@@ -117,6 +117,8 @@ export interface Product {
   image_url?: string
   max_autonomous_spend_inr: number
   approval_threshold_inr: number
+  /** Only the description matches the request, not the name or category. */
+  _loose?: boolean
   _score?: number
   _price_score?: number
   _delivery_score?: number

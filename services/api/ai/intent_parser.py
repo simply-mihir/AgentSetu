@@ -50,13 +50,19 @@ def _to_int(text: str) -> int:
     return _NUMBER_WORDS.get(text.lower()) or int(text)
 
 
+_MIN_STEM = 5  # shorter stems join unrelated words, such as 'corner' and 'corn'
+
+
 def normalize_word(word: str) -> str:
-    """Lowercase and strip simple English plurals so 'spices' matches 'spice'."""
+    """Reduce a word to a stem, so 'spices' matches 'spice' and 'charger' matches 'charging'."""
     word = word.lower()
     if len(word) > 4 and word.endswith("ies"):
-        return word[:-3] + "y"
-    if len(word) > 3 and word.endswith("s") and not word.endswith("ss"):
-        return word[:-1]
+        word = word[:-3] + "y"
+    elif len(word) > 3 and word.endswith("s") and not word.endswith("ss"):
+        word = word[:-1]
+    for ending in ("ing", "er", "ed", "e"):
+        if word.endswith(ending) and len(word) - len(ending) >= _MIN_STEM:
+            return word[:-len(ending)]
     return word
 
 
