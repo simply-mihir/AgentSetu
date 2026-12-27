@@ -41,7 +41,7 @@ async function refreshAccess(staleToken: string): Promise<boolean> {
 }
 let pendingRefresh: Promise<boolean> | null = null
 
-const NO_REFRESH = /\/auth\/(login|signup|demo|refresh|logout)$/
+const NO_REFRESH = /\/auth\/(login|signup|demo|refresh|logout|forgot-password|reset-password|verify-email)$/
 
 api.interceptors.response.use(undefined, async (error: AxiosError) => {
   const config = error.config as (InternalAxiosRequestConfig & { _retried?: boolean }) | undefined
@@ -289,7 +289,7 @@ export interface Timeseries {
   top_products: { name: string; orders: number; revenue_inr: number }[]
 }
 
-export interface Health { mode: string; payments: 'simulated' | 'razorpay'; demo_login: boolean }
+export interface Health { mode: string; payments: 'simulated' | 'razorpay'; demo_login: boolean; email: boolean }
 
 // ── Endpoints ─────────────────────────────────────────────────────────────────
 
@@ -412,6 +412,11 @@ export const authApi = {
   logout: () => api.post('/auth/logout'),
   updateProfile: (display_name: string) =>
     api.patch<{ display_name: string }>('/auth/me', { display_name }).then(r => r.data),
+  emailVerified: () => api.get<{ email_verified: boolean }>('/auth/me').then(r => r.data.email_verified),
+  forgotPassword: (email: string) => api.post<{ message: string }>('/auth/forgot-password', { email }).then(r => r.data.message),
+  resetPassword: (token: string, new_password: string) => api.post('/auth/reset-password', { token, new_password }),
+  verifyEmail: (token: string) => api.post('/auth/verify-email', { token }),
+  resendVerification: () => api.post<{ message: string }>('/auth/resend-verification').then(r => r.data.message),
   changePassword: (current_password: string, new_password: string) =>
     api.post<TokenResponse>('/auth/change-password', { current_password, new_password }).then(r => r.data),
 }

@@ -15,7 +15,7 @@ import uuid
 from datetime import timedelta
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from passlib.context import CryptContext
 from pydantic import BaseModel, Field, field_validator
@@ -29,13 +29,15 @@ from auth.jwt import (
     generate_refresh_token,
     hash_refresh_token,
 )
-from auth.revocation import is_revoked, revoke_jti
+from auth.revocation import revoke_jti, revoke_user
 from config import settings
 from database import get_session, run_update
 from errors import APIError, ErrorCode
+from models.email_token import EmailTokenPurpose
 from models.merchant_user import MerchantUser
 from models.refresh_token import RefreshToken
 from models.user import BuyerProfile, User, UserRole, UserStatus
+from services import account_email
 from utils.rate_limit import limiter
 from utils.time import utc_now
 
@@ -73,6 +75,19 @@ class PasswordChange(BaseModel):
     new_password: Password
 
 
+class ForgotPassword(BaseModel):
+    email: str = Field(max_length=254)
+
+
+class PasswordReset(BaseModel):
+    token: str = Field(max_length=200)
+    new_password: Password
+
+
+class EmailConfirmation(BaseModel):
+    token: str = Field(max_length=200)
+
+
 class LoginRequest(BaseModel):
     email: str
     password: Password
@@ -101,11 +116,6 @@ def _validate_password(password: str) -> list[str]:
     if not any(c.isdigit() for c in password):
         issues.append("Password must contain at least one digit")
     return issues
-
-
-def is_token_revoked(jti: str) -> bool:
-    """Check if a JWT ID has been revoked. Delegates to Redis-backed store."""
-    return is_revoked(jti)
 
 
 def _issue_refresh_token(session: Session, user: User, device_info: str = "") -> str:
@@ -139,8 +149,21 @@ def _start_session(request: Request, session: Session, user: User) -> TokenRespo
     )
 
 
+def _change_password(session: Session, user: User, new_password: str) -> None:
+    """Set a new password and sign out every device. Caller commits."""
+    issues = _validate_password(new_password)
+    if issues:
+        raise APIError("WEAK_PASSWORD", "; ".join(issues), 400)
+    user.hashed_password = pwd_context.hash(new_password)
+    user.updated_at = utc_now()
+    session.add(user)
+    _revoke_refresh_tokens(session, user)
+    revoke_user(user.user_id, ttl_seconds=settings.access_token_expire_minutes * 60)
+    account_email.notify_password_changed(session, user)
+
+
 def _revoke_refresh_tokens(session: Session, user: User) -> int:
-    """Sign the user out everywhere once access tokens expire. Caller commits."""
+    """No device can renew its access token any more. Caller commits."""
     return run_update(
         session,
         update(RefreshToken)
@@ -209,6 +232,7 @@ def signup(request: Request, body: SignupRequest, session: Session = Depends(get
         raise APIError("EMAIL_TAKEN", "Email already registered.", 409) from None
     # Every account can buy, so every account has spending limits.
     session.add(BuyerProfile(user_id=user.user_id))
+    account_email.send_verification(session, user)
     logger.info(f"New user signed up: {user.user_id} ({user.role})")
     return _start_session(request, session, user)
 
@@ -386,6 +410,7 @@ def me(user: User = Depends(get_current_user), session: Session = Depends(get_se
         "display_name": user.display_name,
         "role": user.role,
         "status": user.status,
+        "email_verified": user.email_verified,
         "merchant_memberships": [
             {"merchant_id": m.merchant_id, "role": m.role}
             for m in memberships
@@ -414,12 +439,54 @@ def change_password(
 ):
     if not pwd_context.verify(body.current_password, user.hashed_password):
         raise APIError("INVALID_CREDENTIALS", "Your current password is not correct.", 400)
-    issues = _validate_password(body.new_password)
-    if issues:
-        raise APIError("WEAK_PASSWORD", "; ".join(issues), 400)
-    user.hashed_password = pwd_context.hash(body.new_password)
-    user.updated_at = utc_now()
-    session.add(user)
-    _revoke_refresh_tokens(session, user)
+    _change_password(session, user, body.new_password)
     logger.info(f"Password changed for user {user.user_id}")
     return _start_session(request, session, user)
+
+
+def _require_email() -> None:
+    if not settings.email_configured:
+        raise APIError("EMAIL_NOT_CONFIGURED", "This server cannot send email. Please contact support.", 503)
+
+
+@router.post("/forgot-password", status_code=202, summary="Email a link to choose a new password")
+@limiter.limit("5/minute")
+def forgot_password(
+    request: Request, body: ForgotPassword, background: BackgroundTasks, session: Session = Depends(get_session),
+):
+    """The answer is the same whether or not the account exists."""
+    _require_email()
+    background.add_task(account_email.send_reset_link, session.get_bind(), body.email)
+    return {"message": "If that address has an account, a link is on its way."}
+
+
+@router.post("/reset-password", summary="Choose a new password with an emailed link")
+@limiter.limit("10/minute")
+def reset_password(request: Request, body: PasswordReset, session: Session = Depends(get_session)):
+    user = account_email.use_token(session, body.token, EmailTokenPurpose.RESET_PASSWORD)
+    _change_password(session, user, body.new_password)  # a weak password leaves the link unused
+    session.commit()
+    logger.info(f"Password reset for user {user.user_id}")
+    return {"success": True}
+
+
+@router.post("/verify-email", summary="Confirm an email address with an emailed link")
+@limiter.limit("10/minute")
+def verify_email(request: Request, body: EmailConfirmation, session: Session = Depends(get_session)):
+    account_email.use_token(session, body.token, EmailTokenPurpose.VERIFY_EMAIL)
+    session.commit()
+    return {"success": True}
+
+
+@router.post("/resend-verification", status_code=202, summary="Email a new confirmation link")
+@limiter.limit("5/minute")
+def resend_verification(
+    request: Request, user: User = Depends(get_current_user), session: Session = Depends(get_session),
+):
+    _require_email()
+    if user.email_verified:
+        return {"message": "Your address is already confirmed."}
+    if not account_email.send_verification(session, user):
+        raise APIError(ErrorCode.RATE_LIMITED, "Several emails were sent already. Check your spam folder, or try again in an hour.", 429)
+    session.commit()
+    return {"message": "A new link is on its way."}

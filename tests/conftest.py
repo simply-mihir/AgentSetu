@@ -20,6 +20,7 @@ os.environ["OPENAI_API_KEY"] = "sk-demo"
 os.environ["OPENAI_BASE_URL"] = ""
 os.environ["REDIS_URL"] = ""
 os.environ["SENTRY_DSN"] = ""
+os.environ["SMTP_HOST"] = os.environ["EMAIL_FILE_DIR"] = ""
 os.environ["TESTING"] = "1"  # Phase 12: Disable rate limiting in tests
 
 import pytest

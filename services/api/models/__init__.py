@@ -2,6 +2,7 @@
 from models.audit import AuditEvent  # noqa: F401
 from models.capability import AuthorizationCapability, CapabilityStatus  # noqa: F401
 from models.delivery import Delivery, DeliveryStatus  # noqa: F401
+from models.email_token import EmailToken, EmailTokenPurpose  # noqa: F401
 from models.idempotency import IdempotencyRecord  # noqa: F401
 from models.merchant import Merchant, Product  # noqa: F401
 from models.merchant_user import MerchantUser, MerchantUserRole  # noqa: F401

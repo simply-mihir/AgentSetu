@@ -58,3 +58,6 @@ Thumbs.db
 htmlcov/
 .coverage
 coverage.xml
+
+# Emails saved by EMAIL_FILE_DIR
+services/api/emails/

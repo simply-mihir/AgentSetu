@@ -42,6 +42,15 @@ class Settings(BaseSettings):
     openai_base_url: str = ""         # Empty = OpenAI default. Groq: https://api.groq.com/openai/v1
     openai_model: str = "gpt-4o-mini"
 
+    # ── Email (optional; any SMTP provider) ──────────────────────────────────
+    smtp_host: str = ""
+    smtp_port: int = 587              # 587 = STARTTLS, 465 = TLS from the start
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_starttls: bool = True        # Turn off only for a mail server on this machine
+    email_from: str = ""              # e.g. "AgentSetu <orders@example.com>"
+    email_file_dir: str = ""          # Development: save emails here instead of sending them
+
     # ── Encryption (for stored tokens) ───────────────────────────────────────
     encryption_key: str = ""
 
@@ -94,6 +103,15 @@ class Settings(BaseSettings):
         return bool(key) and key != DEMO_LLM_KEY and "XXXX" not in key
 
     @property
+    def email_sender(self) -> str:
+        """The username is the address at many providers, so it is a sensible default."""
+        return self.email_from or (self.smtp_username if "@" in self.smtp_username else "agentsetu@localhost")
+
+    @property
+    def email_configured(self) -> bool:
+        return bool(self.smtp_host or self.email_file_dir)
+
+    @property
     def effective_frontend_url(self) -> str:
         origins = self.cors_origins_list
         return (self.frontend_url or (origins[0] if origins else "http://localhost:3000")).rstrip("/")
@@ -135,6 +153,10 @@ class Settings(BaseSettings):
         if self.razorpay_webhook_secret in ("", DEMO_WEBHOOK_SECRET) or "XXXX" in self.razorpay_webhook_secret:
             # With a guessable secret anyone could forge a "payment received" webhook.
             issues.append("RAZORPAY_WEBHOOK_SECRET is still demo value")
+        if self.email_file_dir:
+            issues.append("EMAIL_FILE_DIR is for development: it saves password reset links on disk")
+        if self.smtp_host and self.email_sender.endswith("@localhost"):
+            issues.append("EMAIL_FROM not set")
         if not self.llm_configured:
             issues.append("OPENAI_API_KEY is still demo value")
         if not self.cors_origins_list or all("localhost" in o for o in self.cors_origins_list):
