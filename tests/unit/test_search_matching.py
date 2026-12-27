@@ -5,10 +5,10 @@ from pathlib import Path
 import pytest
 
 from ai.intent_parser import normalize_word
-from ai.orchestrator import buyer_orchestrator
+from ai.orchestrator import _sanitize_llm_output, buyer_orchestrator
 from config import settings
 from models.merchant import Merchant, Product
-from services.catalog import match_intent
+from services.catalog import match_intent, product_dict
 
 SEED = Path(__file__).parents[2] / "services" / "api" / "data" / "seed_merchants.json"
 
@@ -79,6 +79,74 @@ class TestDemoCatalog:
     def test_a_category_search_without_keywords_is_not_loose(self, catalog):
         ranked, _ = search(catalog, category="nuts")
         assert [(c["name"], c["_loose"]) for c in ranked] == [("California Almonds 250g", False)]
+
+
+class TestOtherNames:
+    @pytest.mark.parametrize("keywords,expected", [
+        (("mobile stand",), "Adjustable Phone Stand"),
+        (("mobile",), "Adjustable Phone Stand"),
+        (("haldi",), "Organic Turmeric Powder 250g"),
+        (("jeera powder",), "Roasted Cumin Powder 100g"),
+        (("badam",), "California Almonds 250g"),
+        (("headphones",), "Wireless Earbuds Pro"),
+        (("lal mirch",), "Kashmiri Red Chilli 200g"),
+        (("kali mirch",), "Black Pepper Powder 100g"),  # not chilli, though "mirch" alone is
+    ])
+    def test_built_in_names_work_without_an_llm(self, catalog, keywords, expected):
+        ranked, _ = search(catalog, *keywords)
+        assert (ranked[0]["name"], ranked[0]["_loose"]) == (expected, False)
+
+    def test_the_buyers_own_word_ranks_first(self, catalog):
+        catalog.add(Product(merchant_id="m1", product_id="mob", name="Mobile Stand", category="electronics",
+                            price_inr=9999, inventory_count=5, availability=True))
+        catalog.add(Merchant(merchant_id="m1", name="M"))
+        catalog.commit()
+        ranked, _ = search(catalog, "mobile stand")
+        assert [c["name"] for c in ranked[:2]] == ["Mobile Stand", "Adjustable Phone Stand"]
+
+    def test_names_from_the_llm_are_used(self, catalog):
+        assert search(catalog, "dongle")[0] == []
+        ranked, _ = search(catalog, "dongle", related_terms={"dongle": ["USB hub", "docking station"]})
+        assert [(c["name"], c["_loose"]) for c in ranked] == [("7-in-1 USB Hub", False)]
+
+    def test_part_of_a_name_is_not_enough(self, catalog):
+        ranked, _ = search(catalog, "locker", related_terms={"locker": ["bank vault"]})
+        assert ranked == []  # not the power bank
+
+    @pytest.mark.parametrize("related", ["phone", ["phone"], {"dongle": "hub"}, {"dongle": [None, 5]}, {"": [""]}])
+    def test_malformed_llm_output_is_harmless(self, catalog, related):
+        constraints = _sanitize_llm_output({"keywords": ["dongle"], "related_terms": related})
+        assert match_intent(catalog, constraints) == []
+
+
+class TestSql:
+    @pytest.mark.parametrize("name,keyword", [("Mixed Berries", "berry"), ("Dry Berry Mix", "berries"), ("Glass Jar", "glass")])
+    def test_the_sql_filter_keeps_every_word_form(self, catalog, name, keyword):
+        catalog.add(Merchant(merchant_id="m1", name="M"))
+        catalog.add(Product(merchant_id="m1", product_id="x", name=name, category="other", price_inr=10,
+                            inventory_count=5, availability=True))
+        catalog.commit()
+        assert [c["name"] for c in search(catalog, keyword)[0]] == [name]
+
+    def test_only_possible_matches_are_loaded(self, catalog, monkeypatch):
+        loaded = []
+        monkeypatch.setattr("services.catalog.product_dict", lambda p, m: loaded.append(p.name) or product_dict(p, m))
+        search(catalog, "honey")
+        assert loaded == ["Organic Raw Honey 500g"]
+
+    def test_budget_and_stock_cover_the_whole_order(self, catalog):
+        price = search(catalog, "honey")[0][0]["price_inr"]
+        assert search(catalog, "honey", quantity=2, max_budget_inr=price * 2)[0]
+        assert not search(catalog, "honey", quantity=2, max_budget_inr=price * 2 - 1)[0]
+        assert not search(catalog, "honey", quantity=11)[0]
+
+
+def test_browsing_finds_other_names_too(client, catalog):
+    def names(keyword):
+        return [p["name"] for p in client.get("/v1/discover/", params={"keyword": keyword}).json()["results"]]
+    assert names("haldi") == ["Organic Turmeric Powder 250g"]
+    assert names("phone") == names("mobile") == ["Adjustable Phone Stand"]
+    assert names("100%") == names("_") == []
 
 
 def test_a_loose_match_is_explained_plainly_without_the_llm(catalog, monkeypatch):

@@ -2,9 +2,10 @@
 Catalog queries shared by the REST and MCP layers.
 Deterministic: the LLM only supplies constraints, it never picks products.
 """
-from sqlmodel import Session, select
+from sqlmodel import Session, func, or_, select
 
 from ai.intent_parser import content_words, normalize_word, tokenize
+from ai.synonyms import Term, alternatives
 from models.merchant import Merchant, Product
 
 
@@ -29,6 +30,22 @@ def product_dict(p: Product, merchant: Merchant) -> dict:
     }
 
 
+SYNONYM_WEIGHT = 0.8  # the buyer's own word counts slightly more than another name for it
+
+
+def _starts_like(column, stem: str):
+    """SQL filter for a stem: may match too much, never too little. Python does the exact check."""
+    forms = [stem, stem[:-1] + "ies"] if stem.endswith("y") else [stem]  # 'berry' also stands for 'berries'
+    return or_(*(column.icontains(form, autoescape=True) for form in forms))
+
+
+def _mentions(terms: set[Term], include_description: bool = False):
+    """SQL filter for products that may mention any of these names."""
+    columns = [Product.name, Product.category] + ([Product.description] if include_description else [])
+    # One word of a phrase is enough here, and the longest is the most telling.
+    return or_(*(_starts_like(c, max(term, key=len)) for term in terms for c in columns))
+
+
 def search_products(
     session: Session,
     *,
@@ -37,12 +54,17 @@ def search_products(
     delivery_sla: int | None = None,
     keyword: str | None = None,
     merchant_id: str | None = None,
+    min_stock: int = 1,
+    where=None,
 ) -> list[dict]:
-    """Purchasable products of active merchants that match every filter."""
+    """
+    Purchasable products of active merchants that match every filter. A keyword
+    also finds other names for the same thing. `where` is an extra SQL condition.
+    """
     query = (
         select(Product, Merchant)
         .where(Product.merchant_id == Merchant.merchant_id)
-        .where(Merchant.is_active.is_(True), Product.availability.is_(True), Product.inventory_count > 0)
+        .where(Merchant.is_active.is_(True), Product.availability.is_(True), Product.inventory_count >= max(min_stock, 1))
         .order_by(Product.id)
     )
     if max_price is not None:
@@ -51,59 +73,97 @@ def search_products(
         query = query.where(Product.delivery_sla_days_max <= delivery_sla)
     if merchant_id:
         query = query.where(Product.merchant_id == merchant_id)
+    if category:
+        query = query.where(func.lower(Product.category) == category.lower())
+    if where is not None:
+        query = query.where(where)
+
+    synonyms: set[Term] = set()
+    if keyword:
+        synonyms = set().union(*alternatives(content_words(keyword)).values())
+        literal = or_(*(c.icontains(keyword, autoescape=True) for c in (Product.name, Product.description, Product.category)))
+        query = query.where(or_(literal, _mentions(synonyms)) if synonyms else literal)
 
     results = []
     for product, merchant in session.exec(query).all():
         own_category = product.category.lower()
         if own_category in {r.lower() for r in merchant.get_restricted_categories()}:
             continue
-        if category and own_category != category.lower():
-            continue
         if keyword and keyword.lower() not in f"{product.name}\n{product.description}\n{own_category}".lower():
-            continue
+            title = tokenize(f"{product.name} {own_category}")
+            if not any(term <= title for term in synonyms):
+                continue
         results.append(product_dict(product, merchant))
     return results
 
 
-def _relevance(candidate: dict, terms: list[str]) -> float:
-    """Share of the requested words found. A description-only match counts half."""
-    title = tokenize(f"{candidate['name']} {candidate['category']}")
-    description = tokenize(candidate["description"] or "")
-    hits = sum(1.0 if t in title else 0.5 if t in description else 0.0 for t in terms)
-    return round(hits / len(terms), 4)
+def _hit(stem: str, names: set[Term], title: set[str], description: set[str]) -> float:
+    """How well a product matches one requested word, from 0 to 1."""
+    if stem in title:
+        return 1.0
+    if any(name <= title for name in names):
+        return SYNONYM_WEIGHT
+    return 0.5 if stem in description else 0.0
+
+
+def _wanted(constraints: dict) -> dict[str, set[Term]]:
+    """Each requested word with its other names, from the built-in list and the LLM."""
+    words = [w for k in constraints.get("keywords") or [] for w in content_words(str(k))]
+    known = alternatives(words)
+    wanted = {stem: known[stem] for stem in dict.fromkeys(normalize_word(w) for w in words)}
+    for keyword, names in (constraints.get("related_terms") or {}).items():
+        terms = {frozenset(tokenize(str(name))) for name in names} - {frozenset()}
+        # "mobile phone" is one thing: another name for the phrase stands for each word in it.
+        for stem in tokenize(str(keyword)) & wanted.keys():
+            wanted[stem] = wanted[stem] | terms
+    return wanted
 
 
 def match_intent(session: Session, constraints: dict) -> list[dict]:
     """
     Products that satisfy a parsed intent, each with a `_relevance` from 0 to 1.
-    `_loose` marks a product that has none of the keywords in its name or category:
-    "compatible with laptops" in a description does not make a USB hub a laptop.
+    `_loose` marks a product that has none of the keywords, nor another name for
+    one, in its name or category: "compatible with laptops" in a description does
+    not make a USB hub a laptop.
 
     The budget covers the whole order. A category is only a filter when there are
     no keywords, because it is the LLM's guess and may not be the merchant's label.
     """
     quantity = constraints.get("quantity") or 1
     budget = constraints.get("max_budget_inr")
-    candidates = [
-        c for c in search_products(session, delivery_sla=constraints.get("delivery_sla_days"))
-        if c["inventory_count"] >= quantity and (not budget or c["price_inr"] * quantity <= budget)
-    ]
-
-    keywords = [normalize_word(w) for k in constraints.get("keywords") or [] for w in content_words(str(k))]
-    keywords = list(dict.fromkeys(keywords))
+    wanted = _wanted(constraints)
     category = normalize_word(str(constraints.get("category") or ""))
-    if keywords:
+
+    where = None
+    if wanted:
+        where = _mentions({frozenset([stem]) for stem in wanted}, include_description=True)
+        names = set().union(*wanted.values())
+        if names:
+            where = or_(where, _mentions(names))
+    elif category:
+        where = _starts_like(Product.category, category)
+    candidates = search_products(
+        session, delivery_sla=constraints.get("delivery_sla_days"), min_stock=quantity, where=where,
+        max_price=budget // quantity if budget else None,
+    )
+
+    def relevance(c: dict, terms: dict[str, set[Term]]) -> float:
+        title, description = tokenize(f"{c['name']} {c['category']}"), tokenize(c["description"] or "")
+        return round(sum(_hit(stem, names, title, description) for stem, names in terms.items()) / len(terms), 4)
+
+    if wanted:
         for c in candidates:
-            c["_match"] = _relevance(c, keywords)
+            c["_match"] = relevance(c, wanted)
         best = max((c["_match"] for c in candidates), default=0)
         candidates = [c for c in candidates if c["_match"] > 0 and c["_match"] >= best / 2]
     elif category:
         candidates = [c for c in candidates if category in tokenize(c["category"])]
 
-    preferences = [normalize_word(str(p)) for p in constraints.get("quality_preferences") or []]
-    terms = list(dict.fromkeys(keywords + preferences))
+    preferences: dict[str, set[Term]] = {normalize_word(str(p)): set() for p in constraints.get("quality_preferences") or []}
+    terms = {**preferences, **wanted}
     for c in candidates:
         c.pop("_match", None)
-        c["_loose"] = bool(keywords) and tokenize(f"{c['name']} {c['category']}").isdisjoint(keywords)
-        c["_relevance"] = _relevance(c, terms) if terms else 1.0
+        title = tokenize(f"{c['name']} {c['category']}")
+        c["_loose"] = bool(wanted) and all(_hit(stem, names, title, set()) == 0 for stem, names in wanted.items())
+        c["_relevance"] = relevance(c, terms) if terms else 1.0
     return candidates

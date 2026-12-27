@@ -21,10 +21,12 @@ logger = logging.getLogger(__name__)
 # Phase 13: Maximum user input length to prevent abuse
 MAX_INTENT_LENGTH = 2000
 
+MAX_RELATED = 6  # other names per keyword
+
 # Phase 13: Allowed keys in parsed intent to prevent injection of extra fields
 ALLOWED_INTENT_KEYS = {
     "category", "max_budget_inr", "delivery_sla_days", "quantity",
-    "keywords", "quality_preferences", "confidence", "parse_error",
+    "keywords", "related_terms", "quality_preferences", "confidence", "parse_error",
 }
 
 
@@ -60,6 +62,13 @@ def _sanitize_llm_output(raw: dict) -> dict:
                 sanitized[key] = []
             # Limit keyword count and length
             sanitized[key] = [str(k)[:100] for k in sanitized[key][:20]]
+
+    if "related_terms" in sanitized:
+        related = sanitized["related_terms"]
+        sanitized["related_terms"] = {
+            str(word)[:100]: [t[:100] for t in terms[:MAX_RELATED] if isinstance(t, str) and not t.strip().isdigit()]
+            for word, terms in list(related.items())[:20] if isinstance(terms, list)
+        } if isinstance(related, dict) else {}
 
     if sanitized.get("category") is not None:
         sanitized["category"] = str(sanitized["category"])[:100]
@@ -114,6 +123,9 @@ Return a JSON object with ONLY these fields:
 - delivery_sla_days: integer (max days for delivery) or null
 - quantity: integer (default 1)
 - keywords: list of strings (product keywords)
+- related_terms: object that maps a keyword to at most 6 other names sellers use for that same kind of
+  product, e.g. {"mobile": ["phone", "smartphone"], "haldi": ["turmeric"]}. Include English names for
+  Hindi words. Only true synonyms: no brands, no broader categories, no accessories. {} if there are none
 - quality_preferences: list of strings (e.g. ["organic", "premium"])
 - confidence: float 0-1
 
@@ -138,7 +150,7 @@ Rules:
                 ],
                 response_format={"type": "json_object"},
                 temperature=0.1,
-                max_tokens=300,
+                max_tokens=500,
             )
             raw = json.loads(response.choices[0].message.content)
             # Phase 13: Sanitize LLM output — strip unexpected keys, validate types
