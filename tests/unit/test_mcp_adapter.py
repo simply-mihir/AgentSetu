@@ -220,16 +220,11 @@ def test_mcp_merchant_not_found(client):
     assert resp.status_code == 404
 
 
-# ── Payment tools redirect to REST ──────────────────────────────────────────
+# ── Payment tool uses the same gate as REST ─────────────────────────────────
 
-def test_mcp_create_payment_link_redirects(client, buyer_headers):
-    """create_payment_link advises using REST endpoint for atomicity."""
+def test_mcp_create_payment_link_unknown_transaction(client, buyer_headers):
     resp = client.post("/v1/mcp/tools/call", json={
         "name": "create_payment_link",
         "arguments": {"transaction_id": "txn_fake"},
     }, headers=buyer_headers)
-    # Should get a 400 with USE_REST_ENDPOINT code
-    assert resp.status_code == 400
-    body = resp.json()
-    # The error may be in body["error"] (envelope) or body["detail"]["error"]
-    assert "USE_REST_ENDPOINT" in str(body)
+    assert resp.status_code == 404

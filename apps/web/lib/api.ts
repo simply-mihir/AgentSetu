@@ -1,89 +1,146 @@
-import axios from 'axios'
+import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios'
+import { clearSession, loadSession, saveSession } from './session'
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
+export const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
 const api = axios.create({
   baseURL: `${API_URL}/v1`,
   headers: { 'Content-Type': 'application/json' },
-  timeout: 30000,
+  timeout: 45000, // an intent can wait up to 30 s for the language model
 })
 
-// ── Phase 24: Re-export error utilities for pages ──────────────────────────
+// ── Session handling ──────────────────────────────────────────────────────────
+// Installed when this module loads, so even the first request of a page is signed.
+
+let onSessionExpired = () => {}
+export const setSessionExpiredHandler = (handler: () => void) => { onSessionExpired = handler }
+
+api.interceptors.request.use(config => {
+  const session = loadSession()
+  if (session) config.headers.Authorization = `Bearer ${session.token}`
+  return config
+})
+
+/**
+ * Get a new access token after `staleToken` was refused. Refresh tokens work once
+ * and reuse signs the account out, so tabs and parallel requests take turns.
+ */
+async function refreshAccess(staleToken: string): Promise<boolean> {
+  const refresh = async () => {
+    const session = loadSession()
+    if (!session) return false
+    if (session.token !== staleToken) return true // another request already refreshed it
+    if (!session.refreshToken) return false
+    const { data } = await axios.post(`${API_URL}/v1/auth/refresh`, { refresh_token: session.refreshToken })
+    saveSession({ ...session, token: data.access_token, refreshToken: data.refresh_token })
+    return true
+  }
+  if (navigator.locks) return navigator.locks.request('agentsetu-refresh', refresh)
+  pendingRefresh ??= refresh().finally(() => { pendingRefresh = null })
+  return pendingRefresh
+}
+let pendingRefresh: Promise<boolean> | null = null
+
+const NO_REFRESH = /\/auth\/(login|signup|demo|refresh|logout)$/
+
+api.interceptors.response.use(undefined, async (error: AxiosError) => {
+  const config = error.config as (InternalAxiosRequestConfig & { _retried?: boolean }) | undefined
+  if (error.response?.status !== 401 || !config || config._retried || NO_REFRESH.test(config.url || '')) throw error
+  const staleToken = String(config.headers.Authorization || '').replace('Bearer ', '')
+  try {
+    if (await refreshAccess(staleToken)) {
+      config._retried = true
+      return api(config)
+    }
+  } catch (refreshError) {
+    // Being offline or rate limited is not a reason to sign someone out.
+    if ((refreshError as AxiosError).response?.status !== 401) throw error
+  }
+  if (staleToken) {
+    clearSession()
+    onSessionExpired()
+  }
+  throw error
+})
+
 export { extractErrorMessage, extractApiError, isApiErrorCode } from './errors'
 
-// Types
+// ── Types ─────────────────────────────────────────────────────────────────────
+
 export interface Merchant {
   merchant_id: string
   name: string
   currency: string
   description: string
   category: string
+  logo_url: string
   max_autonomous_spend_inr: number
   approval_threshold_inr: number
   restricted_categories: string[]
   refund_authority: string
   is_active: boolean
+  /** Your role in this store. Only from `merchantsApi.mine`. */
+  role?: 'OWNER' | 'ADMIN' | 'OPERATOR'
   product_count?: number
-  products?: Product[]
+  products?: CatalogProduct[]
 }
 
-export interface Product {
+/** A product as its merchant edits it. */
+export interface CatalogProduct {
   product_id: string
-  merchant_id: string
-  merchant_name?: string
   name: string
   category: string
   price_inr: number
   inventory_count: number
   availability: boolean
-  delivery_sla_days_min?: number
-  delivery_sla_days_max?: number
-  delivery_sla_days?: number[]
+  delivery_sla_days: number[]
   return_policy: string
   merchant_rating: number
   description: string
-  max_autonomous_spend_inr?: number
-  approval_threshold_inr?: number
+  image_url: string
+}
+
+/** A product as a buyer sees it in search results. */
+export interface Product {
+  product_id: string
+  merchant_id: string
+  merchant_name: string
+  name: string
+  category: string
+  price_inr: number
+  inventory_count: number
+  delivery_sla_days_min: number
+  delivery_sla_days_max: number
+  return_policy: string
+  merchant_rating: number
+  description: string
+  image_url?: string
+  max_autonomous_spend_inr: number
+  approval_threshold_inr: number
   _score?: number
   _price_score?: number
   _delivery_score?: number
   _rating_score?: number
-  _policy_fit?: number
+}
+
+export interface Constraints {
+  category?: string | null
+  max_budget_inr?: number | null
+  delivery_sla_days?: number | null
+  quantity?: number
+  quality_preferences?: string[]
+  confidence?: number
 }
 
 export interface IntentResponse {
   transaction_id: string
-  correlation_id: string
   state: string
-  constraints: Record<string, any>
+  constraints: Constraints
   candidates: Product[]
   total_found: number
   explanation: string
   no_results: boolean
-  relaxation_hint?: string
-}
-
-export interface Transaction {
-  transaction_id: string
-  correlation_id: string
-  state: string
-  buyer_intent: string
-  parsed_constraints: Record<string, any>
-  merchant_id?: string
-  merchant_name?: string
-  product_id?: string
-  product_name?: string
-  amount_inr?: number
-  policy_result?: string
-  policy_reason_codes: string[]
-  approval_id?: string
-  approved_at?: string
-  razorpay_payment_link_id?: string
-  razorpay_payment_link_url?: string
-  fingerprint?: string
-  failure_reason?: string
-  recovery_action?: string
-  created_at: string
+  relaxation_hint?: string | null
 }
 
 export interface PolicyResult {
@@ -97,100 +154,230 @@ export interface PolicyResult {
   is_denied: boolean
 }
 
+export interface SelectResponse {
+  transaction_id: string
+  state: string
+  amount_inr: number
+  selected: { product_id: string; name: string; merchant_name: string; quantity: number; price_inr: number }
+  policy: PolicyResult
+}
+
+export interface PaymentLink {
+  transaction_id: string
+  state: string
+  amount_inr: number
+  needs_approval: boolean
+  payment_link_id?: string
+  payment_link_url?: string
+  message?: string
+  requires_approval_above?: number
+  reason_codes?: string[]
+}
+
+export interface Refund {
+  refund_id: string
+  transaction_id: string
+  merchant_id: string
+  amount_inr: number
+  reason: string
+  status: 'REQUESTED' | 'PROCESSED' | 'REJECTED' | 'FAILED'
+  decision_note: string
+  created_at: string
+  updated_at: string
+  product_name?: string
+  merchant_name?: string
+}
+
+export interface Transaction {
+  transaction_id: string
+  correlation_id: string
+  state: string
+  buyer_intent: string
+  merchant_id?: string | null
+  merchant_name?: string | null
+  product_name?: string | null
+  quantity: number
+  amount_inr?: number | null
+  created_at: string
+  refund_status?: Refund['status'] | null
+}
+
+export interface TransactionDetail extends Transaction {
+  parsed_constraints: Constraints
+  candidates: Product[]
+  product_id?: string | null
+  policy_reason_codes: string[]
+  razorpay_payment_link_id?: string | null
+  razorpay_payment_link_url?: string | null
+  failure_reason?: string | null
+  recovery_action?: string | null
+  refund?: Refund | null
+}
+
+export interface TransactionQuery {
+  scope?: 'purchases' | 'sales'
+  state?: string
+  merchant_id?: string
+  q?: string
+  limit?: number
+  offset?: number
+}
+
 export interface AuditEvent {
   event_id: string
-  transaction_id: string
-  correlation_id?: string
-  timestamp: string
-  actor: string
   event_type: string
-  input_summary?: Record<string, any>
-  decision?: string
+  actor: string
+  timestamp: string
+  transaction_id?: string
+  input_summary?: Record<string, unknown>
+  decision?: string | null
   reason_codes?: string[]
-  policy_result?: string
-  payment_reference?: string
-  next_state?: string
-  result?: string
-  error_code?: string
+  payment_reference?: string | null
+  next_state?: string | null
+  result?: string | null
 }
 
-// ── Merchants ─────────────────────────────────────────────────────────────────
+export interface BuyerPolicy {
+  per_transaction_auto_limit_inr: number
+  approval_threshold_inr: number
+  daily_limit_inr: number
+  blocked_merchants: string[]
+  blocked_categories: string[]
+  spent_today_inr: number
+  remaining_today_inr: number
+}
+
+export interface Overview {
+  transactions: {
+    total_30d: number; total_7d: number; successful_30d: number
+    failed_30d: number; cancelled_30d: number; success_rate_pct: number
+  }
+  revenue: { total_30d_inr: number; refunded_30d_inr: number; net_30d_inr: number }
+  refunds_waiting: number
+  visibility_score: { total: number; breakdown: Record<string, number>; tips: string[] }
+}
+
+export interface DailySales { date: string; orders: number; paid: number; revenue_inr: number }
+
+export interface Timeseries {
+  period_days: number
+  series: DailySales[]
+  top_products: { name: string; orders: number; revenue_inr: number }[]
+}
+
+export interface Health { mode: string; payments: 'simulated' | 'razorpay'; demo_login: boolean }
+
+// ── Endpoints ─────────────────────────────────────────────────────────────────
+
+const id = encodeURIComponent
+
+export const healthApi = {
+  get: () => axios.get<Health>(`${API_URL}/health`, { timeout: 10000 }).then(r => r.data),
+}
+
 export const merchantsApi = {
-  list: () => api.get('/merchants/').then(r => r.data?.merchants ?? r.data),
-  get: (id: string) => api.get<Merchant>(`/merchants/${id}`).then(r => r.data),
-  getArm: (id: string) => api.get(`/merchants/${id}/arm`).then(r => r.data),
-  import: (data: any) => api.post('/merchants/import', data).then(r => r.data),
-  updatePolicy: (id: string, policy: any) =>
-    api.put(`/merchants/${id}/policy`, policy).then(r => r.data),
+  mine: () => api.get<{ merchants: Merchant[] }>('/merchants/mine').then(r => r.data.merchants),
+  list: () => api.get<{ merchants: Merchant[] }>('/merchants/', { params: { limit: 100 } }).then(r => r.data.merchants),
+  get: (merchantId: string) => api.get<Merchant>(`/merchants/${id(merchantId)}`).then(r => r.data),
+  getArm: (merchantId: string) => api.get(`/merchants/${id(merchantId)}/arm`).then(r => r.data),
+  import: (data: unknown) => api.post('/merchants/import', data).then(r => r.data),
+  update: (merchantId: string, changes: Partial<Pick<Merchant, 'name' | 'description' | 'category' | 'logo_url' | 'is_active'>>) =>
+    api.patch<Merchant>(`/merchants/${id(merchantId)}`, changes).then(r => r.data),
+  updatePolicy: (merchantId: string, policy: Pick<Merchant,
+    'max_autonomous_spend_inr' | 'approval_threshold_inr' | 'restricted_categories' | 'refund_authority'>) =>
+    api.put(`/merchants/${id(merchantId)}/policy`, policy).then(r => r.data),
+  saveProduct: (merchantId: string, product: Partial<CatalogProduct> & Pick<CatalogProduct, 'product_id' | 'name' | 'category' | 'price_inr'>) =>
+    api.put<CatalogProduct>(`/merchants/${id(merchantId)}/products/${id(product.product_id)}`, product).then(r => r.data),
+  deleteProduct: (merchantId: string, productId: string) =>
+    api.delete(`/merchants/${id(merchantId)}/products/${id(productId)}`).then(r => r.data),
 }
 
-// ── Discovery ─────────────────────────────────────────────────────────────────
 export const discoveryApi = {
-  search: (params: {
-    category?: string
-    max_price?: number
-    delivery_sla?: number
-    keyword?: string
-    merchant_id?: string
-  }) => api.get('/discover/', { params }).then(r => r.data),
-  categories: () => api.get('/discover/categories').then(r => r.data),
+  categories: () => api.get<{ categories: string[] }>('/discover/categories').then(r => r.data.categories),
 }
 
-// ── Transactions ──────────────────────────────────────────────────────────────
 export const transactionsApi = {
   processIntent: (message: string) =>
-    api.post<IntentResponse>('/transactions/intent', {
-      message,
+    api.post<IntentResponse>('/transactions/intent', { message }).then(r => r.data),
+  select: (transaction_id: string, product: Pick<Product, 'product_id' | 'merchant_id'>, quantity: number) =>
+    api.post<SelectResponse>('/transactions/select', {
+      transaction_id, product_id: product.product_id, merchant_id: product.merchant_id, quantity,
     }).then(r => r.data),
-
-  select: (transaction_id: string, product_id: string, merchant_id: string) =>
-    api.post('/transactions/select', { transaction_id, product_id, merchant_id }).then(r => r.data),
-
-  evaluatePolicy: (data: {
-    merchant_id: string
-    product_id: string
-    amount_inr: number
-    buyer_limit_inr?: number
-    is_approved?: boolean
-  }) => api.post<PolicyResult>('/transactions/policy/evaluate', data).then(r => r.data),
-
-  // H1 FIX: approved_by is derived server-side from JWT, never sent by client
-  approve: (transaction_id: string) =>
-    api.post('/transactions/approve', { transaction_id }).then(r => r.data),
-
-  get: (id: string) => api.get<Transaction>(`/transactions/${id}`).then(r => r.data),
-
-  list: () => api.get<Transaction[]>('/transactions/').then(r => r.data),
+  approve: (transaction_id: string) => api.post('/transactions/approve', { transaction_id }).then(r => r.data),
+  reorder: (transactionId: string) =>
+    api.post<SelectResponse>(`/transactions/${id(transactionId)}/reorder`).then(r => r.data),
+  get: (transactionId: string) => api.get<TransactionDetail>(`/transactions/${id(transactionId)}`).then(r => r.data),
+  list: (params: TransactionQuery = {}) =>
+    api.get<Transaction[]>('/transactions/', { params }).then(r => ({
+      items: r.data,
+      total: Number(r.headers['x-total-count'] ?? r.data.length),
+    })),
+  exportCsv: async (params: TransactionQuery = {}) => {
+    const { data } = await api.get('/transactions/export.csv', { params, responseType: 'blob' })
+    const url = URL.createObjectURL(data)
+    const link = Object.assign(document.createElement('a'), { href: url, download: 'agentsetu-transactions.csv' })
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  },
 }
 
-// ── Payments ──────────────────────────────────────────────────────────────────
 export const paymentsApi = {
-  // C5 FIX: buyer_limit_inr removed — loaded server-side from BuyerProfile
   createPaymentLink: (transaction_id: string) =>
-    api.post('/payments/payment-link', { transaction_id }).then(r => r.data),
-
-  verify: (transaction_id: string) =>
-    api.post(`/payments/verify/${transaction_id}`).then(r => r.data),
-
-  getReceipt: (transaction_id: string) =>
-    api.get(`/payments/receipt/${transaction_id}`).then(r => r.data),
+    api.post<PaymentLink>('/payments/payment-link', { transaction_id }).then(r => r.data),
+  verify: (transactionId: string) =>
+    api.post<{ state: string; recovery_message?: string | null; receipt_available: boolean }>(
+      `/payments/verify/${id(transactionId)}`).then(r => r.data),
+  cancel: (transactionId: string) => api.post(`/payments/cancel/${id(transactionId)}`).then(r => r.data),
+  getReceipt: (transactionId: string) => api.get(`/payments/receipt/${id(transactionId)}`).then(r => r.data),
+  simulate: (transactionId: string, outcome: 'paid' | 'failed' | 'expired') =>
+    api.post<{ state: string }>(`/payments/simulate/${id(transactionId)}`, { outcome }).then(r => r.data),
 }
 
-// ── Audit ─────────────────────────────────────────────────────────────────────
+export const refundsApi = {
+  request: (transaction_id: string, reason: string) =>
+    api.post<Refund>('/refunds/', { transaction_id, reason }).then(r => r.data),
+  list: (params: { status?: string; merchant_id?: string } = {}) =>
+    api.get<{ refunds: Refund[] }>('/refunds/', { params }).then(r => r.data.refunds),
+  decide: (refundId: string, accept: boolean, note = '') =>
+    api.post<Refund>(`/refunds/${id(refundId)}/${accept ? 'approve' : 'reject'}`, { note }).then(r => r.data),
+}
+
+export const buyerApi = {
+  getPolicy: () => api.get<BuyerPolicy>('/buyers/me/policy').then(r => r.data),
+  updatePolicy: (policy: Omit<BuyerPolicy, 'spent_today_inr' | 'remaining_today_inr'>) =>
+    api.put<BuyerPolicy>('/buyers/me/policy', policy).then(r => r.data),
+}
+
+export const analyticsApi = {
+  overview: (merchantId: string) => api.get<Overview>(`/analytics/${id(merchantId)}/overview`).then(r => r.data),
+  timeseries: (merchantId: string, days: number) =>
+    api.get<Timeseries>(`/analytics/${id(merchantId)}/timeseries`, { params: { days } }).then(r => r.data),
+}
+
 export const auditApi = {
-  getTimeline: (correlation_id: string) =>
-    api.get(`/audit/${correlation_id}`).then(r => r.data),
-  list: (limit = 50) =>
-    api.get('/audit/', { params: { limit } }).then(r => r.data),
+  getTimeline: (reference: string) =>
+    api.get<{ events: AuditEvent[] }>(`/audit/${id(reference)}`).then(r => r.data.events),
 }
 
-// ── Auth ─────────────────────────────────────────────────────────────────────
+export interface TokenResponse {
+  access_token: string
+  refresh_token: string
+  user_id: string
+  role: string
+  display_name: string
+}
+
 export const authApi = {
   login: (email: string, password: string) =>
-    api.post('/auth/login', { email, password }).then(r => r.data),
-  signup: (data: { email: string; password: string; role: string; display_name?: string }) =>
-    api.post('/auth/signup', data).then(r => r.data),
-  me: () => api.get('/auth/me').then(r => r.data),
+    api.post<TokenResponse>('/auth/login', { email, password }).then(r => r.data),
+  signup: (data: { email: string; password: string; role: string; display_name: string }) =>
+    api.post<TokenResponse>('/auth/signup', data).then(r => r.data),
+  demo: () => api.post<TokenResponse>('/auth/demo').then(r => r.data),
+  logout: () => api.post('/auth/logout'),
+  updateProfile: (display_name: string) =>
+    api.patch<{ display_name: string }>('/auth/me', { display_name }).then(r => r.data),
+  changePassword: (current_password: string, new_password: string) =>
+    api.post<TokenResponse>('/auth/change-password', { current_password, new_password }).then(r => r.data),
 }
 
 export default api

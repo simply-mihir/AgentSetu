@@ -1,0 +1,130 @@
+"""
+Simultaneous requests must not double-spend.
+
+Uses real connections in threads: a temporary SQLite file by default, or the
+database in CONCURRENCY_DATABASE_URL (it is created and dropped there).
+"""
+import os
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+
+import pytest
+from sqlmodel import Session, SQLModel, create_engine, func, select
+
+from errors import APIError
+from models.capability import AuthorizationCapability
+from models.merchant import Merchant, Product
+from models.merchant_user import MerchantUser, MerchantUserRole
+from models.refund import Refund
+from models.transaction import Transaction, TransactionState
+from models.user import BuyerProfile, User, UserRole
+from payments.razorpay_adapter import PaymentStatus, RefundResult, razorpay_adapter
+from services import purchase, settlement
+from services.access import load_transaction
+
+
+@pytest.fixture
+def db(tmp_path):
+    url = os.environ.get("CONCURRENCY_DATABASE_URL") or f"sqlite:///{tmp_path}/c.db"
+    args = {"check_same_thread": False, "timeout": 30} if url.startswith("sqlite") else {}
+    engine = create_engine(url, connect_args=args, pool_size=10)
+    SQLModel.metadata.drop_all(engine)
+    SQLModel.metadata.create_all(engine)
+    with Session(engine) as s:
+        s.add_all([
+            User(user_id="buyer", email="b@x.com"),
+            User(user_id="owner", email="o@x.com", role=UserRole.MERCHANT_OWNER),
+            Merchant(merchant_id="shop", name="Shop", approval_threshold_inr=1500),
+        ])
+        s.flush()
+        s.add_all([
+            BuyerProfile(user_id="buyer", daily_limit_inr=1000),
+            MerchantUser(merchant_id="shop", user_id="owner", role=MerchantUserRole.OWNER),
+            Product(product_id="p", merchant_id="shop", name="P", category="c", price_inr=400, inventory_count=50),
+        ])
+        s.commit()
+    yield engine
+    SQLModel.metadata.drop_all(engine)
+    engine.dispose()
+
+
+def new_order(engine) -> str:
+    with Session(engine) as s:
+        txn = Transaction(buyer_id="buyer", merchant_id="shop", merchant_name="Shop", product_id="p",
+                          product_name="P", amount_inr=400, state=TransactionState.PENDING_APPROVAL)
+        s.add(txn)
+        s.commit()
+        return txn.transaction_id
+
+
+def together(engine, user_id, jobs):
+    """Run each job(session, user) in its own thread. Returns results or error codes."""
+    barrier = threading.Barrier(len(jobs))
+
+    def run(job):
+        with Session(engine) as s:
+            user = s.exec(select(User).where(User.user_id == user_id)).one()
+            barrier.wait()
+            try:
+                return job(s, user)
+            except APIError as e:
+                return e.code
+    with ThreadPoolExecutor(len(jobs)) as pool:
+        return list(pool.map(run, jobs))
+
+
+@pytest.fixture(autouse=True)
+def slow_provider(monkeypatch):
+    """A realistic delay, so that without locking the requests really do overlap."""
+    create = razorpay_adapter.create_payment_link
+    monkeypatch.setattr(razorpay_adapter, "create_payment_link", lambda **kw: time.sleep(0.05) or create(**kw))
+
+
+def test_double_click_creates_one_link(db):
+    txn = new_order(db)
+    results = together(db, "buyer", [lambda s, u: purchase.create_payment_link(s, u, txn)] * 6)
+    assert len({r["payment_link_id"] for r in results}) == 1
+    with Session(db) as s:
+        assert s.exec(select(func.count()).select_from(AuthorizationCapability)).one() == 1
+
+
+def test_parallel_orders_respect_the_daily_limit(db):
+    orders = [new_order(db) for _ in range(6)]
+    results = together(db, "buyer", [lambda s, u, t=t: purchase.create_payment_link(s, u, t) for t in orders])
+    assert sum(isinstance(r, dict) for r in results) == 2  # 2 × ₹400 fits in ₹1000, a third does not
+    assert results.count("POLICY_BLOCKED") == 4
+
+
+def test_simultaneous_reports_settle_once(db):
+    txn = new_order(db)
+    together(db, "buyer", [lambda s, u: purchase.create_payment_link(s, u, txn)])
+
+    def settle(s, u):
+        t = load_transaction(s, u, txn, lock=True)
+        time.sleep(0.05)
+        applied = settlement.apply_payment_status(s, t, PaymentStatus.PAID, actor="razorpay", payment_id="pay_sim_1")
+        s.commit()
+        return applied
+    assert together(db, "buyer", [settle] * 6).count(True) == 1
+    with Session(db) as s:
+        assert s.exec(select(Product)).one().inventory_count == 49
+
+
+def test_refund_is_paid_once(db, monkeypatch):
+    calls = []
+
+    def pay(*args):
+        calls.append(args)
+        time.sleep(0.05)
+        return RefundResult(success=True, refund_id="r1")
+    monkeypatch.setattr(razorpay_adapter, "refund_payment", pay)
+    with Session(db) as s:
+        s.add(Transaction(transaction_id="t", buyer_id="buyer", merchant_id="shop", product_id="p", amount_inr=400,
+                          state=TransactionState.RECEIPT_ISSUED, razorpay_payment_id="pay_1"))
+        s.flush()
+        s.add(Refund(refund_id="r", transaction_id="t", merchant_id="shop", buyer_id="buyer", amount_inr=400))
+        s.commit()
+    results = together(db, "owner", [lambda s, u: settlement.decide_refund(s, u, "r", accept=True)] * 5)
+    assert len(calls) == 1
+    assert results.count("REFUND_EXISTS") == 4

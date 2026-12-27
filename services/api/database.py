@@ -9,21 +9,22 @@ Phase 11 hardening:
 """
 import logging
 
-from sqlmodel import Session, SQLModel, create_engine
+from sqlmodel import Session, SQLModel, create_engine, text
 
 from config import settings
 
 logger = logging.getLogger(__name__)
 
 # Build engine kwargs based on DB type
-_connect_args = {}
-_engine_kwargs = {
+_connect_args: dict = {}
+_engine_kwargs: dict = {
     "echo": False,
     "pool_pre_ping": True,
 }
 
 if settings.is_sqlite:
-    _connect_args = {"check_same_thread": False}
+    # Wait for a concurrent writer to finish; the default gives up after 5 seconds.
+    _connect_args = {"check_same_thread": False, "timeout": 30}
 else:
     # Phase 11: PostgreSQL connection pool tuning
     _engine_kwargs.update({
@@ -47,10 +48,19 @@ def create_db_and_tables():
         return
     # Import all models so their metadata is registered
     import models  # noqa: F401 — side-effect: registers all table metadata
-    SQLModel.metadata.create_all(engine)
+    with engine.begin() as connection:
+        if not settings.is_sqlite:
+            # Uvicorn starts several workers at once; let one create the tables while the rest wait.
+            connection.execute(text("SELECT pg_advisory_xact_lock(7215001)"))
+        SQLModel.metadata.create_all(connection)
 
 
 def get_session():
     """FastAPI dependency — yields a DB session, commits or rolls back on exit."""
     with Session(engine) as session:
         yield session
+
+
+def run_update(session: Session, statement) -> int:
+    """Run an UPDATE inside the caller's transaction. Returns how many rows matched."""
+    return session.execute(statement).rowcount

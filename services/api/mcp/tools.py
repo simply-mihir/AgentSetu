@@ -22,8 +22,7 @@ TOOLS: list[dict[str, Any]] = [
         "name": "discover_products",
         "description": (
             "Search the AgentSetu product registry by constraints. "
-            "Returns products matching all specified filters, ranked by the "
-            "deterministic scoring model (0.45×price + 0.25×delivery + 0.20×rating + 0.10×policy_fit). "
+            "Returns in-stock products of active merchants that match every filter. "
             "No authentication required."
         ),
         "inputSchema": {
@@ -109,7 +108,8 @@ TOOLS: list[dict[str, Any]] = [
         "name": "select_product",
         "description": (
             "Select a product from the candidates returned by process_purchase_intent. "
-            "Transitions the transaction from DRAFT to PENDING_APPROVAL. "
+            "Returns a policy preview. Can be called again to change the choice "
+            "until a payment link exists. "
             "Authentication required."
         ),
         "inputSchema": {
@@ -126,6 +126,12 @@ TOOLS: list[dict[str, Any]] = [
                 "merchant_id": {
                     "type": "string",
                     "description": "Merchant ID of the selected product",
+                },
+                "quantity": {
+                    "type": "integer",
+                    "description": "Units to buy (1-100). Defaults to the quantity in the original request",
+                    "minimum": 1,
+                    "maximum": 100,
                 },
             },
             "required": ["transaction_id", "product_id", "merchant_id"],
@@ -151,8 +157,14 @@ TOOLS: list[dict[str, Any]] = [
                     "description": "Product ID",
                 },
                 "amount_inr": {
-                    "type": "number",
-                    "description": "Transaction amount in INR",
+                    "type": "integer",
+                    "description": "Transaction amount in INR (unit price × quantity)",
+                },
+                "quantity": {
+                    "type": "integer",
+                    "description": "Units to buy. Defaults to 1",
+                    "minimum": 1,
+                    "maximum": 100,
                 },
             },
             "required": ["merchant_id", "product_id", "amount_inr"],
@@ -162,7 +174,8 @@ TOOLS: list[dict[str, Any]] = [
         "name": "approve_transaction",
         "description": (
             "Record buyer approval for a transaction that requires consent "
-            "(NEEDS_APPROVAL from policy engine). The approver identity is derived "
+            "(NEEDS_APPROVAL from policy engine). Ask the buyer first: never call "
+            "this without their explicit yes to this product and amount. The approver identity is derived "
             "from the authenticated JWT — never from this request. "
             "Authentication required."
         ),
@@ -181,8 +194,10 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "create_payment_link",
         "description": (
-            "Create a Razorpay Payment Link for an approved transaction. "
-            "Requires: policy ALLOW + valid capability + authenticated buyer. "
+            "Create a Razorpay Payment Link for the buyer to open and pay. "
+            "Requires policy ALLOW and an authenticated buyer. Returns needs_approval "
+            "instead of a link when the buyer must approve first. Safe to repeat: "
+            "the same transaction always returns the same link. "
             "The payment amount is verified server-side against the product database. "
             "No LLM is in this code path. Authentication required."
         ),
@@ -191,7 +206,7 @@ TOOLS: list[dict[str, Any]] = [
             "properties": {
                 "transaction_id": {
                     "type": "string",
-                    "description": "Transaction ID (must be in APPROVED state)",
+                    "description": "Transaction ID with a selected product",
                 },
             },
             "required": ["transaction_id"],
@@ -201,7 +216,8 @@ TOOLS: list[dict[str, Any]] = [
         "name": "verify_payment",
         "description": (
             "Check the payment status for a transaction. If the payment succeeded, "
-            "transitions to RECEIPT_ISSUED. If failed, transitions to RECOVERY_PROPOSED. "
+            "transitions to RECEIPT_ISSUED. If the link closed unpaid, transitions to "
+            "RECOVERY_PROPOSED. An unpaid link stays open. "
             "Unknown states are held — never silently retried. Authentication required."
         ),
         "inputSchema": {

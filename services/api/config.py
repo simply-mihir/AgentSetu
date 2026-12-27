@@ -3,14 +3,21 @@ Application configuration — loaded from environment variables.
 Never hard-code secrets. Use .env for local dev, managed secrets in production.
 """
 
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+DEMO_RAZORPAY_KEY = "rzp_test_demo"
+DEMO_WEBHOOK_SECRET = "demo_webhook"
+DEMO_LLM_KEY = "sk-demo"
 
 
 class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
     # ── App ──────────────────────────────────────────────────────────────────
     app_mode: str = "demo"          # demo | sandbox | production
     environment: str = "development"
     base_url: str = "http://localhost:8000"
+    frontend_url: str = ""          # Where buyers use the web app; defaults to the first CORS origin
     cors_origins: str = "http://localhost:3000,http://localhost:3001"
     secret_key: str = ""            # MUST be set in production — see validation below
     access_token_expire_minutes: int = 60 * 24  # 24 h
@@ -22,16 +29,16 @@ class Settings(BaseSettings):
     redis_url: str = ""
 
     # ── Razorpay ─────────────────────────────────────────────────────────────
-    razorpay_key_id: str = "rzp_test_demo"
+    razorpay_key_id: str = DEMO_RAZORPAY_KEY
     razorpay_key_secret: str = "demo_secret"
-    razorpay_webhook_secret: str = "demo_webhook"
+    razorpay_webhook_secret: str = DEMO_WEBHOOK_SECRET
     razorpay_webhook_base_url: str = ""     # Phase 8: separate URL for webhooks (public-facing)
     razorpay_payment_callback_url: str = ""  # M9: browser redirect after payment (frontend URL)
     razorpay_oauth_client_id: str = ""
     razorpay_oauth_client_secret: str = ""
 
     # ── LLM (OpenAI-compatible: OpenAI, Groq, Together, etc.) ───────────────
-    openai_api_key: str = "sk-demo"
+    openai_api_key: str = DEMO_LLM_KEY
     openai_base_url: str = ""         # Empty = OpenAI default. Groq: https://api.groq.com/openai/v1
     openai_model: str = "gpt-4o-mini"
 
@@ -70,14 +77,34 @@ class Settings(BaseSettings):
         return self.razorpay_key_id.startswith("rzp_live_")
 
     @property
+    def razorpay_configured(self) -> bool:
+        """False for the built-in demo key and the .env.example placeholder."""
+        key = self.razorpay_key_id
+        return bool(key) and key != DEMO_RAZORPAY_KEY and "XXXX" not in key
+
+    @property
+    def payments_simulated(self) -> bool:
+        """Demo mode without Razorpay keys uses a local stand-in for the provider.
+        Never true outside demo mode, so real deployments cannot fake a payment."""
+        return self.is_demo and not self.razorpay_configured
+
+    @property
+    def llm_configured(self) -> bool:
+        key = self.openai_api_key
+        return bool(key) and key != DEMO_LLM_KEY and "XXXX" not in key
+
+    @property
+    def effective_frontend_url(self) -> str:
+        origins = self.cors_origins_list
+        return (self.frontend_url or (origins[0] if origins else "http://localhost:3000")).rstrip("/")
+
+    @property
     def razorpay_callback_url(self) -> str:
         """M9 FIX: callback_url = browser redirect for buyer AFTER payment (frontend page).
         This is NOT the webhook endpoint — webhooks are configured in the Razorpay Dashboard."""
         if self.razorpay_payment_callback_url:
             return self.razorpay_payment_callback_url
-        # Default: frontend callback page
-        frontend = self.cors_origins_list[0] if self.cors_origins_list else "http://localhost:3000"
-        return f"{frontend}/payment/callback"
+        return f"{self.effective_frontend_url}/payment/callback"
 
     @property
     def razorpay_webhook_url(self) -> str:
@@ -87,11 +114,12 @@ class Settings(BaseSettings):
 
     @property
     def effective_secret_key(self) -> str:
-        """Return configured key or auto-generate for dev (NOT safe for prod)."""
+        """The configured key, or a well-known one for local demos only.
+        The fallback is public, so anyone could sign tokens with it."""
         if self.secret_key:
             return self.secret_key
-        if self.is_production:
-            raise ValueError("SECRET_KEY must be set in production")
+        if not self.is_demo:
+            raise ValueError(f"SECRET_KEY must be set in {self.app_mode}")
         return "dev-only-insecure-key-change-before-prod"
 
     def validate_production(self) -> list[str]:
@@ -102,17 +130,16 @@ class Settings(BaseSettings):
         # L9 FIX: encryption_key is reserved for future use (stored token encryption).
         # Don't fail production validation for an unused feature.
         # Re-enable when an encryption consumer is added.
-        if self.razorpay_key_id == "rzp_test_demo":
+        if not self.razorpay_configured:
             issues.append("RAZORPAY_KEY_ID is still demo value")
-        if self.openai_api_key == "sk-demo":
+        if self.razorpay_webhook_secret in ("", DEMO_WEBHOOK_SECRET) or "XXXX" in self.razorpay_webhook_secret:
+            # With a guessable secret anyone could forge a "payment received" webhook.
+            issues.append("RAZORPAY_WEBHOOK_SECRET is still demo value")
+        if not self.llm_configured:
             issues.append("OPENAI_API_KEY is still demo value")
-        if self.cors_origins_list == ["http://localhost:3000", "http://localhost:3001"]:
+        if not self.cors_origins_list or all("localhost" in o for o in self.cors_origins_list):
             issues.append("CORS_ORIGINS still set to localhost")
         return issues
-
-    class Config:
-        env_file = ".env"
-        extra = "ignore"
 
 
 settings = Settings()

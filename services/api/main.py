@@ -3,24 +3,23 @@ AgentSetu API — The authorization and interoperability layer for agentic comme
 """
 import json
 import logging
+import re
+import time
 import uuid
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from slowapi import Limiter
 from slowapi.errors import RateLimitExceeded
-from slowapi.util import get_remote_address
-
-import os as _os
-import time as _time
-from fastapi.exceptions import RequestValidationError
+from sqlalchemy.exc import IntegrityError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from config import settings
 from database import create_db_and_tables, engine
 from routes import api_router
+from utils.rate_limit import limiter
 
 
 # ── Phase 21: Structured logging ─────────────────────────────────────────────
@@ -65,6 +64,7 @@ if settings.sentry_dsn:
         sentry_sdk.init(
             dsn=settings.sentry_dsn,
             environment=settings.environment,
+            send_default_pii=False,
             traces_sample_rate=0.1 if settings.is_production else 1.0,
             integrations=[FastApiIntegration(), SqlalchemyIntegration()],
         )
@@ -72,21 +72,19 @@ if settings.sentry_dsn:
     except ImportError:
         logger.warning("sentry_dsn set but sentry-sdk not installed — skipping")
 
-# ── Rate limiter ──────────────────────────────────────────────────────────────
-_testing = _os.environ.get("TESTING", "").lower() in ("1", "true")
-limiter = Limiter(key_func=get_remote_address, enabled=not _testing)
-
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info(f"AgentSetu API starting — mode={settings.app_mode} env={settings.environment}")
+    if settings.payments_simulated:
+        logger.warning("No Razorpay keys — payments are SIMULATED and no money moves")
+    _ = settings.effective_secret_key  # fail at startup, not on the first login
+
     # N5 FIX: Skip create_all in production — trust Alembic exclusively
     if not settings.is_production:
         create_db_and_tables()
     else:
         logger.info("Production mode — skipping create_db_and_tables (use Alembic migrations)")
-
-    if settings.is_production:
         issues = settings.validate_production()
         if issues:
             for issue in issues:
@@ -95,14 +93,17 @@ async def lifespan(app: FastAPI):
 
     # Seed demo merchants only in demo mode
     if settings.is_demo:
-        await seed_demo_merchants()
+        try:
+            seed_demo_merchants()
+        except IntegrityError:
+            logger.info("Demo merchants were seeded by another worker")
 
     logger.info("AgentSetu API ready ✓")
     yield
     logger.info("AgentSetu API shutting down")
 
 
-async def seed_demo_merchants():
+def seed_demo_merchants():
     """Seed 3 demo merchants only if not already present. Demo mode only."""
     import os
 
@@ -169,6 +170,8 @@ _openapi_tags = [
     {"name": "Discovery", "description": "Product and merchant discovery — deterministic registry search"},
     {"name": "Merchants", "description": "Merchant onboarding, ARM manifests, and policy management"},
     {"name": "Transactions", "description": "Transaction orchestration — intent → discovery → ranking → approval"},
+    {"name": "Buyers", "description": "Buyer spending limits and blocked merchants or categories"},
+    {"name": "Refunds", "description": "Refund requests and merchant decisions"},
     {"name": "Payments", "description": "Payment gate — policy → capability → Razorpay (server-side only)"},
     {"name": "Audit", "description": "Audit trail — every material agent and money action is recorded"},
     {"name": "Webhooks", "description": "Payment provider webhook handlers (Razorpay)"},
@@ -199,116 +202,101 @@ app.state.limiter = limiter
 
 
 # ── Phase 14: Consistent error responses ─────────────────────────────────────
-async def _rate_limit_handler(request: Request, exc: RateLimitExceeded):
-    """Phase 14: Rate limit errors in standard error format."""
+_STATUS_CODES = {
+    400: "VALIDATION_ERROR", 401: "AUTH_REQUIRED", 403: "FORBIDDEN", 404: "NOT_FOUND",
+    405: "METHOD_NOT_ALLOWED", 409: "CONFLICT", 413: "PAYLOAD_TOO_LARGE", 422: "VALIDATION_ERROR",
+    429: "RATE_LIMITED",
+}
+
+
+def _error_response(
+    request: Request, status_code: int, code: str, message: str,
+    details: dict | None = None, headers: dict | None = None,
+) -> JSONResponse:
+    request_id = getattr(request.state, "request_id", None) or f"req_{uuid.uuid4().hex[:8]}"
     return JSONResponse(
-        status_code=429,
-        content={
-            "error": {
-                "code": "RATE_LIMITED",
-                "message": str(exc.detail) if hasattr(exc, "detail") else "Rate limit exceeded",
-                "request_id": request.headers.get("X-Request-ID", f"req_{uuid.uuid4().hex[:8]}"),
-                "details": {},
-            }
-        },
+        status_code=status_code,
+        content={"error": {
+            "code": code, "message": message, "request_id": request_id, "details": details or {},
+        }},
+        headers=headers,
+    )
+
+
+async def _rate_limit_handler(request: Request, exc: RateLimitExceeded):
+    return _error_response(
+        request, 429, "RATE_LIMITED", "Too many requests. Please wait a minute and try again.",
+        {"limit": str(exc.detail)}, {"Retry-After": "60"},
     )
 
 
 async def _http_exception_handler(request: Request, exc: StarletteHTTPException):
-    """Phase 14: Normalize all HTTP errors to the standard envelope.
-    If detail is already a dict with 'error', pass through. Otherwise wrap it."""
-    detail = exc.detail
-    request_id = request.headers.get("X-Request-ID", f"req_{uuid.uuid4().hex[:8]}")
-
+    """Render every HTTP error, structured or plain, in the standard envelope."""
+    headers = dict(exc.headers) if exc.headers else None
+    detail: object = exc.detail
     if isinstance(detail, dict) and "error" in detail:
-        # Already structured — inject request_id if missing
-        detail["error"].setdefault("request_id", request_id)
-        return JSONResponse(status_code=exc.status_code, content=detail)
-
-    # String detail or other format — wrap
-    code = "NOT_FOUND" if exc.status_code == 404 else (
-        "FORBIDDEN" if exc.status_code == 403 else (
-        "AUTH_REQUIRED" if exc.status_code == 401 else (
-        "VALIDATION_ERROR" if exc.status_code in (400, 422) else "SERVER_ERROR"
-    )))
-    return JSONResponse(
-        status_code=exc.status_code,
-        content={
-            "error": {
-                "code": code,
-                "message": str(detail),
-                "request_id": request_id,
-                "details": {},
-            }
-        },
+        error = detail["error"]
+        return _error_response(
+            request, exc.status_code, error.get("code", "SERVER_ERROR"), error.get("message", ""),
+            error.get("details"), headers,
+        )
+    return _error_response(
+        request, exc.status_code, _STATUS_CODES.get(exc.status_code, "SERVER_ERROR"), str(detail), headers=headers,
     )
 
 
 async def _validation_exception_handler(request: Request, exc: RequestValidationError):
-    """Phase 14: Pydantic validation errors in standard format."""
-    request_id = request.headers.get("X-Request-ID", f"req_{uuid.uuid4().hex[:8]}")
-    errors = exc.errors()
+    """The submitted value is left out: it could be a password."""
+    errors = [
+        {
+            "loc": list(e.get("loc", [])),
+            "msg": e.get("msg", "invalid").removeprefix("Value error, "),
+            "type": e.get("type", ""),
+        }
+        for e in exc.errors()
+    ]
+    # Our own validators already write a full sentence; the others need the field name.
     message = "; ".join(
-        f"{'.'.join(str(loc) for loc in e.get('loc', []))}: {e.get('msg', 'invalid')}"
+        e["msg"] if e["type"] == "value_error" else f"{'.'.join(str(loc) for loc in e['loc'][1:]) or 'request'}: {e['msg']}"
         for e in errors
     )
-    return JSONResponse(
-        status_code=422,
-        content={
-            "error": {
-                "code": "VALIDATION_ERROR",
-                "message": message,
-                "request_id": request_id,
-                "details": {"validation_errors": errors},
-            }
-        },
-    )
+    return _error_response(request, 422, "VALIDATION_ERROR", message, {"validation_errors": errors})
 
 
-app.add_exception_handler(RateLimitExceeded, _rate_limit_handler)
-app.add_exception_handler(StarletteHTTPException, _http_exception_handler)
-app.add_exception_handler(RequestValidationError, _validation_exception_handler)
-
-# N6 FIX: CORS — wildcard only in demo mode, never in sandbox/staging/production
-allowed_origins = settings.cors_origins_list
-if settings.is_demo:
-    allowed_origins.append("*")  # Allow all origins in demo mode only
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=allowed_origins,
-    allow_credentials=True,
-    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type", "X-Request-ID", "X-Razorpay-Signature", "Idempotency-Key"],
-)
+app.add_exception_handler(RateLimitExceeded, _rate_limit_handler)  # type: ignore[arg-type]
+app.add_exception_handler(StarletteHTTPException, _http_exception_handler)  # type: ignore[arg-type]
+app.add_exception_handler(RequestValidationError, _validation_exception_handler)  # type: ignore[arg-type]
 
 
 # ── Request ID + Security Headers + Logging middleware ────────────────────────
 _access_logger = logging.getLogger("agentsetu.access")
+MAX_BODY_BYTES = 1_048_576
 
 
 @app.middleware("http")
 async def add_request_id_and_security_headers(request: Request, call_next):
-    request_id = request.headers.get("X-Request-ID") or f"req_{uuid.uuid4().hex[:8]}"
-    t0 = _time.monotonic()
+    # Only accept an ID that is safe to write to logs and headers.
+    supplied = request.headers.get("X-Request-ID", "")
+    request_id = supplied if re.fullmatch(r"[\w.\-]{1,64}", supplied) else f"req_{uuid.uuid4().hex[:8]}"
+    request.state.request_id = request_id
+    started = time.monotonic()
 
-    # Phase 14: Request body size limit (1 MB) — reject before processing
-    content_length = request.headers.get("content-length")
-    if content_length and int(content_length) > 1_048_576:
-        return JSONResponse(
-            status_code=413,
-            content={
-                "error": {
-                    "code": "PAYLOAD_TOO_LARGE",
-                    "message": "Request body exceeds 1 MB limit.",
-                    "request_id": request_id,
-                    "details": {},
-                }
-            },
-        )
-
-    response = await call_next(request)
-    latency_ms = round((_time.monotonic() - t0) * 1000, 1)
+    content_length = request.headers.get("content-length", "0")
+    if not content_length.isdecimal():
+        response = _error_response(request, 400, "VALIDATION_ERROR", "Invalid Content-Length header.")
+    elif int(content_length) > MAX_BODY_BYTES:
+        response = _error_response(request, 413, "PAYLOAD_TOO_LARGE", "Request body exceeds 1 MB limit.")
+    else:
+        try:
+            response = await call_next(request)
+        except Exception as exc:
+            logger.exception("Unhandled error on %s %s (%s)", request.method, request.url.path, request_id)
+            if settings.sentry_dsn:
+                import sentry_sdk
+                sentry_sdk.capture_exception(exc)
+            response = _error_response(
+                request, 500, "SERVER_ERROR", "Something went wrong on our side. Please try again.",
+            )
 
     response.headers["X-Request-ID"] = request_id
     # Phase 14 / Phase 23: Security headers
@@ -323,12 +311,22 @@ async def add_request_id_and_security_headers(request: Request, call_next):
     # Phase 21: Access logging — skip health probes to reduce noise
     path = request.url.path
     if path not in ("/health", "/ready"):
-        _access_logger.info(
-            "%s %s %s %sms %s",
-            request.method, path, response.status_code, latency_ms, request_id,
-        )
-
+        latency_ms = round((time.monotonic() - started) * 1000, 1)
+        _access_logger.info("%s %s %s %sms %s", request.method, path, response.status_code, latency_ms, request_id)
     return response
+
+
+# Added last so it is outermost: error responses need CORS headers too, or the
+# browser hides them from the web app. Wildcard origin only in demo mode (N6), and
+# never with credentials: the API uses bearer tokens, not cookies.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"] if settings.is_demo else settings.cors_origins_list,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-Request-ID", "Idempotency-Key"],
+    expose_headers=["X-Request-ID", "X-Total-Count", "Retry-After"],
+)
 
 
 # ── Routes ────────────────────────────────────────────────────────────────────
@@ -344,19 +342,22 @@ async def health():
         "service": "agentsetu-api",
         "version": "1.0.0",
         "mode": settings.app_mode,
+        "payments": "simulated" if settings.payments_simulated else "razorpay",
+        "demo_login": settings.is_demo,
     }
 
 
 @app.get("/ready", tags=["Health"])
-async def ready():
+def ready():
     """Readiness probe — checks DB connectivity."""
     from sqlmodel import Session, text
     try:
         with Session(engine) as session:
             session.exec(text("SELECT 1"))
         db_status = "ok"
-    except Exception as e:
-        db_status = f"error: {e}"
+    except Exception:
+        logger.exception("Readiness check failed")
+        db_status = "error"  # details can contain the connection string
 
     is_ready = db_status == "ok"
     return JSONResponse(

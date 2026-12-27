@@ -1,5 +1,6 @@
 'use client'
 
+import { useState } from 'react'
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -14,6 +15,8 @@ import toast from 'react-hot-toast'
 import AmbientBackground from '@/components/ui/AmbientBackground'
 import AgentComposer from '@/components/ui/AgentComposer'
 import { useAuth } from '@/lib/auth'
+import { extractErrorMessage } from '@/lib/api'
+import { homeFor } from '@/lib/session'
 
 const AgentSetuOrb = dynamic(() => import('@/components/agent/AgentSetuOrb'), {
   ssr: false,
@@ -197,21 +200,32 @@ const ROLES = [
 
 export default function Home() {
   const router = useRouter()
-  const { startDemo, demoAvailable } = useAuth()
+  const { user, isDemoMode, startDemo, demoAvailable } = useAuth()
+  const [starting, setStarting] = useState(false)
 
-  const handleDemo = () => {
-    if (!demoAvailable) {
-      toast.error('Demo already used on this device. Sign up for full access.')
-      return
+  /** Open the buyer agent, creating a demo account first if nobody is signed in. */
+  const openBuyer = async (intent?: string) => {
+    const target = intent ? `/buyer?intent=${encodeURIComponent(intent)}` : '/buyer'
+    if (!user) {
+      if (!demoAvailable) {
+        toast('Sign in or create a free account to continue.')
+        router.push(`/auth?redirect=${encodeURIComponent(target)}`)
+        return
+      }
+      setStarting(true)
+      try {
+        await startDemo()
+        toast.success('Demo started. No real money is involved.')
+      } catch (err) {
+        toast.error(extractErrorMessage(err, 'The demo is not available right now.'))
+        return
+      } finally {
+        setStarting(false)
+      }
     }
-    const ok = startDemo()
-    if (ok) {
-      toast.success('Welcome to demo mode!')
-      router.push('/buyer')
-    } else {
-      toast.error('Demo already used. Sign up for full access.')
-    }
+    router.push(target)
   }
+  const demoLabel = user ? (isDemoMode ? 'Continue the demo' : 'Open the buyer agent') : 'Try the demo without an account'
 
   return (
     <div className="min-h-screen relative overflow-x-hidden">
@@ -241,9 +255,15 @@ export default function Home() {
             <a href="#get-started" className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors hidden sm:block">
               Get Started
             </a>
-            <Link href="/auth" className="btn-primary text-xs py-2 px-4">
-              Sign In <ArrowRight size={12} />
-            </Link>
+            {user && !isDemoMode ? (
+              <Link href={homeFor(user.role)} className="btn-primary text-xs py-2 px-4">
+                Open app <ArrowRight size={12} />
+              </Link>
+            ) : (
+              <Link href="/auth" className="btn-primary text-xs py-2 px-4">
+                Sign In <ArrowRight size={12} />
+              </Link>
+            )}
           </div>
         </div>
       </nav>
@@ -288,10 +308,8 @@ export default function Home() {
           className="w-full max-w-2xl mt-4 mb-6 relative z-10"
         >
           <AgentComposer
-            onSubmit={(val) => {
-              toast.success('Demo mode started!')
-              router.push(`/buyer?intent=${encodeURIComponent(val)}`)
-            }}
+            onSubmit={openBuyer}
+            loading={starting}
             showQuickActions={false}
             placeholder="Ask AgentSetu to find something..."
           />
@@ -304,11 +322,11 @@ export default function Home() {
           transition={{ delay: 0.7, duration: 0.5 }}
           className="flex flex-col sm:flex-row items-center gap-4 text-sm font-medium"
         >
-          <button onClick={handleDemo} className="text-[var(--text-secondary)] hover:text-[var(--accent)] transition-colors flex items-center gap-2">
+          {(user || demoAvailable) && <><button onClick={() => openBuyer()} disabled={starting} className="text-[var(--text-secondary)] hover:text-[var(--accent)] transition-colors flex items-center gap-2">
             <Play size={14} />
-            {demoAvailable ? 'Try Demo Without Account' : 'Demo Used'}
+            {demoLabel}
           </button>
-          <span className="hidden sm:block text-[var(--border-strong)]">|</span>
+          <span className="hidden sm:block text-[var(--border-strong)]">|</span></>}
           <Link href="/auth" className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors">
             Sign In for Full Access
           </Link>
@@ -690,7 +708,7 @@ export default function Home() {
           </motion.div>
 
           {/* Demo CTA */}
-          <motion.div
+          {(user || demoAvailable) && <motion.div
             initial="hidden"
             whileInView="visible"
             viewport={{ once: true }}
@@ -698,15 +716,14 @@ export default function Home() {
             className="mt-10 text-center"
           >
             <button
-              onClick={handleDemo}
+              onClick={() => openBuyer()}
+              disabled={starting}
               className="inline-flex items-center gap-2 text-sm text-[var(--text-muted)] hover:text-[var(--accent)] transition-colors"
             >
               <Play size={14} />
-              {demoAvailable
-                ? 'Or try the demo — one-time access, no sign-up'
-                : 'Demo already used on this device'}
+              {demoLabel}
             </button>
-          </motion.div>
+          </motion.div>}
         </div>
       </section>
 

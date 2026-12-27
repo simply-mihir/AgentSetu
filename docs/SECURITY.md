@@ -22,7 +22,7 @@ The LLM's role is strictly advisory: it parses intent and generates explanations
 - The **capability** is a bounded, one-time token with SHA-256 payload hash
 - Payment creation requires: policy ALLOW + valid capability + authenticated user
 
-**Code path**: `routes/payments.py` → `policy_engine.evaluate()` → `capability_service.issue_capability()` → `capability_service.consume_capability()` → `razorpay_adapter.create_payment_link()`
+**Code path**: `routes/payments.py` → `services/purchase.py` → `policy_engine.evaluate()` → `capability_service.issue_capability()` → `capability_service.consume_capability()` → `razorpay_adapter.create_payment_link()`
 
 No step in this chain calls the LLM.
 
@@ -74,10 +74,10 @@ No step in this chain calls the LLM.
 
 ### 6. Authentication
 
-- **JWT**: HS256 via python-jose, 24-hour expiry
+- **JWT**: HS256 via PyJWT, 24-hour expiry by default
 - **JTI**: every token has a unique JWT ID; logout adds JTI to revocation set
 - **Passwords**: argon2 via passlib (8+ chars, uppercase, digit)
-- **Rate limiting**: login 5/min, signup 10/min, payment-link 5/min
+- **Rate limiting** per IP: see `@limiter.limit` in `routes/`. Behind a proxy, start uvicorn with `--forwarded-allow-ips` set to the proxy, or all clients share one limit
 
 ### 7. Transport & Headers
 
@@ -87,6 +87,14 @@ No step in this chain calls the LLM.
 - `Cache-Control: no-store`
 - `Strict-Transport-Security` (production only)
 - Request body size limit: 1 MB
+
+---
+
+## Known Limits
+
+- An agent holding a buyer's token acts as that buyer. It can approve orders through MCP. The payment itself still needs a person on the Razorpay page.
+- Email addresses are not verified, and there is no password reset.
+- Stock is reduced when an order is paid, not reserved before. Two buyers can pay for the last item; the merchant then refunds one.
 
 ---
 

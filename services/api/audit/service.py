@@ -20,15 +20,15 @@ class AuditService:
         correlation_id: str,
         actor: str,
         event_type: str,
-        input_summary: dict = None,
+        input_summary: dict | None = None,
         decision: str | None = None,
-        reason_codes: list[str] = None,
+        reason_codes: list[str] | None = None,
         policy_result: str | None = None,
         payment_reference: str | None = None,
         next_state: str | None = None,
         result: str | None = None,
         error_code: str | None = None,
-        metadata: dict = None,
+        metadata: dict | None = None,
         flush_only: bool = False,
     ) -> AuditEvent:
         """Record an audit event.
@@ -73,7 +73,7 @@ class AuditService:
         events = session.exec(
             select(AuditEvent)
             .where(AuditEvent.correlation_id == correlation_id)
-            .order_by(AuditEvent.timestamp)
+            .order_by(AuditEvent.timestamp, AuditEvent.id)
         ).all()
         return list(events)
 
@@ -85,19 +85,7 @@ class AuditService:
         events = session.exec(
             select(AuditEvent)
             .where(AuditEvent.transaction_id == transaction_id)
-            .order_by(AuditEvent.timestamp)
-        ).all()
-        return list(events)
-
-    def get_recent(
-        self,
-        session: Session,
-        limit: int = 50
-    ) -> list[AuditEvent]:
-        events = session.exec(
-            select(AuditEvent)
-            .order_by(AuditEvent.timestamp.desc())
-            .limit(limit)
+            .order_by(AuditEvent.timestamp, AuditEvent.id)
         ).all()
         return list(events)
 

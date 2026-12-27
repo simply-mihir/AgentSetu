@@ -12,7 +12,7 @@ No LLM output ever authorizes money movement. The policy engine is a pure functi
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│  Channels (WhatsApp, MCP, Web UI)                           │
+│  Channels (MCP, Web UI)                                     │
 ├─────────────────────────────────────────────────────────────┤
 │  FastAPI Routes (v1)                                        │
 │  ┌──────────┬───────────┬──────────┬────────┬─────────────┐ │
@@ -53,11 +53,11 @@ Transaction Created (DRAFT)
 Product Selected → PENDING_APPROVAL
   │
   ▼
-Buyer Approves → APPROVED (if required by policy)
+Buyer Approves → APPROVED (only if the policy requires it)
   │
   ▼
 Policy Engine: final deterministic check
-  ├── DENY → CANCELLED
+  ├── DENY → refused, the buyer can choose again
   ├── NEEDS_APPROVAL → hold
   └── ALLOW ↓
   │
@@ -70,7 +70,9 @@ Razorpay Payment Link Created → PAYMENT_LINK_CREATED
   ▼ (webhook or verify)
 PAYMENT_SUCCESS → RECEIPT_ISSUED (terminal)
 PAYMENT_FAILED → RECOVERY_PROPOSED (terminal)
-PAYMENT_UNKNOWN → held, no retry (terminal)
+PAYMENT_UNKNOWN → held, no retry; a later webhook or verify settles it
+
+Refunds are separate `Refund` rows. The transaction stays RECEIPT_ISSUED.
 ```
 
 ---
@@ -134,6 +136,8 @@ Terminal states: `RECEIPT_ISSUED`, `RECOVERY_PROPOSED`, `CANCELLED`.
 | `AuditEvent` | Append-only event log (indexed by transaction_id, correlation_id) |
 | `WebhookEvent` | Payment webhook deduplication and processing state |
 | `IdempotencyRecord` | HTTP idempotency key → cached response |
+| `Refund` | One full refund request per paid transaction |
+| `RefreshToken` | Rotating refresh tokens (stored as hashes) |
 
 ---
 
@@ -144,7 +148,7 @@ Schema version: `arm-0.2`
 A machine-readable JSON manifest generated per merchant. Contains:
 - `manifest_id`, `generated_at`, `manifest_hash` (SHA-256, excludes per-generation fields)
 - Merchant identity and policies
-- Available products (excludes unavailable/out-of-stock)
+- Products the merchant has not hidden, with their stock counts
 - No payment credentials (those stay server-side)
 
 ---

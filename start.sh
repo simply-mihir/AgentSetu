@@ -16,33 +16,70 @@ echo "🔧 Starting FastAPI backend (port $BACKEND_PORT)…"
 cd "$ROOT/services/api"
 
 # Use virtualenv if present, else system python
-if [ -d "venv" ]; then
-  source venv/bin/activate
-fi
+for venv in .venv venv; do
+  if [ -f "$venv/bin/activate" ]; then
+    source "$venv/bin/activate"
+    break
+  fi
+done
 
-# Install dependencies if needed
-if ! python3 -c "import fastapi" 2>/dev/null; then
+# Install dependencies if any import the app needs is missing
+if ! python3 -c "import fastapi, sqlmodel, jwt, razorpay, slowapi, argon2" 2>/dev/null; then
   echo "  Installing Python dependencies…"
-  pip3 install -r requirements.txt -q
+  python3 -m pip install -r requirements.txt -q
 fi
 
 # Ensure .env exists
 if [ ! -f ".env" ]; then
   echo "  ⚠️  No .env found — copying from .env.example"
   cp .env.example .env
-  echo "  ✏️  Edit services/api/.env with your Razorpay + OpenAI keys"
+  echo "  ✏️  Optional: add your Razorpay and OpenAI keys to services/api/.env"
 fi
 
+# Links to the web app (payment page, callback) and browser requests need this address
+export FRONTEND_URL="${FRONTEND_URL:-http://localhost:$FRONTEND_PORT}"
+export CORS_ORIGINS="${CORS_ORIGINS:-$FRONTEND_URL,http://localhost:3000}"
+
+# Stop everything on exit, also when a step below fails
+BACKEND_PID=""
+FRONTEND_PID=""
+cleanup() {
+  trap - EXIT INT TERM
+  echo ""
+  echo "Stopping services…"
+  # The frontend runs under npm, so stop its children too
+  for pid in $BACKEND_PID $FRONTEND_PID; do
+    pkill -P "$pid" 2>/dev/null || true
+    kill "$pid" 2>/dev/null || true
+  done
+}
+trap cleanup EXIT
+trap 'exit 0' INT TERM
+
+# Wait until a URL answers. Fails if the process dies or 60 seconds pass.
+wait_for() {
+  local url="$1" pid="$2" name="$3"
+  for _ in $(seq 60); do
+    if ! kill -0 "$pid" 2>/dev/null; then
+      echo "  ❌ $name stopped while starting"
+      return 1
+    fi
+    curl -sf -o /dev/null "$url" && return 0
+    sleep 1
+  done
+  echo "  ❌ $name did not answer at $url"
+  return 1
+}
+
 # Start backend
-uvicorn main:app --host 0.0.0.0 --port $BACKEND_PORT --reload &
+python3 -m uvicorn main:app --host 0.0.0.0 --port "$BACKEND_PORT" --reload &
 BACKEND_PID=$!
 echo "  ✓ Backend started (PID $BACKEND_PID)"
 echo "  ✓ API:  http://localhost:$BACKEND_PORT"
 echo "  ✓ Docs: http://localhost:$BACKEND_PORT/docs"
 echo ""
 
-# Wait for backend to be ready
-sleep 3
+wait_for "http://localhost:$BACKEND_PORT/ready" "$BACKEND_PID" "Backend"
 
 # ── Frontend ───────────────────────────────────────────────────────────────────
 echo "🎨 Starting Next.js frontend (port $FRONTEND_PORT)…"
@@ -54,16 +91,15 @@ export NEXT_PUBLIC_API_URL="http://localhost:$BACKEND_PORT"
 # Install dependencies if needed
 if [ ! -d "node_modules" ]; then
   echo "  Installing Node.js dependencies…"
-  npm install --legacy-peer-deps -q
+  npm install -q
 fi
 
 # Start frontend
-npm run dev -- -p $FRONTEND_PORT > /tmp/agentsetu-next.log 2>&1 &
+LOG="$(mktemp -t agentsetu-next.XXXXXX)"
+npm run dev -- -p "$FRONTEND_PORT" > "$LOG" 2>&1 &
 FRONTEND_PID=$!
-echo "  ✓ Frontend started (PID $FRONTEND_PID)"
-
-# Wait for frontend to be ready
-sleep 4
+echo "  ✓ Frontend started (PID $FRONTEND_PID, log: $LOG)"
+wait_for "http://localhost:$FRONTEND_PORT" "$FRONTEND_PID" "Frontend" || { tail -20 "$LOG"; exit 1; }
 
 echo ""
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
@@ -76,17 +112,9 @@ echo "   📚 API Docs:  http://localhost:$BACKEND_PORT/docs"
 echo ""
 echo "   Demo merchants: OrganicKart · TechMart · SpiceWorld"
 echo ""
-echo "   ⚠️  Add real API keys to services/api/.env for full AI + payment features"
+echo "   Without API keys, payments are simulated and requests are parsed by built-in rules."
 echo ""
 echo "Press Ctrl+C to stop all services"
 echo ""
 
-# Cleanup on exit
-cleanup() {
-  echo ""
-  echo "Stopping services…"
-  kill $BACKEND_PID $FRONTEND_PID 2>/dev/null
-  exit 0
-}
-trap cleanup INT TERM
 wait

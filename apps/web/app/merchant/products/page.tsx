@@ -1,0 +1,202 @@
+'use client'
+
+import { useCallback, useEffect, useState } from 'react'
+import toast from 'react-hot-toast'
+import { Pencil, Plus, Trash2 } from 'lucide-react'
+import StorePage from '@/components/merchant/StorePage'
+import Dialog from '@/components/ui/Dialog'
+import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews'
+import { extractErrorMessage, merchantsApi, type CatalogProduct, type Merchant } from '@/lib/api'
+import { deliveryText, inr } from '@/lib/orders'
+
+export default function ProductsPage() {
+  return (
+    <StorePage title="Products" subtitle="Changes are visible to agents right away" back="/merchant">
+      {store => <Products store={store} />}
+    </StorePage>
+  )
+}
+
+function Products({ store }: { store: Merchant }) {
+  const [products, setProducts] = useState<CatalogProduct[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [search, setSearch] = useState('')
+  const [editing, setEditing] = useState<CatalogProduct | 'new' | null>(null)
+  const [deleting, setDeleting] = useState<CatalogProduct | null>(null)
+  const canManage = store.role !== 'OPERATOR'
+
+  const load = useCallback(() => {
+    setError(null)
+    merchantsApi.get(store.merchant_id).then(m => setProducts(m.products || []))
+      .catch(err => setError(extractErrorMessage(err, 'Could not load products.')))
+  }, [store.merchant_id])
+  useEffect(load, [load])
+
+  if (error) return <ErrorState message={error} onRetry={load} />
+  if (!products) return <LoadingState message="Loading products…" />
+
+  const remove = async (product: CatalogProduct) => {
+    try {
+      await merchantsApi.deleteProduct(store.merchant_id, product.product_id)
+      toast.success(`${product.name} removed.`)
+      setDeleting(null)
+      load()
+    } catch (err) {
+      toast.error(extractErrorMessage(err, 'Could not remove the product.'))
+    }
+  }
+
+  const query = search.trim().toLowerCase()
+  const visible = products.filter(p => `${p.name} ${p.category} ${p.product_id}`.toLowerCase().includes(query))
+
+  return (
+    <>
+      <div className="flex gap-2">
+        <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search products" aria-label="Search products" className="neo-input text-sm flex-1" />
+        {canManage && (
+          <button onClick={() => setEditing('new')} className="btn-primary text-sm py-2 px-4"><Plus size={14} /> Add product</button>
+        )}
+      </div>
+
+      {!visible.length ? (
+        <EmptyState message={products.length ? 'No products match your search.' : 'No products yet.'} />
+      ) : (
+        <ul className="space-y-2">
+          {visible.map(p => {
+            const available = p.availability && p.inventory_count > 0
+            return (
+              <li key={p.product_id} className="neo-card p-4 flex items-center gap-4 flex-wrap">
+                <div className="flex-1 min-w-[200px]">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-medium text-sm text-[var(--text-primary)]">{p.name}</span>
+                    {!available && <span className="chip chip-danger" style={{ fontSize: 10 }}>{p.availability ? 'Out of stock' : 'Hidden'}</span>}
+                    {available && p.inventory_count <= 5 && <span className="chip chip-warning" style={{ fontSize: 10 }}>Low stock</span>}
+                  </div>
+                  <p className="text-xs text-[var(--text-muted)] mt-1">
+                    {p.category} · {p.inventory_count} in stock · {deliveryText(p.delivery_sla_days[0], p.delivery_sla_days[1])}
+                  </p>
+                </div>
+                <span className="font-semibold text-[var(--text-primary)]">{inr(p.price_inr)}</span>
+                {canManage && (
+                  <div className="flex gap-2">
+                    <button onClick={() => setEditing(p)} aria-label={`Edit ${p.name}`} className="btn-ghost py-1.5 px-3"><Pencil size={13} /></button>
+                    <button onClick={() => setDeleting(p)} aria-label={`Remove ${p.name}`} className="btn-ghost py-1.5 px-3"><Trash2 size={13} /></button>
+                  </div>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+
+      {editing && (
+        <ProductForm
+          merchantId={store.merchant_id}
+          product={editing === 'new' ? null : editing}
+          existingIds={products.map(p => p.product_id)}
+          onClose={() => setEditing(null)}
+          onSaved={() => { setEditing(null); load() }}
+        />
+      )}
+      {deleting && (
+        <Dialog title={`Remove ${deleting.name}?`} onClose={() => setDeleting(null)}>
+          <p className="text-sm text-[var(--text-secondary)] mb-5">
+            Agents will no longer find it. Past orders and receipts are kept. To stop selling it for a while, hide it instead.
+          </p>
+          <div className="flex gap-3">
+            <button onClick={() => setDeleting(null)} className="btn-ghost flex-1 justify-center">Keep it</button>
+            <button onClick={() => remove(deleting)} className="btn-ghost flex-1 justify-center !text-[var(--danger)]">Remove</button>
+          </div>
+        </Dialog>
+      )}
+    </>
+  )
+}
+
+const slug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50)
+
+function newId(name: string, taken: string[]): string {
+  const base = slug(name) || 'product'
+  let id = base
+  for (let n = 2; taken.includes(id); n++) id = `${base}-${n}`
+  return id
+}
+
+interface FormProps {
+  merchantId: string
+  product: CatalogProduct | null
+  existingIds: string[]
+  onClose: () => void
+  onSaved: () => void
+}
+
+function ProductForm({ merchantId, product, existingIds, onClose, onSaved }: FormProps) {
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const save = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const text = (name: string) => String(form.get(name) ?? '').trim()
+    setSaving(true)
+    setError(null)
+    try {
+      await merchantsApi.saveProduct(merchantId, {
+        product_id: product?.product_id ?? newId(text('name'), existingIds),
+        name: text('name'),
+        category: text('category').toLowerCase(),
+        price_inr: Number(text('price')),
+        inventory_count: Number(text('stock')),
+        availability: form.get('available') === 'on',
+        delivery_sla_days: [Number(text('days_min')), Number(text('days_max'))],
+        return_policy: text('returns') === '0' ? 'no_returns' : `${text('returns')}_days`,
+        description: text('description'),
+        image_url: text('image_url'),
+      })
+      toast.success(product ? 'Product updated.' : 'Product added.')
+      onSaved()
+    } catch (err) {
+      setError(extractErrorMessage(err, 'Could not save the product.'))
+      setSaving(false)
+    }
+  }
+
+  const returnDays = product ? (product.return_policy.match(/^\d+/)?.[0] ?? '0') : '7'
+  const field = (label: string, name: string, props: React.InputHTMLAttributes<HTMLInputElement>) => (
+    <label className="block text-xs text-[var(--text-secondary)]">
+      {label}
+      <input name={name} required className="neo-input text-sm mt-1" {...props} />
+    </label>
+  )
+
+  return (
+    <Dialog title={product ? 'Edit product' : 'Add product'} onClose={onClose}>
+      <form onSubmit={save} className="space-y-3">
+        {field('Name', 'name', { defaultValue: product?.name, maxLength: 200 })}
+        {field('Category', 'category', { defaultValue: product?.category, maxLength: 60, placeholder: 'grocery' })}
+        <div className="grid grid-cols-2 gap-3">
+          {field('Price (₹)', 'price', { type: 'number', min: 1, max: 10_000_000, step: 1, defaultValue: product?.price_inr })}
+          {field('Stock', 'stock', { type: 'number', min: 0, max: 10_000_000, step: 1, defaultValue: product?.inventory_count ?? 10 })}
+        </div>
+        <div className="grid grid-cols-3 gap-3">
+          {field('Delivery from (days)', 'days_min', { type: 'number', min: 0, max: 365, step: 1, defaultValue: product?.delivery_sla_days[0] ?? 1 })}
+          {field('Delivery to (days)', 'days_max', { type: 'number', min: 0, max: 365, step: 1, defaultValue: product?.delivery_sla_days[1] ?? 3 })}
+          {field('Returns (days)', 'returns', { type: 'number', min: 0, max: 365, step: 1, defaultValue: returnDays })}
+        </div>
+        <label className="block text-xs text-[var(--text-secondary)]">
+          Description
+          <textarea name="description" rows={3} maxLength={2000} defaultValue={product?.description} className="neo-input text-sm mt-1" />
+        </label>
+        {field('Image link (optional)', 'image_url', {
+          type: 'url', required: false, defaultValue: product?.image_url, maxLength: 2000, pattern: 'https?://.+', placeholder: 'https://…',
+        })}
+        <label className="flex items-center gap-2 text-sm text-[var(--text-primary)]">
+          <input type="checkbox" name="available" defaultChecked={product?.availability ?? true} className="accent-[var(--accent)]" />
+          Visible to agents
+        </label>
+        {error && <p role="alert" className="text-sm text-[var(--danger)]">{error}</p>}
+        <button type="submit" disabled={saving} className="btn-primary w-full">{saving ? 'Saving…' : 'Save product'}</button>
+      </form>
+    </Dialog>
+  )
+}

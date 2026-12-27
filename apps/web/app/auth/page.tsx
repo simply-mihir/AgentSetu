@@ -7,6 +7,8 @@ import { Mail, Lock, User, ArrowRight, Loader2, AlertCircle, ShieldCheck } from 
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
 import { useAuth } from '@/lib/auth'
+import { extractErrorMessage } from '@/lib/api'
+import { homeFor, safeRedirect } from '@/lib/session'
 import AmbientBackground from '@/components/ui/AmbientBackground'
 
 const AgentSetuOrb = dynamic(() => import('@/components/agent/AgentSetuOrb'), {
@@ -21,50 +23,44 @@ const AgentSetuOrb = dynamic(() => import('@/components/agent/AgentSetuOrb'), {
 type Mode = 'login' | 'signup'
 
 function AuthForm() {
-  const { login, signup, isAuthenticated } = useAuth()
+  const { login, signup, user, isDemoMode } = useAuth()
   const router = useRouter()
   const params = useSearchParams()
-  const redirect = params.get('redirect') || '/buyer'
+  const redirect = params.get('redirect')
   const expired = params.get('expired')
 
-  const [mode, setMode] = useState<Mode>('login')
+  const [mode, setMode] = useState<Mode>(params.get('mode') === 'signup' ? 'signup' : 'login')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [displayName, setDisplayName] = useState('')
-  const [role, setRole] = useState('BUYER')
+  const [role, setRole] = useState(redirect?.startsWith('/merchant') ? 'MERCHANT_OWNER' : 'BUYER')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
+  // Runs after signing in here, or when already signed in. Demo users may stay to sign up.
   useEffect(() => {
-    if (isAuthenticated) router.push(redirect)
-  }, [isAuthenticated, redirect, router])
+    if (user && !isDemoMode) router.replace(safeRedirect(redirect) || homeFor(user.role))
+  }, [user, isDemoMode, redirect, router])
+
+  const passwordRules = [
+    { label: '8 characters', ok: password.length >= 8 },
+    { label: 'an uppercase letter', ok: /[A-Z]/.test(password) },
+    { label: 'a number', ok: /\d/.test(password) },
+  ]
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
+    if (mode === 'signup' && !passwordRules.every(rule => rule.ok)) {
+      setError(`Your password needs at least ${passwordRules.filter(rule => !rule.ok).map(rule => rule.label).join(', ')}.`)
+      return
+    }
     setLoading(true)
-
     try {
-      if (mode === 'login') {
-        await login(email, password)
-      } else {
-        if (password.length < 8) {
-          setError('Password must be at least 8 characters')
-          setLoading(false)
-          return
-        }
-        await signup(email, password, role, displayName)
-      }
-      router.push(redirect)
-    } catch (err: any) {
-      const detail = err.response?.data?.detail
-      if (typeof detail === 'object' && detail?.error?.message) {
-        setError(detail.error.message)
-      } else if (typeof detail === 'string') {
-        setError(detail)
-      } else {
-        setError(mode === 'login' ? 'Invalid email or password' : 'Signup failed. Please try again.')
-      }
+      if (mode === 'login') await login(email.trim(), password)
+      else await signup(email.trim(), password, role, displayName)
+    } catch (err) {
+      setError(extractErrorMessage(err, mode === 'login' ? 'Could not sign in.' : 'Could not create the account.'))
     } finally {
       setLoading(false)
     }
@@ -167,7 +163,7 @@ function AuthForm() {
 
           {/* Error */}
           {error && (
-            <div className="flex items-center gap-2 bg-[var(--danger-bg)] border border-[var(--danger-border)] rounded-2xl p-3 mb-5">
+            <div role="alert" className="flex items-center gap-2 bg-[var(--danger-bg)] border border-[var(--danger-border)] rounded-2xl p-3 mb-5">
               <AlertCircle size={14} className="text-[var(--danger)] flex-shrink-0" />
               <span className="text-xs text-[var(--danger)]">{error}</span>
             </div>
@@ -176,11 +172,14 @@ function AuthForm() {
           <form onSubmit={handleSubmit} className="space-y-4">
             {mode === 'signup' && (
               <div>
-                <label className="text-xs font-medium text-[var(--text-secondary)] mb-1.5 block">Display Name</label>
+                <label htmlFor="name" className="text-xs font-medium text-[var(--text-secondary)] mb-1.5 block">Display Name</label>
                 <div className="relative">
                   <User size={15} className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
                   <input
+                    id="name"
                     type="text"
+                    maxLength={100}
+                    autoComplete="name"
                     value={displayName}
                     onChange={e => setDisplayName(e.target.value)}
                     placeholder="Your name"
@@ -191,10 +190,11 @@ function AuthForm() {
             )}
 
             <div>
-              <label className="text-xs font-medium text-[var(--text-secondary)] mb-1.5 block">Email</label>
+              <label htmlFor="email" className="text-xs font-medium text-[var(--text-secondary)] mb-1.5 block">Email</label>
               <div className="relative">
                 <Mail size={15} className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
                 <input
+                  id="email"
                   type="email"
                   value={email}
                   onChange={e => setEmail(e.target.value)}
@@ -207,20 +207,30 @@ function AuthForm() {
             </div>
 
             <div>
-              <label className="text-xs font-medium text-[var(--text-secondary)] mb-1.5 block">Password</label>
+              <label htmlFor="password" className="text-xs font-medium text-[var(--text-secondary)] mb-1.5 block">Password</label>
               <div className="relative">
                 <Lock size={15} className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
                 <input
+                  id="password"
                   type="password"
                   value={password}
                   onChange={e => setPassword(e.target.value)}
                   placeholder="••••••••"
                   required
-                  minLength={8}
+                  maxLength={128}
                   className="neo-input pl-11 text-sm rounded-[18px]"
                   autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                 />
               </div>
+              {mode === 'signup' && (
+                <p className="flex flex-wrap gap-x-3 text-[11px] mt-1.5 text-[var(--text-muted)]">
+                  {passwordRules.map(rule => (
+                    <span key={rule.label} className={rule.ok ? 'text-[var(--success)]' : ''}>
+                      {rule.ok ? '✓' : '•'} {rule.label}
+                    </span>
+                  ))}
+                </p>
+              )}
             </div>
 
             {mode === 'signup' && (
@@ -234,6 +244,7 @@ function AuthForm() {
                     <button
                       key={opt.value}
                       type="button"
+                      aria-pressed={role === opt.value}
                       onClick={() => setRole(opt.value)}
                       className={`p-3.5 text-left rounded-2xl border transition-all ${
                         role === opt.value

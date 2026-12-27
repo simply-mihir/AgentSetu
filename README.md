@@ -3,7 +3,7 @@
   <p>
     <b>The next-generation, policy-driven payment orchestration platform for autonomous AI commerce.</b>
   </p>
-  <p><i>Merchant Manifests · Autonomous AI Buyers · Bounded Payments · Immutable Auditing</i></p>
+  <p><i>Merchant Manifests · Autonomous AI Buyers · Bounded Payments · Append-only Auditing</i></p>
   <p>
     <a href="https://github.com/simply-mihir/AgentSetu">
       <img src="https://img.shields.io/badge/Repo-GitHub-181717?style=for-the-badge&logo=github&logoColor=white" alt="GitHub">
@@ -24,7 +24,7 @@
     <img src="https://img.shields.io/badge/Razorpay-SDK-02042B?style=flat-square&logo=razorpay&logoColor=white">
     <img src="https://img.shields.io/badge/OpenAI-GPT--4o--mini-412991?style=flat-square&logo=openai&logoColor=white">
     <img src="https://img.shields.io/badge/Docker-2496ED?style=flat-square&logo=docker&logoColor=white">
-    <img src="https://img.shields.io/badge/Pytest-240%2B_tests-0A9EDC?style=flat-square&logo=pytest&logoColor=white">
+    <img src="https://img.shields.io/badge/Pytest-tested-0A9EDC?style=flat-square&logo=pytest&logoColor=white">
     <img src="https://img.shields.io/badge/Ruff-Linter-D7FF64?style=flat-square">
     <img src="https://img.shields.io/badge/GitHub_Actions-CI%2FCD-2088FF?style=flat-square&logo=githubactions&logoColor=white">
     <img src="https://img.shields.io/badge/Sentry-Error_Tracking-362D59?style=flat-square&logo=sentry&logoColor=white">
@@ -39,8 +39,8 @@
 
 1. **Policy Engine** — per-merchant spend limits, category blocks, daily caps, and approval thresholds evaluated deterministically
 2. **Capability Tokens** — cryptographically-bound, single-use, expiring authorization tokens that gate every payment
-3. **AI Orchestration** — GPT-4o-mini Structured Outputs parse free-form agent intents into typed purchase actions
-4. **Immutable Audit Trail** — every transaction state, policy decision, webhook, and capability event is permanently recorded
+3. **AI Orchestration** — an OpenAI-compatible model turns free-form requests into typed constraints; built-in rules take over when no model is available
+4. **Audit Trail** — transaction states, policy decisions, payments and refunds are recorded as append-only events
 
 The LLM **never** directly authorizes money movement. The deterministic policy engine is the final gate — always.
 
@@ -72,40 +72,44 @@ The LLM **never** directly authorizes money movement. The deterministic policy e
 
 ## 1. Key Features
 
-### Core Capabilities
+### For buyers
 
 | Feature | Description |
 | :--- | :--- |
-| **Merchant Catalog** | Public `GET /v1/merchants/` with pagination and category filters. Sensitive policy fields stripped. |
-| **Product Discovery** | `GET /v1/discover/` with constraints — price range, category, availability, delivery SLA. |
-| **AI Intent Parsing** | GPT-4o-mini Structured Outputs convert free-text buyer intent into typed `ParsedConstraints`. |
-| **Purchase Orchestration** | Full intent → discovery → ranking → policy → capability → payment pipeline. |
-| **Policy Engine** | Enforces `max_autonomous_spend`, `approval_threshold`, `daily_cap`, `restricted_categories`. |
-| **Capability Tokens** | Cryptographically-bound single-use tokens with SHA-256 payload hash, nonce, buyer/merchant/product binding. |
-| **ARM Manifest** | Deterministic JSON manifest cached on merchant row — describes full risk settings. |
-| **Razorpay Integration** | Payment link creation, verification, receipt generation. Server-side only — never client-side. |
-| **Webhook Handling** | Razorpay `payment_link.paid` → HMAC-SHA256 signature validation → idempotent state transition. |
-| **Analytics Dashboard** | Visibility score, transaction state breakdown, per-merchant insights. |
-| **Audit Trail** | Immutable `AuditEvent` rows per state transition with actor, decision, reason_codes. |
-| **Structured Logging** | JSON log lines per request with `ts`, `level`, `logger`, `msg` — production log-aggregator ready. |
-| **Sentry Integration** | Optional DSN-gated error tracking with FastAPI + SQLAlchemy integrations. |
-| **Demo Seed Mode** | Auto-seeds 3 demo merchants + products from `data/seed_merchants.json` on startup. |
-| **MCP Tools** | Model Context Protocol tool schemas for direct AI agent consumption. |
-| **Multi-stage Docker** | Slim production image, reproducible builds, `.dockerignore` included. |
+| **Shop by asking** | "2 packs of turmeric under 500" becomes a budget, a quantity and keywords, then ranked products. |
+| **Spending rules** | Automatic limit, approval limit, daily limit, blocked merchants and blocked categories, all editable in Settings. |
+| **Approval** | Orders above the automatic limit wait for the buyer. Changing the product, price or quantity cancels the approval. |
+| **Orders** | Search, filter, CSV export, continue an unfinished order, order again, cancel. |
+| **Receipts and refunds** | A receipt with its audit trail, and one full refund request per paid order. |
 
-### Engineering Depth
+### For merchants
+
+| Feature | Description |
+| :--- | :--- |
+| **Catalog** | Import JSON, or add, edit, hide and remove single products. Bad rows are listed; good rows are saved. |
+| **Store controls** | Edit store details, pause and reopen the store, set agent limits and restricted categories. |
+| **Refund decisions** | Decide each refund, or let refunds inside the return period go through automatically. |
+| **Dashboard** | Revenue per day, best sellers, net revenue after refunds, and a visibility score with tips. |
+
+### For AI agents
+
+| Feature | Description |
+| :--- | :--- |
+| **ARM manifest** | Public JSON per merchant: products, prices, stock and policies. |
+| **MCP** | 13 tools over JSON-RPC 2.0 at `POST /v1/mcp`, behind the same policy checks as the web app. |
+
+### Engineering
 
 | Capability | Detail |
 | :--- | :--- |
-| **Zero-trust design** | LLM never authorizes money — deterministic policy is the final gate |
-| **State machine** | 12-state transaction FSM with explicit allowed-transition map, illegal transitions rejected |
-| **Idempotency** | Fingerprint column on `Transaction` + `IdempotencyKey` model prevent double-charges |
-| **Refresh tokens** | JWT access tokens (short TTL) + refresh tokens (long TTL) stored in `refresh_tokens` table |
-| **RBAC** | 5 roles: `BUYER`, `MERCHANT_OWNER`, `MERCHANT_ADMIN`, `MERCHANT_OPERATOR`, `PLATFORM_ADMIN` |
-| **Payload guard** | 1 MB request body limit enforced in middleware before any parsing |
-| **Webhook dedup** | `uq_webhook_provider_event` constraint prevents double-processing of Razorpay events |
-| **CORS per env** | Wildcard only in `demo` mode; strict origin list in `sandbox`/`staging`/`production` |
-| **Offline tests** | SQLite in-memory + mocked Razorpay — no external services needed for any test |
+| **Deterministic gate** | The LLM never authorizes money. `policy/engine.py` decides, and runs again when the payment link is created. |
+| **State machine** | Explicit allowed transitions; illegal ones are rejected. |
+| **No double charges** | Row locks, a request fingerprint and `Idempotency-Key` support on payment links. |
+| **Webhooks** | HMAC-SHA256 verified and deduplicated by provider event ID. |
+| **Sessions** | Access tokens (24 h by default) with rotating refresh tokens, both revocable. |
+| **RBAC** | `BUYER`, `MERCHANT_OWNER`, `MERCHANT_ADMIN`, `MERCHANT_OPERATOR`, `PLATFORM_ADMIN`. |
+| **Demo mode** | Three seeded merchants and simulated payments. No API keys needed. |
+| **Offline tests** | In-memory SQLite and a fake Razorpay. No external services needed. |
 
 ---
 
@@ -137,13 +141,15 @@ graph TB
         WebhookR["/webhooks"]
         MCPR["/mcp"]
         AnalyticsR["/analytics"]
+        BuyersR["/buyers"]
+        RefundsR["/refunds"]
     end
 
     subgraph Services["Service Layer"]
         PolicySvc["Policy Engine"]
         CapSvc["Capability Service"]
         ARMGen["ARM Generator"]
-        AIOrch["AI Orchestration (GPT-4o-mini)"]
+        AIOrch["AI Orchestration"]
         RazorpayAdp["Razorpay Adapter"]
         AuditSvc["Audit Service"]
         AnalyticsSvc["Analytics Service"]
@@ -156,7 +162,8 @@ graph TB
         Capabilities[("authorization_capabilities")]
         AuditEvents[("audit_events")]
         Webhooks[("webhook_events")]
-        Idempotency[("idempotency_keys")]
+        Idempotency[("idempotency_records")]
+        Refunds[("refunds")]
         RefreshTokens[("refresh_tokens")]
     end
 
@@ -169,10 +176,11 @@ graph TB
     AIAgent --> CORS
     MCPClient --> CORS
     CORS --> ReqID --> SizeGuard --> RateLimit --> JWTAuth
-    JWTAuth --> AuthR & MerchR & DiscR & TxnR & PayR & AuditR & WebhookR & MCPR & AnalyticsR
+    JWTAuth --> AuthR & MerchR & DiscR & TxnR & PayR & AuditR & WebhookR & MCPR & AnalyticsR & BuyersR & RefundsR
     TxnR --> AIOrch & PolicySvc & CapSvc
     PayR --> RazorpayAdp & CapSvc
     WebhookR --> RazorpayAdp
+    RefundsR --> RazorpayAdp
     MerchR --> ARMGen
     AuditR --> AuditSvc
     AnalyticsR --> AnalyticsSvc
@@ -203,7 +211,7 @@ graph TB
 ├─────────────────────────────────────────────────────────────────────────┤
 │                    FastAPI Routes  /v1/*                                │
 │  /auth  /merchants  /discover  /transactions  /payments                │
-│  /audit  /webhooks  /mcp  /analytics                                   │
+│  /audit  /webhooks  /mcp  /analytics  /buyers  /refunds                 │
 ├─────────────────────────────────────────────────────────────────────────┤
 │                         Service Layer                                  │
 │  AI Orchestration  │  Policy Engine  │  Capability Service            │
@@ -220,43 +228,25 @@ graph TB
 
 ### 3.1 User Request Middleware Stack
 
-Every inbound request passes this exact pipeline before reaching a route handler.
-
 ```mermaid
 sequenceDiagram
     autonumber
     actor C as Client
-    participant CORS as CORS Middleware
-    participant RID as Request-ID + Sec Headers
-    participant SG as 1MB Payload Guard
-    participant RL as Rate Limiter (slowapi)
-    participant JWT as JWT Auth
+    participant M as Middleware
     participant R as Route Handler
 
-    C->>+CORS: HTTP Request
-    CORS->>CORS: Check Origin allow-list (env-aware)
-    CORS->>+RID: Forward
-    RID->>RID: Inject X-Request-ID (generate if absent)
-    RID->>RID: Append security headers on response path
-    RID->>+SG: Forward
-    SG->>SG: Check Content-Length header
-    alt Body > 1 MB
-        SG-->>C: 413 Payload Too Large
+    C->>+M: HTTP request
+    M->>M: Accept or create X-Request-ID
+    alt Body over 1 MB
+        M-->>C: 413 PAYLOAD_TOO_LARGE
     else OK
-        SG->>+RL: Forward
-        RL->>RL: Fixed-window counter per IP
-        alt Limit exceeded
-            RL-->>C: 429 Too Many Requests + Retry-After
-        else Within limit
-            RL->>+JWT: Forward
-            JWT->>JWT: Verify Bearer token (HS256, expiry)
-            alt Invalid or missing
-                JWT-->>C: 401 Unauthorized
-            else Valid
-                JWT->>+R: Forward + identity context
-                R-->>-C: 200/201/4xx JSON response
-            end
-        end
+        M->>M: CORS for the configured origins
+        M->>+R: Forward
+        R->>R: Rate limit, on routes that have one (429)
+        R->>R: Verify the bearer token, on protected routes (401)
+        R->>R: Validate the body (422)
+        R-->>-M: Response
+        M-->>-C: Response + security headers
     end
 ```
 
@@ -264,61 +254,42 @@ sequenceDiagram
 
 ### 3.2 Full Purchase Flow
 
-End-to-end: AI agent intent → product discovery → policy gate → capability → Razorpay.
+A purchase takes separate calls, so the buyer or agent sees the options before choosing.
 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Agent as AI Agent
+    actor B as Buyer or agent
     participant API as FastAPI
-    participant AI as GPT-4o-mini
-    participant Disc as Discovery
-    participant Policy as Policy Engine
-    participant Cap as Capability Service
-    participant Rzp as Razorpay Adapter
-    participant Audit as Audit Service
-    participant DB as Database
+    participant AI as LLM or built-in rules
+    participant P as Policy Engine
+    participant Rzp as Razorpay
 
-    Agent->>+API: POST /v1/transactions (buyer_intent: "buy a keyboard under 2000")
-    API->>+AI: Parse intent → ParsedConstraints
-    AI-->>-API: category, max_price_inr, delivery_sla...
+    B->>+API: POST /v1/transactions/intent
+    API->>AI: Parse the request into constraints
+    API->>API: Search and rank products
+    API-->>-B: DRAFT + ranked products
 
-    API->>+Disc: Query merchants/products with constraints
-    Disc->>DB: SELECT products WHERE category, price, availability
-    DB-->>Disc: candidate rows
-    Disc-->>-API: ranked candidates list
+    B->>+API: POST /v1/transactions/select (product, quantity)
+    API->>P: Evaluate
+    P-->>API: ALLOW, NEEDS_APPROVAL or DENY
+    API-->>-B: PENDING_APPROVAL + decision
 
-    API->>DB: INSERT Transaction (state=DRAFT, candidates_json)
-    API->>Audit: Record intent.received
-
-    API->>+Policy: evaluate(buyer_id, merchant_id, amount)
-    Policy->>DB: Fetch merchant policy + buyer profile
-    DB-->>Policy: spend limits, blocked categories, daily cap
-
-    alt Policy DENY
-        Policy-->>API: DENY + reason_codes
-        API->>Audit: Record policy.denied
-        API-->>Agent: 422 Policy Denied
-    else Policy NEEDS_APPROVAL
-        Policy-->>API: NEEDS_APPROVAL
-        API->>DB: UPDATE Transaction state=PENDING_APPROVAL
-        API->>Audit: Record policy.needs_approval
-        API-->>Agent: 202 Accepted (awaiting approval)
-    else Policy ALLOW
-        Policy-->>-API: ALLOW
-        API->>DB: UPDATE Transaction state=APPROVED
-        API->>+Cap: issue_token(buyer, merchant, product, amount, TTL)
-        Cap->>Cap: Compute SHA-256 payload_hash + nonce
-        Cap->>DB: INSERT AuthorizationCapability (status=ACTIVE)
-        Cap-->>-API: capability_id
-
-        API->>+Rzp: create_payment_link(amount, capability_id)
-        Rzp-->>-API: payment_link_url
-
-        API->>DB: UPDATE Transaction state=PAYMENT_LINK_CREATED
-        API->>Audit: Record payment_link.created
-        API-->>-Agent: 201 Created (payment_link_url, capability_id)
+    opt NEEDS_APPROVAL
+        B->>API: POST /v1/transactions/approve
+        API-->>B: APPROVED
     end
+
+    B->>+API: POST /v1/payments/payment-link
+    API->>API: Lock rows, re-check price and stock
+    API->>P: Evaluate again
+    API->>API: Issue and consume a one-time capability
+    API->>Rzp: Create payment link
+    API-->>-B: PAYMENT_LINK_CREATED + link
+
+    B->>Rzp: Pays on the link
+    Rzp->>API: Signed webhook (or the buyer calls verify)
+    API->>API: RECEIPT_ISSUED, stock reduced
 ```
 
 ---
@@ -362,36 +333,39 @@ stateDiagram-v2
 
 ### 3.4 Policy Engine Decision Tree
 
+The first DENY wins. "Limit" means the lower of the merchant's and the buyer's.
+
 ```mermaid
 flowchart TD
-    Start(["Evaluate Payment Request"]) --> FetchBuyer["Fetch BuyerProfile from DB"]
-    FetchBuyer --> FetchMerchant["Fetch Merchant Policy from DB"]
-
-    FetchMerchant --> CatCheck{Product category\nin restricted_categories?}
-    CatCheck -- yes --> DENY_CAT["DENY: CATEGORY_BLOCKED"]
-
-    CatCheck -- no --> BuyerCat{Category in\nbuyer blocked list?}
-    BuyerCat -- yes --> DENY_BCAT["DENY: BUYER_CATEGORY_BLOCKED"]
-
-    BuyerCat -- no --> BuyerTxn{Amount exceeds\nbuyer per-txn limit?}
-    BuyerTxn -- yes --> DENY_BTXN["DENY: BUYER_TXN_LIMIT_EXCEEDED"]
-
-    BuyerTxn -- no --> MerchAuto{Amount exceeds\nmax_autonomous_spend?}
-    MerchAuto -- yes --> CheckApproval{Amount within\napproval_threshold?}
-    CheckApproval -- yes --> NEEDS_APPROVAL["NEEDS_APPROVAL"]
-    CheckApproval -- no --> DENY_LIMIT["DENY: SPEND_LIMIT_EXCEEDED"]
-
-    MerchAuto -- no --> DailyCheck{Daily spend cap\nexceeded?}
-    DailyCheck -- yes --> DENY_DAILY["DENY: DAILY_CAP_REACHED"]
-    DailyCheck -- no --> ALLOW["ALLOW"]
+    Start(["Evaluate purchase"]) --> Avail{"Available and\nenough stock?"}
+    Avail -- no --> D1["DENY: PRODUCT_UNAVAILABLE,\nOUT_OF_STOCK or INSUFFICIENT_STOCK"]
+    Avail -- yes --> Active{"Store open?"}
+    Active -- no --> D2["DENY: MERCHANT_INACTIVE"]
+    Active -- yes --> MCat{"Category restricted\nby merchant?"}
+    MCat -- yes --> D3["DENY: RESTRICTED_CATEGORY"]
+    MCat -- no --> BBlock{"Merchant or category\nblocked by buyer?"}
+    BBlock -- yes --> D4["DENY: BUYER_BLOCKED_MERCHANT\nor BUYER_BLOCKED_CATEGORY"]
+    BBlock -- no --> Amt{"Amount = price × quantity?"}
+    Amt -- no --> D5["DENY: AMOUNT_MISMATCH"]
+    Amt -- yes --> Daily{"Within the\ndaily limit?"}
+    Daily -- no --> D6["DENY: DAILY_LIMIT_EXCEEDED"]
+    Daily -- yes --> Auto{"Within the\nautomatic limit?"}
+    Auto -- yes --> ALLOW["ALLOW"]
+    Auto -- no --> Thr{"Within the\napproval limit?"}
+    Thr -- no --> D7["DENY: OVER_LIMIT,\nEXCEEDS_APPROVAL_THRESHOLD"]
+    Thr -- yes --> Appr{"Approved by\nthe buyer?"}
+    Appr -- yes --> ALLOW
+    Appr -- no --> NEEDS["NEEDS_APPROVAL"]
 
     classDef deny fill:#fee2e2,stroke:#ef4444,color:#0a0a0a
     classDef allow fill:#dcfce7,stroke:#22c55e,color:#0a0a0a
     classDef pending fill:#fef3c7,stroke:#f59e0b,color:#0a0a0a
-    class DENY_CAT,DENY_BCAT,DENY_BTXN,DENY_LIMIT,DENY_DAILY deny
+    class D1,D2,D3,D4,D5,D6,D7 deny
     class ALLOW allow
-    class NEEDS_APPROVAL pending
+    class NEEDS pending
 ```
+
+The daily limit counts orders paid today and unpaid links that can still be paid. Refunds do not give the amount back.
 
 ---
 
@@ -399,60 +373,39 @@ flowchart TD
 
 ```mermaid
 stateDiagram-v2
-    [*] --> ACTIVE : Policy ALLOW\nSHA-256 hash + nonce bound
-
-    ACTIVE --> CONSUMED : Payment verified\nRazorpay webhook confirms
-    ACTIVE --> EXPIRED : TTL elapsed (index scanned)
-    ACTIVE --> REVOKED : Manual revocation\nDELETE /v1/payments/capability/{id}
-
+    [*] --> ACTIVE : Policy ALLOW
+    ACTIVE --> CONSUMED : Payment link created
+    ACTIVE --> EXPIRED : 15 minutes pass
+    ACTIVE --> REVOKED : Order changed or cancelled
     CONSUMED --> [*]
     EXPIRED --> [*]
     REVOKED --> [*]
 ```
 
-**Binding fields verified at consumption:**
-`buyer_id` + `merchant_id` + `product_id` + `transaction_id` + `amount_inr` + `payload_hash`
-Any mismatch → `403 Capability Binding Mismatch`
+A capability is bound to the buyer, merchant, product, transaction and amount. Any mismatch is refused.
 
 ---
 
 ### 3.6 Razorpay Webhook Flow
-
-Incoming webhook events are verified, deduplicated, and idempotently applied to the transaction state machine.
 
 ```mermaid
 sequenceDiagram
     autonumber
     participant Rzp as Razorpay
     participant API as POST /v1/webhooks/razorpay
-    participant SigVerify as HMAC-SHA256 Verifier
-    participant Dedup as Webhook Dedup (DB)
-    participant TxnFSM as Transaction FSM
-    participant Cap as Capability Service
-    participant Audit as Audit Service
+    participant DB as Database
 
-    Rzp->>+API: POST event (X-Razorpay-Signature header)
-    API->>+SigVerify: Verify HMAC-SHA256 (secret + raw body)
+    Rzp->>+API: Event + X-Razorpay-Signature
+    API->>API: Verify HMAC-SHA256 over the raw body
     alt Signature invalid
-        SigVerify-->>API: INVALID
-        API->>Dedup: Store with status=INVALID_SIGNATURE
-        API-->>Rzp: 400 Bad Request
-    else Signature valid
-        SigVerify-->>-API: VALID
-        API->>+Dedup: INSERT webhook_event (uq: provider+provider_event_id)
-        alt Already processed (DUPLICATE constraint)
-            Dedup-->>API: Duplicate
-            API-->>Rzp: 200 OK (idempotent)
-        else New event
-            Dedup-->>-API: Stored (RECEIVED)
-            API->>+TxnFSM: Transition state PAYMENT_LINK_CREATED → PAYMENT_SUCCESS
-            TxnFSM->>+Cap: consume_capability(capability_id)
-            Cap-->>-TxnFSM: CONSUMED
-            TxnFSM-->>-API: State updated
-            API->>Audit: Record payment.webhook.processed
-            API->>Dedup: UPDATE status=PROCESSED
-            API-->>-Rzp: 200 OK
-        end
+        API-->>Rzp: 400
+    else Event ID already processed
+        API-->>Rzp: 200, nothing changes
+    else New event
+        API->>DB: Record the event, lock the transaction
+        API->>DB: Apply the state change if it is allowed
+        API->>DB: Audit event, mark as processed
+        API-->>-Rzp: 200
     end
 ```
 
@@ -595,13 +548,31 @@ erDiagram
         datetime processed_at
     }
 
-    IDEMPOTENCY_KEYS {
+    IDEMPOTENCY_RECORDS {
         int id PK
-        string key UK
+        string idempotency_key UK
+        string endpoint
+        string user_id
         string response_body
         int status_code
         datetime created_at
         datetime expires_at
+    }
+
+    REFUNDS {
+        int id PK
+        string refund_id UK
+        string transaction_id FK
+        string merchant_id FK
+        string buyer_id FK
+        int amount_inr
+        string reason
+        string status
+        string provider_refund_id
+        string decided_by
+        string decision_note
+        datetime created_at
+        datetime updated_at
     }
 
     REFRESH_TOKENS {
@@ -630,6 +601,7 @@ erDiagram
     MERCHANTS ||--o{ TRANSACTIONS : "receives"
     MERCHANTS ||--o{ MERCHANT_USERS : "has staff"
     TRANSACTIONS ||--o{ AUTHORIZATION_CAPABILITIES : "backed by"
+    TRANSACTIONS ||--o| REFUNDS : "may have"
     TRANSACTIONS ||--o{ AUDIT_EVENTS : "generates"
     TRANSACTIONS ||--o{ WEBHOOK_EVENTS : "triggered by"
 ```
@@ -644,9 +616,10 @@ erDiagram
 | `products` | Catalog items | `price_inr`, `availability`, `delivery_sla_days_min/max` | Unique per `product_id + merchant_id` |
 | `transactions` | Purchase intents | `state`, `fingerprint`, `correlation_id` | 12-state FSM |
 | `authorization_capabilities` | Payment gates | `payload_hash`, `nonce`, `status` | Cryptographically bound |
-| `audit_events` | Immutable log | `event_type`, `decision`, `reason_codes` | Never updated after insert |
+| `audit_events` | Append-only log | `event_type`, `decision`, `reason_codes` | Never updated after insert |
 | `webhook_events` | Provider events | `signature_valid`, `processing_status` | Unique on `provider + provider_event_id` |
-| `idempotency_keys` | Replay cache | `key`, `response_body`, `status_code` | TTL-indexed |
+| `idempotency_records` | Replay cache | `idempotency_key`, `response_body`, `status_code` | Expire after 24 h |
+| `refunds` | Refund requests | `status`, `decided_by`, `provider_refund_id` | At most one per transaction |
 | `refresh_tokens` | Auth tokens | `token_hash`, `is_revoked`, `expires_at` | Long-lived, revocable |
 | `merchant_users` | Staff mapping | `merchant_id`, `user_id`, `role` | RBAC for merchant staff |
 
@@ -654,136 +627,99 @@ erDiagram
 
 ## 5. API Reference
 
-### Auth
+All paths except health start with `/v1`. The running API has full request and response details at `/docs` (demo and sandbox modes).
+
+### Accounts
 
 | Method | Path | Auth | Description |
 | :--- | :--- | :---: | :--- |
-| `POST` | `/v1/auth/register` | No | Register new buyer account |
-| `POST` | `/v1/auth/login` | No | Issue JWT access + refresh tokens |
-| `POST` | `/v1/auth/refresh` | No | Exchange refresh token for new access token |
-| `POST` | `/v1/auth/logout` | Yes | Revoke refresh token |
+| `POST` | `/auth/signup` | No | Create a buyer or merchant account |
+| `POST` | `/auth/login` | No | Get access and refresh tokens |
+| `POST` | `/auth/demo` | No | Start a throwaway buyer session (demo mode only) |
+| `POST` | `/auth/refresh` | No | Swap a refresh token for new tokens |
+| `POST` | `/auth/logout` | Yes | Revoke this access token and all refresh tokens |
+| `GET` `PATCH` | `/auth/me` | Yes | Read or update your profile |
+| `POST` | `/auth/change-password` | Yes | Change password and sign out other devices |
+| `GET` `PUT` | `/buyers/me/policy` | Yes | Read or update your spending limits |
 
-### Merchants
-
-| Method | Path | Auth | Description |
-| :--- | :--- | :---: | :--- |
-| `GET` | `/v1/merchants/` | No | List merchants (policy fields stripped) |
-| `GET` | `/v1/merchants/{id}` | Yes | Full merchant details |
-| `GET` | `/v1/merchants/{id}/arm` | No | ARM manifest JSON (cached) |
-| `POST` | `/v1/merchants/` | Yes | Onboard new merchant |
-| `PUT` | `/v1/merchants/{id}` | Yes | Update merchant policy |
-
-### Discovery
+### Merchants and discovery
 
 | Method | Path | Auth | Description |
 | :--- | :--- | :---: | :--- |
-| `GET` | `/v1/discover/` | No | Search products with filters |
-| `POST` | `/v1/discover/rank` | Yes | AI-rank candidates for a parsed intent |
+| `GET` | `/merchants/` | No | List merchants (policy fields removed) |
+| `GET` | `/merchants/mine` | Yes | Your stores, with policies |
+| `GET` | `/merchants/{id}` | No | Merchant and its products |
+| `PATCH` | `/merchants/{id}` | Manager | Update details, pause or reopen |
+| `PUT` | `/merchants/{id}/policy` | Manager | Update limits, restricted categories and refund rule |
+| `PUT` `DELETE` | `/merchants/{id}/products/{product_id}` | Manager | Save or remove one product |
+| `POST` | `/merchants/import` | Manager | Import a catalog and create the manifest |
+| `GET` | `/merchants/{id}/arm` | No | ARM manifest |
+| `GET` | `/discover/` | No | Search products by constraints |
+| `GET` | `/discover/categories` | No | List categories |
 
-### Transactions
+*Manager* means an owner or admin of that store, or a platform admin.
 
-| Method | Path | Auth | Description |
-| :--- | :--- | :---: | :--- |
-| `POST` | `/v1/transactions/` | Yes | Create transaction from buyer intent |
-| `GET` | `/v1/transactions/` | Yes | List transactions for authenticated buyer |
-| `GET` | `/v1/transactions/{id}` | Yes | Get transaction detail |
-| `POST` | `/v1/transactions/{id}/approve` | Yes | Manually approve a `PENDING_APPROVAL` transaction |
-| `DELETE` | `/v1/transactions/{id}` | Yes | Cancel a transaction |
-
-### Payments
-
-| Method | Path | Auth | Description |
-| :--- | :--- | :---: | :--- |
-| `POST` | `/v1/payments/link` | Yes | Create Razorpay payment link (server-side only) |
-| `GET` | `/v1/payments/receipt/{transaction_id}` | Yes | Retrieve payment receipt |
-| `POST` | `/v1/payments/verify` | Yes | Verify Razorpay payment signature |
-| `DELETE` | `/v1/payments/capability/{id}` | Yes | Revoke capability token |
-
-### Audit, Webhooks, Analytics, MCP
+### Transactions, payments and refunds
 
 | Method | Path | Auth | Description |
 | :--- | :--- | :---: | :--- |
-| `GET` | `/v1/audit/` | Yes | List audit events |
-| `GET` | `/v1/audit/{transaction_id}` | Yes | Audit trail for specific transaction |
-| `POST` | `/v1/webhooks/razorpay` | Sig | Razorpay webhook handler |
-| `GET` | `/v1/analytics/{merchant_id}/overview` | Yes | Visibility score + insights |
-| `GET` | `/v1/mcp/tools` | No | MCP tool schema definitions |
+| `POST` | `/transactions/intent` | Yes | Parse a request and rank products |
+| `POST` | `/transactions/select` | Yes | Choose a product and quantity |
+| `POST` | `/transactions/policy/evaluate` | Yes | Preview the policy decision |
+| `POST` | `/transactions/approve` | Yes | Approve a pending order |
+| `POST` | `/transactions/{id}/reorder` | Yes | Start a new order for the same item |
+| `GET` | `/transactions/` | Yes | List, search and filter |
+| `GET` | `/transactions/{id}` | Yes | One transaction |
+| `GET` | `/transactions/export.csv` | Yes | Download as CSV |
+| `POST` | `/payments/payment-link` | Yes | Create the payment link (supports `Idempotency-Key`) |
+| `POST` | `/payments/verify/{id}` | Yes | Ask the provider for the payment status |
+| `POST` | `/payments/cancel/{id}` | Yes | Cancel an unpaid order |
+| `GET` | `/payments/receipt/{id}` | Yes | Machine-readable receipt |
+| `POST` | `/payments/simulate/{id}` | Yes | Choose the outcome of a simulated payment (demo only) |
+| `POST` `GET` | `/refunds/` | Yes | Request or list refunds |
+| `POST` | `/refunds/{id}/approve`, `/refunds/{id}/reject` | Manager | Decide a refund |
+
+### Audit, analytics, webhooks and MCP
+
+| Method | Path | Auth | Description |
+| :--- | :--- | :---: | :--- |
+| `GET` | `/audit/` | Yes | Recent events |
+| `GET` | `/audit/{id}` | Yes | Timeline by correlation or transaction ID |
+| `GET` | `/analytics/{merchant_id}/overview` | Yes | Totals and visibility score |
+| `GET` | `/analytics/{merchant_id}/visibility` | Yes | Score breakdown and tips |
+| `GET` | `/analytics/{merchant_id}/transactions/breakdown` | Yes | Count by state |
+| `GET` | `/analytics/{merchant_id}/timeseries` | Yes | Orders and revenue per day, best sellers |
+| `POST` | `/webhooks/razorpay` | Signature | Razorpay events |
+| `POST` | `/mcp` | Yes | MCP over JSON-RPC 2.0 |
+| `GET` | `/mcp/tools` | No | Tool list |
+| `POST` | `/mcp/tools/call` | Yes | Call one tool over plain REST |
+
+> An agent that holds a buyer's token acts as that buyer, including approving orders through MCP. Only the payment itself always needs a person, on the Razorpay page.
 
 ### Health
 
-| Method | Path | Description |
-| :--- | :--- | :--- |
-| `GET` | `/health` | Liveness probe |
-| `GET` | `/ready` | Readiness probe (checks DB) |
-| `GET` | `/` | Root — version + mode info |
-| `GET` | `/docs` | Swagger UI (non-production only) |
-| `GET` | `/redoc` | Redoc UI (non-production only) |
+`GET /health` (liveness and mode), `GET /ready` (checks the database), `GET /` (version).
 
-<details>
-<summary><b>POST /v1/transactions — request & response</b></summary>
+### Example
 
-**Request:**
-```json
-{
-  "buyer_intent": "buy a mechanical keyboard under 2000 rupees with fast delivery"
-}
+```bash
+curl -X POST http://localhost:8000/v1/transactions/intent \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"message": "2 packs of turmeric under 500"}'
 ```
 
-**Response (201 Created):**
-```json
-{
-  "transaction_id": "txn_abc12345",
-  "correlation_id": "tx_xyz9876543",
-  "state": "PAYMENT_LINK_CREATED",
-  "merchant_name": "TechZone Electronics",
-  "product_name": "Keychron K2 Mechanical Keyboard",
-  "amount_inr": 1899,
-  "payment_link_url": "https://rzp.io/l/abc123",
-  "capability_id": "cap_deadbeef12345678",
-  "policy_result": "ALLOW",
-  "created_at": "2026-09-05T14:15:00Z"
-}
-```
+Every error has the same shape:
 
-**Error envelope (all endpoints):**
 ```json
 {
   "error": {
     "code": "POLICY_DENIED",
-    "message": "Amount exceeds merchant autonomous spend limit",
+    "message": "Amount ₹2097 exceeds approval threshold ₹1500.",
     "request_id": "req_a1b2c3d4",
-    "details": { "reason_codes": ["SPEND_LIMIT_EXCEEDED"] }
+    "details": { "reason_codes": ["OVER_LIMIT", "EXCEEDS_APPROVAL_THRESHOLD"] }
   }
 }
 ```
-
-</details>
-
-<details>
-<summary><b>GET /v1/merchants/{id}/arm — ARM Manifest</b></summary>
-
-```json
-{
-  "merchant_id": "merch_techzone",
-  "merchant_name": "TechZone Electronics",
-  "arm_version": "arm-0.1",
-  "generated_at": "2026-09-05T14:00:00Z",
-  "policy": {
-    "max_autonomous_spend_inr": 2000,
-    "approval_threshold_inr": 5000,
-    "restricted_categories": ["gambling", "adult"],
-    "refund_authority": "human_only",
-    "currency": "INR"
-  },
-  "catalog_summary": {
-    "product_count": 34,
-    "categories": ["electronics", "peripherals"],
-    "price_range_inr": [299, 49999]
-  }
-}
-```
-
-</details>
 
 ---
 
@@ -795,7 +731,7 @@ flowchart TD
     CORS --> RID["Inject X-Request-ID\n+ Security Response Headers"]
     RID --> SIZE{"Content-Length\n> 1 MB?"}
     SIZE -- yes --> E413["413 Payload Too Large"]
-    SIZE -- no --> RL["Rate Limiter\n60 req/min per IP (default)"]
+    SIZE -- no --> RL["Rate Limiter\n(per route, per IP)"]
     RL --> RLCheck{"Limit\nexceeded?"}
     RLCheck -- yes --> E429["429 Too Many Requests\n+ Retry-After"]
     RLCheck -- no --> JWT["JWT Verify\n(HS256, expiry check)"]
@@ -831,144 +767,93 @@ flowchart TD
 
 ## 7. Analytics & Visibility Scoring
 
-```mermaid
-flowchart LR
-    A["Product Count\n& Completeness"] --> WS["Weighted\nVisibility Score\n(0.0 – 1.0)"]
-    B["Image\nCompleteness"] --> WS
-    C["Policy\nTransparency"] --> WS
-    D["Transaction\nSuccess Rate"] --> WS
-    E["Review Rating\nDistribution"] --> WS
+The visibility score runs from 0 to 100. It uses only stored data, never the LLM.
 
-    WS --> L["0.0–0.4\nLow"]
-    WS --> M["0.4–0.7\nModerate"]
-    WS --> H["0.7–1.0\nHigh"]
-```
+| Part | Points | Based on |
+| :--- | :---: | :--- |
+| Catalog | 25 | Number of products, descriptions with images, share in stock |
+| Policy | 20 | Limits, restricted categories, refund rule, store description and category |
+| Orders | 25 | Volume and success rate over the last 30 days |
+| Manifest freshness | 15 | Age of the ARM manifest |
+| Account | 15 | Store open, logo, time on the platform |
 
-**Formula:**
-```
-visibility_score =
-  0.30 × product_completeness
-+ 0.20 × image_score
-+ 0.20 × policy_transparency
-+ 0.20 × txn_success_rate
-+ 0.10 × rating_score
-```
-
-Scores are **deterministic** — same merchant state always produces the same score. The analytics endpoint returns the score, sub-scores, and actionable improvement tips keyed to the lowest sub-score.
+`GET /v1/analytics/{merchant_id}/visibility` returns the breakdown and tips for improving it.
 
 ---
 
-## 8. CI/CD Workflow
+## 8. CI Workflow
 
-```mermaid
-flowchart TD
-    Push["Push / PR"] --> GHA["GitHub Actions"]
-    GHA --> Setup["Setup Python 3.12\n+ Cache pip"]
-    Setup --> Deps["pip install setuptools less than 70\n+ requirements.txt"]
-    Deps --> Lint["Ruff Lint"]
-    Lint --> LintOk{"Lint\npassed?"}
-    LintOk -- no --> F1["Fail: Lint"]
-    LintOk -- yes --> Migrate["alembic upgrade head\n(fresh SQLite DB)"]
-    Migrate --> MigOk{"Migrations\nok?"}
-    MigOk -- no --> F2["Fail: Migration"]
-    MigOk -- yes --> Tests["pytest 240+ tests\nSQLite + mocked Razorpay"]
-    Tests --> TestOk{"All\npassed?"}
-    TestOk -- no --> F3["Fail: Tests\n+ Notify"]
-    TestOk -- yes --> Docker["Docker multi-stage build"]
-    Docker --> Release["Push to GHCR\n+ Create Release"]
+`.github/workflows/ci.yml` runs on pushes to `main` and `develop`, and on pull requests to `main`.
 
-    classDef fail fill:#fee2e2,stroke:#ef4444,color:#0a0a0a
-    classDef pass fill:#dcfce7,stroke:#22c55e,color:#0a0a0a
-    class F1,F2,F3 fail
-    class Release pass
-```
-
-| Step | Detail |
+| Job | What it checks |
 | :--- | :--- |
-| Python 3.12 | Pinned; pip cache keyed on `requirements.txt` hash |
-| `setuptools<70.0.0` | Required to prevent pydantic-core build failures |
-| Ruff | Zero-tolerance; auto-fix off in CI |
-| Alembic | Validates all migration scripts against SQLite |
-| Pytest | 240+ tests, `--tb=short`, SQLite in-memory |
-| Docker | Multi-stage: builder → `python:3.12-slim` runtime |
-| GHCR | Image tagged with commit SHA and `latest` |
+| Lint and types | Ruff and mypy |
+| Tests | The full pytest suite on in-memory SQLite |
+| PostgreSQL | Migrations up, `alembic check`, down and up again, then concurrency tests with real row locks |
+| Dependency audit | pip-audit (a warning, not a failure) |
+| Docker | Builds the image and waits for `/ready` |
+| Frontend | `tsc`, ESLint and `next build` |
+
+There is no deployment step. See [DEPLOY.md](DEPLOY.md).
 
 ---
 
 ## 9. Quick Start — Local Development
 
+You need Python 3.12+ and Node.js 18.17+. No API keys are needed: demo mode seeds three merchants and simulates payments.
+
 ```bash
-# Clone
 git clone https://github.com/simply-mihir/AgentSetu.git
-cd AgentSetu/services/api
-
-# Virtual environment
-python -m venv .venv && source .venv/bin/activate
-
-# Install dependencies
-pip install "setuptools<70.0.0"
-pip install -r requirements.txt
-
-# Copy env
-cp .env.example .env
-# Edit .env with your RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, OPENAI_API_KEY
-
-# Run migrations
-alembic upgrade head
-
-# Start API (demo mode — auto-seeds 3 merchants)
-APP_MODE=demo uvicorn main:app --reload
+cd AgentSetu
+./start.sh
 ```
 
-**Access points:**
-- API → [http://localhost:8000](http://localhost:8000)
-- Swagger UI → [http://localhost:8000/docs](http://localhost:8000/docs)
-- Redoc → [http://localhost:8000/redoc](http://localhost:8000/redoc)
+Web app: <http://localhost:3001> · API docs: <http://localhost:8000/docs>. Set `FRONTEND_PORT` or `BACKEND_PORT` if a port is taken.
 
-### Docker
+### By hand
+
+```bash
+# API
+cd services/api
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env
+uvicorn main:app --reload
+```
+
+```bash
+# Web app, in a second terminal: http://localhost:3000
+cd apps/web
+npm install
+npm run dev
+```
+
+### API with PostgreSQL and Redis in Docker
 
 ```bash
 docker compose up --build
 ```
 
-```dockerfile
-# ---------- Build ----------
-FROM python:3.12-slim AS builder
-WORKDIR /app
-COPY requirements.txt .
-RUN pip install "setuptools<70.0.0" && pip install -r requirements.txt
-COPY . .
+### Real payments and AI
 
-# ---------- Runtime ----------
-FROM python:3.12-slim
-WORKDIR /app
-COPY --from=builder /app /app
-EXPOSE 8000
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
-```
+Set your Razorpay **test** keys and an OpenAI-compatible key in `services/api/.env`. Live keys are refused unless `APP_MODE=production`. Missing tables are created automatically outside production. In production, run `alembic upgrade head` first.
 
 ---
 
 ## 10. Running Tests
 
 ```bash
-# From repo root
-pytest tests/ -v --tb=short
-
-# With coverage
-pytest tests/ --cov=services/api --cov-report=term-missing
+cd services/api && source .venv/bin/activate
+pytest ../../tests
 ```
 
-| Suite | Coverage |
-| :--- | :--- |
-| Policy Engine | >98% |
-| Capability Service | >97% |
-| ARM Generator | >95% |
-| Auth & Security | >95% |
-| Purchase Flow | >93% |
-| Audit Trail | >97% |
-| Webhooks | >90% |
-| **Overall** | **>95%** |
+The concurrency tests use SQLite by default. To test real row locks, point them at an empty scratch PostgreSQL database:
+
+```bash
+CONCURRENCY_DATABASE_URL=postgresql://user:pass@localhost:5432/scratch pytest ../../tests/integration/test_concurrency.py
+```
+
+Web app checks, from `apps/web`: `npx tsc --noEmit`, `npm run lint`, `npm run build`.
 
 ---
 
@@ -976,88 +861,58 @@ pytest tests/ --cov=services/api --cov-report=term-missing
 
 ```text
 AgentSetu/
-├── .github/workflows/ci.yml          # Lint → Migrate → Test → Docker
-├── apps/
-│   └── web/                          # Next.js 14 + Three.js + Tailwind frontend
-│       ├── app/                      # App Router pages
-│       ├── components/
-│       │   ├── agent/AgentSetuOrb.tsx      # 3D animated orb (React Three Fiber)
-│       │   └── landing/                    # Landing sections
-│       └── styles/globals.css
-├── services/
-│   └── api/                          # FastAPI backend
-│       ├── main.py                   # App factory + middleware + all exception handlers
-│       ├── config.py                 # Pydantic Settings (env-aware)
-│       ├── database.py               # SQLAlchemy engine + session factory
-│       ├── errors.py                 # Standard error envelope helpers
-│       ├── routes/
-│       │   ├── __init__.py           # api_router assembly
-│       │   ├── auth.py               # /auth — register, login, refresh, logout
-│       │   ├── merchants.py          # /merchants — catalog, ARM, policy
-│       │   ├── discovery.py          # /discover — search, AI ranking
-│       │   ├── transactions.py       # /transactions — full FSM orchestration
-│       │   ├── payments.py           # /payments — link, verify, receipt, revoke
-│       │   ├── audit.py              # /audit — immutable event log
-│       │   ├── webhooks.py           # /webhooks — Razorpay HMAC validation
-│       │   ├── analytics.py          # /analytics — visibility score
-│       │   └── mcp.py               # /mcp — MCP tool definitions
-│       ├── models/
-│       │   ├── user.py               # User, BuyerProfile, UserRole, UserStatus
-│       │   ├── merchant.py           # Merchant, Product
-│       │   ├── transaction.py        # Transaction, TransactionState, ALLOWED_TRANSITIONS
-│       │   ├── capability.py         # AuthorizationCapability, CapabilityStatus
-│       │   ├── audit.py              # AuditEvent
-│       │   ├── webhook.py            # WebhookEvent, WebhookProcessingStatus
-│       │   ├── idempotency.py        # IdempotencyKey
-│       │   ├── refresh_token.py      # RefreshToken
-│       │   └── merchant_user.py      # MerchantUser (staff RBAC)
-│       ├── policy/engine.py          # Policy evaluation logic
-│       ├── capability/service.py     # Capability issue / consume / revoke
-│       ├── arm/generator.py          # ARM manifest generation + caching
-│       ├── ai/                       # OpenAI Structured Outputs client
-│       ├── payments/razorpay_adapter.py  # Razorpay SDK wrapper
-│       ├── audit/                    # Audit event recording helpers
-│       ├── auth/                     # JWT helpers, password hashing
-│       ├── utils/                    # time, hashing, etc.
-│       ├── data/seed_merchants.json  # Demo seed data
-│       ├── migrations/               # Alembic versions
-│       ├── Dockerfile
-│       └── requirements.txt
-├── tests/
-│   ├── conftest.py                   # SQLite fixtures + mocked Razorpay
-│   ├── unit/                         # Policy, capability, analytics, security
-│   ├── integration/                  # Full purchase flow end-to-end
-│   ├── payments/                     # Razorpay adapter tests
-│   ├── policy/                       # Policy engine edge cases
-│   ├── security/                     # Auth, headers, rate-limit
-│   └── arm/                          # ARM generator tests
-├── docker-compose.yml
-└── README.md
+├── start.sh                    # Runs the API and the web app
+├── docker-compose.yml          # API, PostgreSQL and Redis
+├── apps/web/                   # Next.js 14 + Tailwind + Three.js
+│   ├── app/                    # Pages: buyer, orders, receipt, payment, merchant, audit, settings, auth
+│   ├── components/             # ui, buyer, orders, merchant, audit, agent, landing
+│   └── lib/                    # API client, session, auth context, order helpers
+├── services/api/               # FastAPI
+│   ├── main.py                 # App, middleware, error handlers, demo seeding
+│   ├── config.py               # Settings
+│   ├── routes/                 # HTTP only: auth, limits, request and response shapes
+│   ├── services/               # Business rules
+│   │   ├── purchase.py         # Select, approve, create payment link
+│   │   ├── settlement.py       # Payment results, cancellation, refunds
+│   │   ├── catalog.py          # Search
+│   │   ├── access.py           # Who may see or change what
+│   │   └── visibility_score.py
+│   ├── policy/engine.py        # The deterministic gate
+│   ├── capability/service.py   # One-time payment authorizations
+│   ├── ai/                     # LLM calls and the built-in request parser
+│   ├── arm/                    # Manifest and catalog schemas
+│   ├── mcp/                    # MCP tools
+│   ├── payments/               # Razorpay adapter and its demo stand-in
+│   ├── models/  auth/  audit/  utils/  data/
+│   └── migrations/             # Alembic
+├── tests/                      # unit, integration, security
+├── docs/                       # Architecture, development, security
+└── scripts/production-check.sh # Checks a deployed API
 ```
 
 ---
 
 ## 12. Environment Configuration
 
+Copy `services/api/.env.example` to `.env`. Everything is optional in demo mode.
+
 | Variable | Purpose | Default |
 | :--- | :--- | :--- |
-| `DATABASE_URL` | SQLAlchemy DB URL | `sqlite:///./agentsetu.db` |
-| `SECRET_KEY` | JWT signing secret | Required in prod |
-| `ALGORITHM` | JWT algorithm | `HS256` |
-| `ACCESS_TOKEN_EXPIRE_MINUTES` | JWT TTL | `60` |
-| `REFRESH_TOKEN_EXPIRE_DAYS` | Refresh TTL | `30` |
-| `RAZORPAY_KEY_ID` | Razorpay API key | Required |
-| `RAZORPAY_KEY_SECRET` | Razorpay secret | Required |
-| `RAZORPAY_WEBHOOK_SECRET` | HMAC-SHA256 webhook secret | Required |
-| `OPENAI_API_KEY` | GPT-4o-mini intent parsing | Required |
-| `APP_MODE` | `demo` / `sandbox` / `staging` / `production` | `demo` |
-| `ENVIRONMENT` | Runtime environment label | `development` |
-| `CORS_ORIGINS` | Comma-separated allowed origins | `http://localhost:3000` |
-| `RATE_LIMIT_DEFAULT` | slowapi limit string | `60/minute` |
-| `LOG_FORMAT` | `json` or `text` | `json` |
-| `SENTRY_DSN` | Optional Sentry DSN | — |
+| `APP_MODE` | `demo`, `sandbox` or `production` | `demo` |
+| `DATABASE_URL` | SQLite or PostgreSQL URL | `sqlite:///./agentsetu.db` |
+| `SECRET_KEY` | Signs tokens. Required outside demo mode | — |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | Access token lifetime | `1440` |
+| `BASE_URL` | Public address of the API | `http://localhost:8000` |
+| `FRONTEND_URL` | Where buyers return after paying | First CORS origin |
+| `CORS_ORIGINS` | Allowed web origins, comma-separated | `http://localhost:3000,http://localhost:3001` |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Without them, demo payments are simulated | Demo values |
+| `RAZORPAY_WEBHOOK_SECRET` | Verifies webhooks | Demo value |
+| `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL` | Any OpenAI-compatible provider. Without a key, built-in rules parse requests | `gpt-4o-mini` |
+| `REDIS_URL` | Keeps signed-out tokens blocked across restarts and workers | — |
+| `SENTRY_DSN` | Error tracking | — |
+| `LOG_FORMAT` | `text` or `json` | `text` |
 
-Copy `.env.example` → `.env` and populate before running.
+The web app reads `NEXT_PUBLIC_API_URL` when it is built (default `http://localhost:8000`).
 
 ---
 

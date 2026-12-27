@@ -52,10 +52,12 @@ class CapabilityService:
         approval_id: str | None = None,
         buyer_id: str | None = None,
         ttl_minutes: int = CAPABILITY_TTL_MINUTES,
+        commit: bool = True,
     ) -> AuthorizationCapability:
         """
         Issue a new capability for a specific approved transaction.
         Revokes any previously active capability for the same transaction.
+        Pass commit=False to keep the caller's transaction (and its row lock) open.
         """
         # Revoke existing active capability for this transaction
         existing = session.exec(
@@ -65,7 +67,7 @@ class CapabilityService:
             )
         ).first()
         if existing:
-            self.revoke_capability(session, existing.capability_id, reason="superseded")
+            self.revoke_capability(session, existing.capability_id, reason="superseded", commit=commit)
 
         cap = AuthorizationCapability(
             buyer_id=buyer_id,
@@ -80,8 +82,11 @@ class CapabilityService:
         cap.payload_hash = hashlib.sha256(_canonical_payload(cap).encode()).hexdigest()
 
         session.add(cap)
-        session.commit()
-        session.refresh(cap)
+        if commit:
+            session.commit()
+            session.refresh(cap)
+        else:
+            session.flush()
         logger.info(f"Capability issued: {cap.capability_id} | txn={transaction_id} | amount=₹{amount_inr}")
         return cap
 
@@ -200,6 +205,7 @@ class CapabilityService:
         session: Session,
         capability_id: str,
         reason: str = "revoked",
+        commit: bool = True,
     ) -> bool:
         """Revoke a capability. Idempotent — returns True for already-terminal states (L6 fix)."""
         cap = session.exec(
@@ -217,7 +223,10 @@ class CapabilityService:
         cap.revoked_at = utc_now()
         cap.revoke_reason = reason
         session.add(cap)
-        session.commit()
+        if commit:
+            session.commit()
+        else:
+            session.flush()
         logger.info(f"Capability revoked: {capability_id} | reason={reason}")
         return True
 
@@ -226,6 +235,7 @@ class CapabilityService:
         session: Session,
         transaction_id: str,
         reason: str = "transaction_mutated",
+        commit: bool = True,
     ):
         """Revoke all active capabilities for a transaction."""
         caps = session.exec(
@@ -235,7 +245,7 @@ class CapabilityService:
             )
         ).all()
         for cap in caps:
-            self.revoke_capability(session, cap.capability_id, reason=reason)
+            self.revoke_capability(session, cap.capability_id, reason=reason, commit=commit)
 
 
 # Singleton

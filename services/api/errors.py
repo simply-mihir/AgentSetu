@@ -1,24 +1,34 @@
 """
-Consistent error response structure.
-Every API error returns: {"error": {"code": "...", "message": "...", "request_id": "...", "details": {}}}
+Consistent error responses.
+Every API error returns: {"error": {"code", "message", "request_id", "details"}}
+
+Raise `APIError` anywhere in a request; main.py adds the request ID and renders it.
 """
-import uuid
-
-from fastapi.responses import JSONResponse
+from fastapi import HTTPException
 
 
-def make_error(code: str, message: str, status_code: int, details: dict = None, request_id: str = None) -> JSONResponse:
-    return JSONResponse(
-        status_code=status_code,
-        content={
-            "error": {
-                "code": code,
-                "message": message,
-                "request_id": request_id or f"req_{uuid.uuid4().hex[:8]}",
-                "details": details or {},
-            }
-        },
-    )
+class APIError(HTTPException):
+    """An error with a stable machine-readable code and a message fit for users."""
+
+    def __init__(
+        self,
+        code: str,
+        message: str,
+        status_code: int = 400,
+        details: dict | None = None,
+        headers: dict[str, str] | None = None,
+    ):
+        super().__init__(
+            status_code=status_code,
+            detail={"error": {"code": code, "message": message, "details": details or {}}},
+            headers=headers,
+        )
+        self.code = code
+        self.message = message
+        self.details = details or {}
+
+    def __str__(self) -> str:
+        return self.message
 
 
 # Standard error codes
@@ -29,6 +39,8 @@ class ErrorCode:
     CONFLICT = "CONFLICT"
     VALIDATION = "VALIDATION_ERROR"
     RATE_LIMITED = "RATE_LIMITED"
+    INVALID_STATE = "INVALID_STATE"
+    IDEMPOTENCY_CONFLICT = "IDEMPOTENCY_CONFLICT"
 
     # Merchant / product
     MERCHANT_NOT_FOUND = "MERCHANT_NOT_FOUND"
@@ -56,6 +68,13 @@ class ErrorCode:
     PAYMENT_FAILED = "PAYMENT_FAILED"
     PAYMENT_UNKNOWN = "PAYMENT_UNKNOWN"
     PAYMENT_LINK_EXPIRED = "PAYMENT_LINK_EXPIRED"
+    ALREADY_PAID = "ALREADY_PAID"
+    CANCEL_FAILED = "CANCEL_FAILED"
+
+    # Refunds
+    REFUND_EXISTS = "REFUND_EXISTS"
+    REFUND_NOT_ALLOWED = "REFUND_NOT_ALLOWED"
+    REFUND_FAILED = "REFUND_FAILED"
 
     # Webhook
     WEBHOOK_INVALID = "WEBHOOK_INVALID"

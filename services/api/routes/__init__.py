@@ -4,10 +4,12 @@ from routes import (
     analytics,
     audit,
     auth,
+    buyers,
     discovery,
     mcp,
     merchants,
     payments,
+    refunds,
     transactions,
     webhooks,
 )
@@ -18,6 +20,8 @@ api_router.include_router(merchants.router, prefix="/merchants", tags=["Merchant
 api_router.include_router(discovery.router, prefix="/discover", tags=["Discovery"])
 api_router.include_router(transactions.router, prefix="/transactions", tags=["Transactions"])
 api_router.include_router(payments.router, prefix="/payments", tags=["Payments"])
+api_router.include_router(refunds.router, prefix="/refunds", tags=["Refunds"])
+api_router.include_router(buyers.router, prefix="/buyers", tags=["Buyers"])
 api_router.include_router(audit.router, prefix="/audit", tags=["Audit"])
 api_router.include_router(webhooks.router, prefix="/webhooks", tags=["Webhooks"])
 api_router.include_router(mcp.router, prefix="/mcp", tags=["MCP"])

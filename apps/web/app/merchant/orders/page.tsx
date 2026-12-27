@@ -1,133 +1,113 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import { motion } from 'framer-motion'
-import { ArrowLeft, ShoppingBag } from 'lucide-react'
-import Link from 'next/link'
+import { useCallback, useEffect, useState } from 'react'
+import toast from 'react-hot-toast'
 import { format } from 'date-fns'
-import Nav from '@/components/ui/Nav'
-import AmbientBackground from '@/components/ui/AmbientBackground'
-import { transactionsApi, extractErrorMessage, type Transaction } from '@/lib/api'
-import { LoadingState, EmptyState, ErrorState } from '@/components/ui/StateViews'
-import { useAuth } from '@/lib/auth'
-
-const STATE_CHIPS: Record<string, string> = {
-  DRAFT: 'chip chip-neutral',
-  PENDING_APPROVAL: 'chip chip-warning',
-  APPROVED: 'chip chip-success',
-  PAYMENT_LINK_CREATED: 'chip chip-mint',
-  PAYMENT_SUCCESS: 'chip chip-success',
-  PAYMENT_FAILED: 'chip chip-danger',
-  PAYMENT_UNKNOWN: 'chip chip-warning',
-  RECEIPT_ISSUED: 'chip chip-success',
-  RECOVERY_PROPOSED: 'chip chip-warning',
-  CANCELLED: 'chip chip-danger',
-}
+import StorePage from '@/components/merchant/StorePage'
+import OrderList from '@/components/orders/OrderList'
+import Dialog from '@/components/ui/Dialog'
+import { ErrorState } from '@/components/ui/StateViews'
+import { extractErrorMessage, refundsApi, type Merchant, type Refund } from '@/lib/api'
+import { inr } from '@/lib/orders'
 
 export default function MerchantOrdersPage() {
-  const { isAuthenticated, loading: authLoading } = useAuth()
-  const [transactions, setTransactions] = useState<Transaction[]>([])
-  const [loading, setLoading] = useState(true)
+  return (
+    <StorePage title="Orders and refunds" subtitle="What agents bought from your store" back="/merchant">
+      {store => <Orders store={store} />}
+    </StorePage>
+  )
+}
+
+function Orders({ store }: { store: Merchant }) {
+  const [refunds, setRefunds] = useState<Refund[]>([])
   const [error, setError] = useState<string | null>(null)
+  const [deciding, setDeciding] = useState<{ refund: Refund; accept: boolean } | null>(null)
+  const [version, setVersion] = useState(0)
+  const canManage = store.role !== 'OPERATOR'
 
-  const loadOrders = () => {
-    setLoading(true)
+  const load = useCallback(() => {
     setError(null)
-    transactionsApi.list()
-      .then(data => setTransactions(Array.isArray(data) ? data : []))
-      .catch(err => setError(extractErrorMessage(err, 'Failed to load orders.')))
-      .finally(() => setLoading(false))
-  }
-
-  useEffect(() => {
-    if (isAuthenticated) loadOrders()
-    else if (!authLoading) setLoading(false)
-  }, [isAuthenticated, authLoading])
-
-  const revenue = transactions
-    .filter(t => t.state === 'RECEIPT_ISSUED' || t.state === 'PAYMENT_SUCCESS')
-    .reduce((sum, t) => sum + (t.amount_inr || 0), 0)
+    // Failed refunds are listed too, because they can be tried again.
+    refundsApi.list({ merchant_id: store.merchant_id })
+      .then(all => setRefunds(all.filter(r => r.status === 'REQUESTED' || r.status === 'FAILED')))
+      .catch(err => setError(extractErrorMessage(err, 'Could not load refund requests.')))
+  }, [store.merchant_id])
+  useEffect(load, [load])
 
   return (
-    <div className="min-h-screen flex flex-col relative">
-      <AmbientBackground variant="subtle" />
-      <Nav active="merchant" />
-
-      <div className="max-w-4xl mx-auto w-full px-4 py-6 space-y-6 relative z-10">
-        <div className="flex items-center gap-3">
-          <Link href="/merchant" className="btn-ghost text-sm py-1.5 px-3">
-            <ArrowLeft size={14} /> Back
-          </Link>
-          <div>
-            <h1 className="text-xl font-bold text-[var(--text-primary)]">Incoming Orders</h1>
-            <p className="text-[var(--text-muted)] text-sm">Transactions involving your merchant&apos;s products</p>
-          </div>
-        </div>
-
-        {!loading && !error && transactions.length > 0 && (
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            <div className="neo-card p-4">
-              <div className="text-xl font-bold" style={{ color: 'var(--accent)' }}>{transactions.length}</div>
-              <div className="text-[var(--text-muted)] text-xs mt-1">Total Orders</div>
-            </div>
-            <div className="neo-card p-4">
-              <div className="text-xl font-bold" style={{ color: 'var(--success)' }}>
-                {transactions.filter(t => t.state === 'RECEIPT_ISSUED' || t.state === 'PAYMENT_SUCCESS').length}
+    <>
+      {error && <ErrorState message={error} onRetry={load} inline />}
+      {refunds.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="text-sm font-semibold text-[var(--text-primary)]">Refunds to decide ({refunds.length})</h2>
+          {refunds.map(refund => (
+            <div key={refund.refund_id} className="neo-card p-4 flex items-center gap-4 flex-wrap">
+              <div className="flex-1 min-w-[220px]">
+                <p className="text-sm font-medium text-[var(--text-primary)]">
+                  {inr(refund.amount_inr)} · {refund.product_name}
+                  {refund.status === 'FAILED' && <span className="chip chip-danger ml-2">Failed, try again</span>}
+                </p>
+                <p className="text-xs text-[var(--text-secondary)] mt-1">{refund.reason || 'No reason given'}</p>
+                <p className="text-xs text-[var(--text-muted)] mt-1">{format(new Date(refund.created_at), 'd MMM yyyy, HH:mm')}</p>
               </div>
-              <div className="text-[var(--text-muted)] text-xs mt-1">Successful</div>
+              {canManage && (
+                <div className="flex gap-2">
+                  <button onClick={() => setDeciding({ refund, accept: false })} className="btn-ghost text-sm py-2 px-4">Decline</button>
+                  <button onClick={() => setDeciding({ refund, accept: true })} className="btn-trust text-sm py-2 px-4">Refund</button>
+                </div>
+              )}
             </div>
-            <div className="neo-card p-4">
-              <div className="text-xl font-bold" style={{ color: 'var(--warning)' }}>₹{revenue}</div>
-              <div className="text-[var(--text-muted)] text-xs mt-1">Revenue</div>
-            </div>
-          </div>
-        )}
+          ))}
+        </section>
+      )}
 
-        {loading ? (
-          <LoadingState message="Loading orders…" />
-        ) : error ? (
-          <ErrorState message={error} onRetry={loadOrders} />
-        ) : !isAuthenticated ? (
-          <EmptyState
-            message="Sign in as a merchant to view orders."
-            action={{ label: 'Sign in', href: '/auth?redirect=/merchant/orders' }}
-          />
-        ) : transactions.length === 0 ? (
-          <EmptyState
-            icon={<ShoppingBag size={32} />}
-            message="No orders yet. Orders will appear here when buyers purchase your products."
-          />
-        ) : (
-          <div className="space-y-2">
-            {transactions.map((txn, i) => (
-              <motion.div
-                key={txn.transaction_id}
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: i * 0.03 }}
-              >
-                <Link href={`/audit?txn=${txn.transaction_id}`} className="neo-card p-4 flex items-center gap-4 hover:bg-[var(--surface-soft)] transition-colors block">
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap mb-1">
-                      <span className={STATE_CHIPS[txn.state] || 'chip chip-neutral'} style={{ fontSize: 10 }}>
-                        {txn.state.replace(/_/g, ' ')}
-                      </span>
-                      {txn.amount_inr && (
-                        <span className="text-[var(--text-primary)] font-semibold text-sm">₹{txn.amount_inr}</span>
-                      )}
-                    </div>
-                    <p className="text-sm text-[var(--text-secondary)] truncate">{txn.buyer_intent}</p>
-                    <div className="flex gap-3 text-xs text-[var(--text-muted)] mt-1">
-                      {txn.product_name && <span>{txn.product_name}</span>}
-                      <span>{format(new Date(txn.created_at), 'MMM d, HH:mm')}</span>
-                    </div>
-                  </div>
-                </Link>
-              </motion.div>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
+      <OrderList
+        key={version} scope="sales" merchantId={store.merchant_id}
+        emptyMessage="No orders yet. They will appear here when an agent chooses your products."
+      />
+
+      {deciding && (
+        <DecisionDialog
+          {...deciding}
+          onClose={() => { setDeciding(null); load() }}
+          onDone={() => { setDeciding(null); load(); setVersion(v => v + 1) }}
+        />
+      )}
+    </>
+  )
+}
+
+function DecisionDialog({ refund, accept, onClose, onDone }: { refund: Refund; accept: boolean; onClose: () => void; onDone: () => void }) {
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault()
+    setBusy(true)
+    try {
+      await refundsApi.decide(refund.refund_id, accept, note)
+      toast.success(accept ? `${inr(refund.amount_inr)} refunded.` : 'Refund declined.')
+      onDone()
+    } catch (err) {
+      toast.error(extractErrorMessage(err, 'Could not save your decision.'))
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Dialog title={accept ? `Refund ${inr(refund.amount_inr)}?` : 'Decline this refund?'} onClose={onClose}>
+      <form onSubmit={submit} className="space-y-4">
+        <p className="text-sm text-[var(--text-secondary)]">
+          {accept ? 'The full amount goes back to the buyer. This cannot be undone.' : 'The buyer will see your note. This cannot be undone.'}
+        </p>
+        <label className="block text-sm text-[var(--text-secondary)]">
+          Note to the buyer{accept && ' (optional)'}
+          <textarea value={note} onChange={e => setNote(e.target.value)} required={!accept} maxLength={500} rows={3} className="neo-input text-sm mt-1.5" />
+        </label>
+        <button type="submit" disabled={busy} className="btn-primary w-full">
+          {busy ? 'Saving…' : accept ? `Refund ${inr(refund.amount_inr)}` : 'Decline refund'}
+        </button>
+      </form>
+    </Dialog>
   )
 }

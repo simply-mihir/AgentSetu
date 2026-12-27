@@ -16,6 +16,10 @@ os.environ["RAZORPAY_WEBHOOK_SECRET"] = "test_webhook_secret"
 os.environ["RAZORPAY_KEY_ID"] = "rzp_test_demo"
 os.environ["RAZORPAY_KEY_SECRET"] = "demo_secret"
 os.environ["OPENAI_API_KEY"] = "sk-demo"
+# A developer's .env may point these at hosted services. Tests must stay offline.
+os.environ["OPENAI_BASE_URL"] = ""
+os.environ["REDIS_URL"] = ""
+os.environ["SENTRY_DSN"] = ""
 os.environ["TESTING"] = "1"  # Phase 12: Disable rate limiting in tests
 
 import pytest

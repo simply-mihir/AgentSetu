@@ -3,16 +3,17 @@ Deterministic Policy Engine.
 The LLM may propose; this code approves.
 All money-movement decisions go through here — no exceptions.
 
-6-step gate (expanded in Phase 3):
-1. Product availability / stock
-2. Merchant active
-3. Merchant restricted category
-4. Buyer blocked merchant        ← Phase 3
-5. Buyer blocked category        ← Phase 3
-6. Amount vs product price
-7. Buyer daily limit             ← Phase 3
-8. Effective spend limit (min of merchant + buyer per-txn)
-9. Approval threshold
+Rules, in order (the first DENY wins):
+ 1. Product available and enough stock
+ 2. Merchant active
+ 3. Category not restricted by the merchant
+ 4. Merchant not blocked by the buyer
+ 5. Category not blocked by the buyer
+ 6. Amount equals unit price × quantity
+ 7. Within the buyer's daily limit
+ 8. Within the approval threshold (the lower of merchant and buyer). Approval
+    cannot override this.
+ 9. Above the auto-spend limit (the lower of merchant and buyer) needs approval
 """
 from dataclasses import dataclass, field
 from enum import Enum
@@ -30,8 +31,9 @@ class PolicyDecision(str, Enum):
 class BuyerPolicyContext:
     """Buyer-side policy data loaded from BuyerProfile (server-side only)."""
     per_transaction_auto_limit_inr: int | None = None
+    approval_threshold_inr: int | None = None
     daily_limit_inr: int | None = None
-    daily_spent_inr: int = 0  # sum of today's successful/pending txns
+    daily_spent_inr: int = 0  # paid today, plus links that can still be paid
     blocked_merchants: list[str] = field(default_factory=list)
     blocked_categories: list[str] = field(default_factory=list)
 
@@ -59,9 +61,8 @@ class PolicyEngine:
         buyer_limit_inr: int | None = None,
         is_approved: bool = False,
         buyer_context: BuyerPolicyContext | None = None,
+        quantity: int = 1,
     ) -> PolicyResult:
-        reason_codes = []
-
         # ── 1. Product availability ──────────────────────────────────────────
         if not product.availability:
             return PolicyResult(
@@ -75,6 +76,13 @@ class PolicyEngine:
                 decision=PolicyDecision.DENY,
                 reason_codes=["OUT_OF_STOCK"],
                 message="Product is out of stock."
+            )
+
+        if product.inventory_count < quantity:
+            return PolicyResult(
+                decision=PolicyDecision.DENY,
+                reason_codes=["INSUFFICIENT_STOCK"],
+                message=f"Only {product.inventory_count} left in stock."
             )
 
         # ── 2. Merchant active ───────────────────────────────────────────────
@@ -113,11 +121,12 @@ class PolicyEngine:
                 )
 
         # ── 6. Exact amount vs product price ─────────────────────────────────
-        if amount_inr != product.price_inr:
+        expected = product.price_inr * quantity
+        if amount_inr != expected:
             return PolicyResult(
                 decision=PolicyDecision.DENY,
                 reason_codes=["AMOUNT_MISMATCH"],
-                message=f"Requested amount ₹{amount_inr} does not match product price ₹{product.price_inr}."
+                message=f"Requested amount ₹{amount_inr} does not match product price ₹{expected}."
             )
 
         # ── 7. Buyer daily limit (Phase 3) ───────────────────────────────────
@@ -137,115 +146,40 @@ class PolicyEngine:
                     ),
                 )
 
-        # ── 8. Effective spend limit (min of merchant + buyer per-txn) ───────
-        merchant_limit = merchant.max_autonomous_spend_inr
-        # buyer_limit_inr (legacy param) or buyer_context.per_transaction_auto_limit_inr
-        effective_buyer_limit = buyer_limit_inr
-        if buyer_context and buyer_context.per_transaction_auto_limit_inr is not None:
-            effective_buyer_limit = buyer_context.per_transaction_auto_limit_inr
-        effective_limit = min(merchant_limit, effective_buyer_limit) if effective_buyer_limit else merchant_limit
-        approval_threshold = merchant.approval_threshold_inr
+        # ── 8. Hard ceiling — approval cannot override it ────────────────────
+        buyer_limit = buyer_limit_inr
+        threshold = merchant.approval_threshold_inr
+        if buyer_context:
+            if buyer_context.per_transaction_auto_limit_inr is not None:
+                buyer_limit = buyer_context.per_transaction_auto_limit_inr
+            if buyer_context.approval_threshold_inr is not None:
+                threshold = min(threshold, buyer_context.approval_threshold_inr)
+        # A limit of 0 is a real limit ("always ask me"), not a missing one.
+        auto_limit = merchant.max_autonomous_spend_inr
+        if buyer_limit is not None:
+            auto_limit = min(auto_limit, buyer_limit)
 
-        # ── 9. Over effective limit — DENY without explicit approval ─────────
-        if amount_inr > effective_limit and not is_approved:
-            reason_codes.append("OVER_LIMIT")
-            # L4 FIX: Removed dead `or is_approved` — is_approved is always False here
-            if amount_inr <= approval_threshold:
-                return PolicyResult(
-                    decision=PolicyDecision.NEEDS_APPROVAL,
-                    reason_codes=["NEEDS_APPROVAL", "OVER_AUTO_LIMIT"],
-                    effective_limit_inr=effective_limit,
-                    requires_approval_above=effective_limit,
-                    message=f"Amount ₹{amount_inr} exceeds autonomous limit ₹{effective_limit}. Buyer approval required."
-                )
-            else:
-                return PolicyResult(
-                    decision=PolicyDecision.DENY,
-                    reason_codes=["OVER_LIMIT", "EXCEEDS_APPROVAL_THRESHOLD"],
-                    effective_limit_inr=effective_limit,
-                    message=f"Amount ₹{amount_inr} exceeds approval threshold ₹{approval_threshold}."
-                )
+        if amount_inr > auto_limit and amount_inr > threshold:
+            return PolicyResult(
+                decision=PolicyDecision.DENY,
+                reason_codes=["OVER_LIMIT", "EXCEEDS_APPROVAL_THRESHOLD"],
+                effective_limit_inr=threshold,
+                message=f"Amount ₹{amount_inr} exceeds approval threshold ₹{threshold}."
+            )
 
-        # ── 10. Needs approval (within threshold but above auto limit) ───────
-        if amount_inr > merchant.max_autonomous_spend_inr and not is_approved:
+        # ── 9. Above the auto limit — needs explicit approval ────────────────
+        if amount_inr > auto_limit and not is_approved:
             return PolicyResult(
                 decision=PolicyDecision.NEEDS_APPROVAL,
                 reason_codes=["NEEDS_APPROVAL", "OVER_AUTO_LIMIT"],
-                effective_limit_inr=merchant.max_autonomous_spend_inr,
-                requires_approval_above=merchant.max_autonomous_spend_inr,
-                message=f"Amount ₹{amount_inr} requires explicit buyer approval."
+                effective_limit_inr=auto_limit,
+                requires_approval_above=auto_limit,
+                message=f"Amount ₹{amount_inr} exceeds autonomous limit ₹{auto_limit}. Buyer approval required."
             )
-
-        # ── 11. All checks passed ────────────────────────────────────────────
-        reason_codes.append("WITHIN_SPEND_CAP")
-        reason_codes.append("CATEGORY_ALLOWED")
-        if is_approved:
-            reason_codes.append("BUYER_APPROVED")
-
-        return PolicyResult(
-            decision=PolicyDecision.ALLOW,
-            reason_codes=reason_codes,
-            effective_limit_inr=effective_limit,
-            message="Transaction authorized."
-        )
-
-    def evaluate_by_values(
-        self,
-        amount_inr: int,
-        merchant_max_auto_spend: int,
-        merchant_approval_threshold: int,
-        restricted_categories: list[str],
-        product_category: str,
-        product_available: bool,
-        inventory_count: int,
-        buyer_limit_inr: int | None = None,
-        is_approved: bool = False,
-    ) -> PolicyResult:
-        """Evaluate policy without DB models (for API-level checks)."""
-
-        if not product_available:
-            return PolicyResult(
-                decision=PolicyDecision.DENY,
-                reason_codes=["PRODUCT_UNAVAILABLE"],
-                message="Product is not available."
-            )
-
-        if inventory_count <= 0:
-            return PolicyResult(
-                decision=PolicyDecision.DENY,
-                reason_codes=["OUT_OF_STOCK"],
-                message="Product is out of stock."
-            )
-
-        if product_category.lower() in [r.lower() for r in restricted_categories]:
-            return PolicyResult(
-                decision=PolicyDecision.DENY,
-                reason_codes=["RESTRICTED_CATEGORY"],
-                message=f"Category '{product_category}' is restricted."
-            )
-
-        effective_limit = min(merchant_max_auto_spend, buyer_limit_inr) if buyer_limit_inr else merchant_max_auto_spend
-
-        if amount_inr > effective_limit and not is_approved:
-            if amount_inr <= merchant_approval_threshold:
-                return PolicyResult(
-                    decision=PolicyDecision.NEEDS_APPROVAL,
-                    reason_codes=["NEEDS_APPROVAL", "OVER_AUTO_LIMIT"],
-                    effective_limit_inr=effective_limit,
-                    requires_approval_above=effective_limit,
-                    message=f"Amount ₹{amount_inr} exceeds autonomous limit ₹{effective_limit}. Approval required."
-                )
-            else:
-                return PolicyResult(
-                    decision=PolicyDecision.DENY,
-                    reason_codes=["OVER_LIMIT", "EXCEEDS_APPROVAL_THRESHOLD"],
-                    effective_limit_inr=effective_limit,
-                    message=f"Amount ₹{amount_inr} exceeds approval threshold ₹{merchant_approval_threshold}."
-                )
 
         return PolicyResult(
             decision=PolicyDecision.ALLOW,
             reason_codes=["WITHIN_SPEND_CAP", "CATEGORY_ALLOWED"] + (["BUYER_APPROVED"] if is_approved else []),
-            effective_limit_inr=effective_limit,
+            effective_limit_inr=auto_limit,
             message="Transaction authorized."
         )

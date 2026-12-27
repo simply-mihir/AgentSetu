@@ -1,15 +1,14 @@
 'use client'
 
 import Link from 'next/link'
-import { ShoppingBag, Store, FileText, LogOut, User } from 'lucide-react'
+import { ShoppingBag, Package, Store, FileText, LogOut, User } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
 
-interface Props {
-  active: 'buyer' | 'merchant' | 'audit'
-}
+export type NavKey = 'buyer' | 'orders' | 'merchant' | 'audit' | 'settings'
 
 const navItems = [
-  { href: '/buyer', label: 'Buyer', icon: ShoppingBag, key: 'buyer' },
+  { href: '/buyer', label: 'Shop', icon: ShoppingBag, key: 'buyer' },
+  { href: '/buyer/orders', label: 'Orders', icon: Package, key: 'orders' },
   { href: '/merchant', label: 'Merchant', icon: Store, key: 'merchant' },
   { href: '/audit', label: 'Audit', icon: FileText, key: 'audit' },
 ]
@@ -22,16 +21,17 @@ const ROLE_LABELS: Record<string, string> = {
   PLATFORM_ADMIN: 'Platform',
 }
 
-export default function Nav({ active }: Props) {
+export default function Nav({ active }: { active: NavKey }) {
   const { user, isAuthenticated, isDemoMode, logout } = useAuth()
+  const items = navItems.filter(item => item.key !== 'merchant' || user?.role !== 'BUYER')
 
   return (
     <>
       {/* Demo mode banner */}
       {isDemoMode && (
         <div className="sticky top-0 z-[60] bg-gradient-to-r from-[var(--sea-green)] to-[var(--mint)] text-white text-center text-xs py-1.5 px-4 flex items-center justify-center gap-3">
-          <span>🎮 Demo Mode — one-time access</span>
-          <Link href="/auth" className="underline font-semibold">Sign up for full access →</Link>
+          <span>🎮 Demo mode</span>
+          <Link href="/auth?mode=signup" className="underline font-semibold">Create a free account →</Link>
         </div>
       )}
     <nav className="sticky top-0 z-50 bg-[var(--bg)]/80 backdrop-blur-xl border-b border-[var(--border)] px-4 lg:px-6 py-3">
@@ -51,14 +51,16 @@ export default function Nav({ active }: Props) {
 
         {/* Nav items */}
         <div className="flex items-center gap-1">
-          {navItems.map(item => {
+          {items.map(item => {
             const Icon = item.icon
             const isActive = active === item.key
             return (
               <Link
                 key={item.key}
                 href={item.href}
-                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-medium transition-all duration-200 ${
+                aria-label={item.label}
+                aria-current={isActive ? 'page' : undefined}
+                className={`flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-xl text-sm font-medium transition-all duration-200 ${
                   isActive
                     ? 'bg-[var(--accent-soft)] text-[var(--accent)] shadow-sm'
                     : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-soft)]'
@@ -71,14 +73,14 @@ export default function Nav({ active }: Props) {
           })}
 
           {/* Auth section */}
-          <div className="ml-3 pl-3 border-l border-[var(--border)] flex items-center gap-2">
+          <div className="ml-1 pl-1 sm:ml-3 sm:pl-3 border-l border-[var(--border)] flex items-center gap-2">
             {isAuthenticated && user ? (
               <>
-                <div className="hidden sm:flex items-center gap-2 text-xs">
+                <Link href="/settings" title="Settings" aria-label="Settings" className="flex items-center gap-2 text-xs rounded-xl px-1.5 py-1 hover:bg-[var(--surface-soft)]">
                   <div className="w-7 h-7 rounded-full bg-gradient-to-br from-[var(--green-200)] to-[var(--teal-200)] flex items-center justify-center">
                     <User size={12} className="text-[var(--accent)]" />
                   </div>
-                  <div className="flex flex-col">
+                  <div className="hidden sm:flex flex-col">
                     <span className="text-[var(--text-primary)] font-medium text-xs max-w-[100px] truncate leading-tight">
                       {user.display_name}
                     </span>
@@ -86,11 +88,12 @@ export default function Nav({ active }: Props) {
                       {ROLE_LABELS[user.role] || user.role}
                     </span>
                   </div>
-                </div>
+                </Link>
                 <button
                   onClick={logout}
                   className="flex items-center gap-1 px-2 py-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--danger)] hover:bg-[var(--danger-bg)] transition-all text-xs"
                   title="Sign out"
+                  aria-label="Sign out"
                 >
                   <LogOut size={13} />
                 </button>

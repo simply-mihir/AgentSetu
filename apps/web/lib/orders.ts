@@ -1,0 +1,50 @@
+/** Shared labels and formatting for orders, used by every page that shows one. */
+
+export const ORDER_STATES: Record<string, { label: string; chip: string }> = {
+  DRAFT: { label: 'Draft', chip: 'chip chip-neutral' },
+  PENDING_APPROVAL: { label: 'Not paid yet', chip: 'chip chip-warning' },
+  APPROVED: { label: 'Approved', chip: 'chip chip-mint' },
+  PAYMENT_LINK_CREATED: { label: 'Awaiting payment', chip: 'chip chip-mint' },
+  PAYMENT_SUCCESS: { label: 'Paid', chip: 'chip chip-success' },
+  PAYMENT_FAILED: { label: 'Payment failed', chip: 'chip chip-danger' },
+  PAYMENT_UNKNOWN: { label: 'Payment unclear', chip: 'chip chip-warning' },
+  VERIFIED_SUCCESS: { label: 'Paid', chip: 'chip chip-success' },
+  VERIFIED_FAILED: { label: 'Payment failed', chip: 'chip chip-danger' },
+  RECEIPT_ISSUED: { label: 'Paid', chip: 'chip chip-success' },
+  RECOVERY_PROPOSED: { label: 'Link closed', chip: 'chip chip-warning' },
+  CANCELLED: { label: 'Cancelled', chip: 'chip chip-danger' },
+}
+
+export const REFUND_STATES: Record<string, { label: string; chip: string }> = {
+  REQUESTED: { label: 'Refund requested', chip: 'chip chip-warning' },
+  PROCESSED: { label: 'Refunded', chip: 'chip chip-info' },
+  REJECTED: { label: 'Refund declined', chip: 'chip chip-danger' },
+  FAILED: { label: 'Refund failed', chip: 'chip chip-danger' },
+}
+
+export const UNPAID_STATES = ['DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'PAYMENT_LINK_CREATED']
+export const REORDER_STATES = ['RECEIPT_ISSUED', 'RECOVERY_PROPOSED', 'CANCELLED', 'PAYMENT_FAILED']
+
+/** States offered in filter menus, without the ones an order only passes through. */
+export const FILTER_STATES = [
+  'RECEIPT_ISSUED', 'PAYMENT_LINK_CREATED', 'PENDING_APPROVAL', 'APPROVED',
+  'DRAFT', 'PAYMENT_UNKNOWN', 'RECOVERY_PROPOSED', 'CANCELLED',
+]
+
+export const orderState = (state: string) =>
+  ORDER_STATES[state] || { label: state.replace(/_/g, ' ').toLowerCase(), chip: 'chip chip-neutral' }
+
+export const inr = (amount: number | null | undefined) =>
+  amount == null ? '—' : `₹${amount.toLocaleString('en-IN')}`
+
+export const deliveryText = (min?: number, max?: number) => {
+  if (min == null || max == null) return '—'
+  if (max === 0) return 'Same day'
+  return min === max ? `${max} day${max === 1 ? '' : 's'}` : `${min}–${max} days`
+}
+
+export const returnText = (policy?: string | null) => {
+  if (!policy) return '—'
+  const days = policy.match(/^(\d+)[_ -]?days?$/i)?.[1]
+  return days ? `${days}-day returns` : policy.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase())
+}
