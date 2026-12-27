@@ -3,7 +3,7 @@
 ## Prerequisites
 
 - Python 3.12+
-- Node.js 18.17+ (for the web app)
+- Node.js 20.9+ (for the web app)
 - Optional: Razorpay test keys ([dashboard.razorpay.com/app/keys](https://dashboard.razorpay.com/app/keys)). Without them, demo payments are simulated
 - Optional: an OpenAI-compatible key. Without it, built-in rules parse requests
 

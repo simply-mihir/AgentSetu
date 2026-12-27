@@ -44,16 +44,15 @@ function ReceiptContent() {
 
   const load = useCallback(() => {
     if (!txnId || !user) return
-    setError(null)
     paymentsApi.getReceipt(txnId)
-      .then(setData)
+      .then(receipt => { setError(null); setData(receipt) })
       .catch(err => setError(extractErrorMessage(err, 'Could not load this receipt.')))
   }, [txnId, user])
 
   useEffect(load, [load])
 
   if (!txnId) return <EmptyState message="Choose an order to see its receipt." action={{ label: 'Your orders', href: '/buyer/orders' }} />
-  if (error) return <ErrorState message={error} onRetry={load} />
+  if (error) return <ErrorState message={error} onRetry={() => { setError(null); load() }} />
   if (!data) return <LoadingState message="Loading receipt…" />
 
   const { receipt, receipt_hash, refund, audit_trail } = data

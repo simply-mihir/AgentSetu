@@ -22,6 +22,7 @@ const DEMO_KEY = 'agentsetu_demo_active'
 export const SESSION_KEYS = [TOKEN_KEY, REFRESH_KEY, USER_KEY, DEMO_KEY]
 
 export function loadSession(): Session | null {
+  if (typeof window === 'undefined') return null
   try {
     const token = localStorage.getItem(TOKEN_KEY)
     const user = JSON.parse(localStorage.getItem(USER_KEY) || 'null')

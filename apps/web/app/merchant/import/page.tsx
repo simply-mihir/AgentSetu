@@ -82,6 +82,7 @@ export default function ImportPage() {
 
   return (
     <div className="min-h-screen flex flex-col relative">
+      <title>Import catalog · AgentSetu</title>
       <AmbientBackground variant="subtle" />
       <Nav active="merchant" />
 

@@ -26,17 +26,16 @@ function Orders({ store }: { store: Merchant }) {
   const canManage = store.role !== 'OPERATOR'
 
   const load = useCallback(() => {
-    setError(null)
     // Failed refunds are listed too, because they can be tried again.
     refundsApi.list({ merchant_id: store.merchant_id })
-      .then(all => setRefunds(all.filter(r => r.status === 'REQUESTED' || r.status === 'FAILED')))
+      .then(all => { setError(null); setRefunds(all.filter(r => r.status === 'REQUESTED' || r.status === 'FAILED')) })
       .catch(err => setError(extractErrorMessage(err, 'Could not load refund requests.')))
   }, [store.merchant_id])
   useEffect(load, [load])
 
   return (
     <>
-      {error && <ErrorState message={error} onRetry={load} inline />}
+      {error && <ErrorState message={error} onRetry={() => { setError(null); load() }} inline />}
       {refunds.length > 0 && (
         <section className="space-y-2">
           <h2 className="text-sm font-semibold text-[var(--text-primary)]">Refunds to decide ({refunds.length})</h2>

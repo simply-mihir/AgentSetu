@@ -34,15 +34,14 @@ function SpendingRules() {
   const [saving, setSaving] = useState(false)
 
   const load = useCallback(() => {
-    setError(null)
-    buyerApi.getPolicy().then(setPolicy)
+    buyerApi.getPolicy().then(next => { setError(null); setPolicy(next) })
       .catch(err => setError(extractErrorMessage(err, 'Could not load your limits.')))
     discoveryApi.categories().then(setCategories).catch(() => {})
     merchantsApi.list().then(setMerchants).catch(() => {})
   }, [])
   useEffect(load, [load])
 
-  if (error) return <ErrorState message={error} onRetry={load} />
+  if (error) return <ErrorState message={error} onRetry={() => { setError(null); load() }} />
   if (!policy) return <LoadingState message="" rows={2} />
 
   const save = async (event: React.FormEvent) => {

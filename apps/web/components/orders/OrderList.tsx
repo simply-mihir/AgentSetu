@@ -28,8 +28,7 @@ export default function OrderList({ scope, merchantId, emptyMessage, emptyAction
   const [page, setPage] = useState(0)
   const [version, setVersion] = useState(0)
   const [data, setData] = useState<{ items: Transaction[]; total: number } | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [answer, setAnswer] = useState<{ request: string; error?: string } | null>(null)
   const [exporting, setExporting] = useState(false)
   const [open, setOpen] = useState<string | null>(null)
 
@@ -39,21 +38,31 @@ export default function OrderList({ scope, merchantId, emptyMessage, emptyAction
     const timer = setTimeout(() => { setQ(search.trim()); setPage(0) }, 300)
     return () => clearTimeout(timer)
   }, [search])
-  useEffect(() => { setPage(0); setOpen(null) }, [scope, merchantId])
+
+  // Start again at the first page when the list shows other orders.
+  const source = JSON.stringify([scope, merchantId])
+  const [shownSource, setShownSource] = useState(source)
+  if (source !== shownSource) {
+    setShownSource(source)
+    setPage(0)
+    setOpen(null)
+  }
+
+  // An answer counts only for the request it belongs to; until then the list is loading.
+  const request = JSON.stringify([scope, merchantId, q, state, page, version])
+  const loading = answer?.request !== request
+  const error = loading ? undefined : answer.error
 
   useEffect(() => {
     let current = true // ignore answers to an older search
-    setLoading(true)
-    setError(null)
     transactionsApi.list({
       scope, merchant_id: merchantId, q: q || undefined, state: state || undefined,
       limit: PAGE_SIZE, offset: page * PAGE_SIZE,
     })
-      .then(result => { if (current) setData(result) })
-      .catch(err => { if (current) setError(extractErrorMessage(err, 'Could not load orders.')) })
-      .finally(() => { if (current) setLoading(false) })
+      .then(result => { if (current) { setData(result); setAnswer({ request }) } })
+      .catch(err => { if (current) setAnswer({ request, error: extractErrorMessage(err, 'Could not load orders.') }) })
     return () => { current = false }
-  }, [scope, merchantId, q, state, page, version])
+  }, [scope, merchantId, q, state, page, request])
 
   const exportCsv = async () => {
     const query: TransactionQuery = { scope, merchant_id: merchantId, q: q || undefined, state: state || undefined }

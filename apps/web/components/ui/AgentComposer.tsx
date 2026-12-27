@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useSyncExternalStore } from 'react'
 import toast from 'react-hot-toast'
 import { Send, Mic } from 'lucide-react'
 
@@ -39,6 +39,9 @@ const DEFAULT_QUICK_ACTIONS: QuickAction[] = [
   { emoji: '🔍', label: 'Compare merchants', text: 'Compare USB-C cables across merchants' },
 ]
 
+const subscribeNever = () => () => {}
+const hasSpeechRecognition = () => 'SpeechRecognition' in window || 'webkitSpeechRecognition' in window
+
 export default function AgentComposer({
   onSubmit,
   quickActions = DEFAULT_QUICK_ACTIONS,
@@ -51,14 +54,11 @@ export default function AgentComposer({
 }: AgentComposerProps) {
   const [input, setInput] = useState('')
   const inputRef = useRef<HTMLTextAreaElement>(null)
-  const [canListen, setCanListen] = useState(false)
+  const canListen = useSyncExternalStore(subscribeNever, hasSpeechRecognition, () => false)
   const [listening, setListening] = useState(false)
   const recognition = useRef<SpeechRecognition | null>(null)
 
-  useEffect(() => {
-    setCanListen('SpeechRecognition' in window || 'webkitSpeechRecognition' in window)
-    return () => recognition.current?.stop()
-  }, [])
+  useEffect(() => () => recognition.current?.stop(), [])
 
   // Fit the box to its text, including text that voice input or a reset puts there.
   useEffect(() => {

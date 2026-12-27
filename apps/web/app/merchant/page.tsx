@@ -40,8 +40,7 @@ function Dashboard({ store, reload }: { store: Merchant; reload: () => void }) {
   const query = `?id=${encodeURIComponent(store.merchant_id)}`
 
   const load = useCallback(() => {
-    setError(null)
-    analyticsApi.overview(store.merchant_id).then(setOverview)
+    analyticsApi.overview(store.merchant_id).then(next => { setError(null); setOverview(next) })
       .catch(err => setError(extractErrorMessage(err, 'Could not load your numbers.')))
   }, [store.merchant_id])
   useEffect(load, [load, store.is_active])
@@ -101,7 +100,7 @@ function Dashboard({ store, reload }: { store: Merchant; reload: () => void }) {
         </Link>
       )}
 
-      {error ? <ErrorState message={error} onRetry={load} /> : (
+      {error ? <ErrorState message={error} onRetry={() => { setError(null); load() }} /> : (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           {(stats || Array.from({ length: 4 }, () => null)).map((stat, i) => stat ? (
             <div key={stat[0]} className="neo-card p-4">

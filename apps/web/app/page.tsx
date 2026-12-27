@@ -229,6 +229,7 @@ export default function Home() {
 
   return (
     <div className="min-h-screen relative overflow-x-hidden">
+      <title>AgentSetu — Agentic Commerce Infrastructure</title>
       <AmbientBackground variant="hero" />
 
       {/* ═══ STICKY NAV ═══ */}
