@@ -31,14 +31,16 @@ export default function MerchantCard({ product, rank, isBest, disabled, policy, 
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: rank * 0.06 }}
-      className={`neo-card p-5 ${isBest ? 'border-[var(--success)]/25 bg-[var(--success-bg)]' : ''} ${disabled ? 'opacity-60' : ''} transition-all`}
+      className={`neo-card p-5 ${isBest && !product._loose ? 'border-[var(--success)]/25 bg-[var(--success-bg)]' : ''} ${disabled ? 'opacity-60' : ''} transition-all`}
     >
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
         <RemoteImage src={product.image_url} className="w-16 h-16 sm:w-20 sm:h-20" />
         <div className="flex-1 min-w-0 w-full">
           {/* Header */}
           <div className="flex items-center gap-2 flex-wrap mb-1.5">
-            {isBest && <span className="chip chip-success text-[10px]">Best Match</span>}
+            {isBest && (product._loose
+              ? <span className="chip chip-warning text-[10px]">Closest option</span>
+              : <span className="chip chip-success text-[10px]">Best Match</span>)}
             {rank === 1 && !isBest && <span className="chip chip-mint text-[10px]">Runner Up</span>}
             <span className="text-xs text-[var(--text-muted)]">{product.merchant_name}</span>
           </div>
