@@ -305,6 +305,7 @@ export default function AuthPage() {
         <Loader2 className="animate-spin text-[var(--accent)]" size={24} />
       </div>
     }>
+      <title>AgentSetu — Agentic Commerce Infrastructure</title>
       <AuthForm />
     </Suspense>
   )

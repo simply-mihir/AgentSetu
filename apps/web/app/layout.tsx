@@ -5,7 +5,7 @@ import { AuthProvider } from '@/lib/auth'
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary'
 
 export const metadata: Metadata = {
-  title: 'AgentSetu — Agentic Commerce Infrastructure',
+  // Each page renders its own <title>. One here would be a second title and win over it.
   description: 'The authorization and interoperability layer for agentic commerce. Make Razorpay merchants machine-readable, discoverable, and safely transactable by AI agents.',
 }
 
@@ -15,7 +15,7 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="en">
+    <html lang="en" data-scroll-behavior="smooth">
       <body>
         <ErrorBoundary>
           <AuthProvider>

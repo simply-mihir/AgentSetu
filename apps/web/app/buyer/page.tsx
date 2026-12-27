@@ -92,23 +92,15 @@ function BuyerContent() {
 
   useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [messages, step])
 
-  useEffect(() => { document.title = 'Shop · AgentSetu' }, [])
-
   const refreshPolicy = () => { buyerApi.getPolicy().then(setPolicy).catch(() => {}) }
 
   const say = (role: 'user' | 'agent', content: string, card?: Card) =>
     setMessages(prev => [...prev, { id: nextId.current++, role, content, card }])
 
-  // Start from a link: a request typed on the landing page, or an order to continue.
-  useEffect(() => {
-    if (!user || started.current) return
-    started.current = true
-    refreshPolicy()
-    if (initialIntent || resumeTxn) window.history.replaceState(null, '', '/buyer') // reloading must not repeat it
-    if (resumeTxn) resume(resumeTxn)
-    else if (initialIntent) handleSubmit(initialIntent)
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user])
+  const askApproval = (txn: string, order: PendingOrder, canGoBack = true) => {
+    say('agent', `Please review this ${inr(order.amount_inr)} purchase.`, { type: 'approval', txn, order, canGoBack })
+    setStep('approving')
+  }
 
   const handleSubmit = async (query: string) => {
     say('user', query)
@@ -173,10 +165,17 @@ function BuyerContent() {
     }
   }
 
-  const askApproval = (txn: string, order: PendingOrder, canGoBack = true) => {
-    say('agent', `Please review this ${inr(order.amount_inr)} purchase.`, { type: 'approval', txn, order, canGoBack })
-    setStep('approving')
-  }
+  // Start from a link: a request typed on the landing page, or an order to continue.
+  useEffect(() => {
+    if (!user || started.current) return
+    started.current = true
+    refreshPolicy()
+    if (initialIntent || resumeTxn) window.history.replaceState(null, '', '/buyer') // reloading must not repeat it
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- runs once, to start the chat the link asks for
+    if (resumeTxn) resume(resumeTxn)
+    else if (initialIntent) handleSubmit(initialIntent)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user])
 
   const handleSelect = async (txn: string, product: Product, quantity: number) => {
     setStep('checking')
@@ -577,6 +576,7 @@ export default function BuyerPage() {
         <Loader2 className="animate-spin text-[var(--accent)]" size={24} />
       </div>
     }>
+      <title>Shop · AgentSetu</title>
       <BuyerContent />
     </Suspense>
   )

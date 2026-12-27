@@ -25,13 +25,18 @@ export default function SalesChart({ merchantId }: { merchantId: string }) {
 
   useEffect(() => {
     let current = true
-    setError(null)
-    setHovered(null)
     analyticsApi.timeseries(merchantId, days)
       .then(result => { if (current) setData(result) })
       .catch(err => { if (current) setError(extractErrorMessage(err, 'Could not load sales.')) })
     return () => { current = false }
   }, [merchantId, days])
+
+  const choose = (range: number) => {
+    if (range === days) return
+    setDays(range)
+    setError(null)
+    setHovered(null)
+  }
 
   const series = data?.series ?? []
   const max = niceMax(Math.max(0, ...series.map(d => d.revenue_inr)))
@@ -48,7 +53,7 @@ export default function SalesChart({ merchantId }: { merchantId: string }) {
         <div className="flex gap-1" role="group" aria-label="Period">
           {RANGES.map(range => (
             <button
-              key={range} onClick={() => setDays(range)} aria-pressed={days === range}
+              key={range} onClick={() => choose(range)} aria-pressed={days === range}
               className={`text-xs px-3 py-1.5 rounded-lg ${days === range
                 ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-semibold' : 'text-[var(--text-muted)] hover:bg-[var(--surface-soft)]'}`}
             >

@@ -300,7 +300,7 @@ After deploying both backend and frontend, open browser devtools → Network. An
 The `.github/workflows/ci.yml` is already on GitHub (pushed in the latest commit). It runs:
 
 - **Backend:** ruff lint, mypy type check, unit + integration + security tests (41 total)
-- **Frontend:** tsc, next lint, next build
+- **Frontend:** tsc, ESLint, next build
 
 Tests run in demo mode against in-memory SQLite — no external services or secrets needed in CI.
 

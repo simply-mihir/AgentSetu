@@ -1,6 +1,6 @@
 'use client'
 
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { authApi, setSessionExpiredHandler, type TokenResponse } from './api'
 import { SESSION_KEYS, clearSession, loadSession, saveSession, type AuthUser, type Session } from './session'
@@ -33,19 +33,24 @@ export function useAuth(): AuthContextType {
 const DEMO_USED_KEY = 'agentsetu_demo_used'
 const PUBLIC_ROUTES = ['/', '/auth']
 
+function demoUnused(): boolean {
+  try { return typeof window === 'undefined' || !localStorage.getItem(DEMO_USED_KEY) } catch { return true }
+}
+
+const subscribeNever = () => () => {}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<Session | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [demoAvailable, setDemoAvailable] = useState(true)
+  // The server cannot see localStorage, so the first render must look signed out in the browser too.
+  const loading = useSyncExternalStore(subscribeNever, () => false, () => true)
+  const [storedSession, setSession] = useState(loadSession)
+  const [storedDemoAvailable, setDemoAvailable] = useState(demoUnused)
+  const session = loading ? null : storedSession
+  const demoAvailable = loading || storedDemoAvailable
   const router = useRouter()
   const pathname = usePathname()
   const leaving = useRef(false) // already navigating away, so don't also redirect to sign-in
 
   useEffect(() => {
-    setSession(loadSession())
-    try { setDemoAvailable(!localStorage.getItem(DEMO_USED_KEY)) } catch {}
-    setLoading(false)
-
     // Follow sign-ins and sign-outs that happen in other tabs.
     const sync = (event: StorageEvent) => {
       if (event.key === null || SESSION_KEYS.includes(event.key)) setSession(loadSession())

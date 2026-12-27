@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, type ReactNode } from 'react'
+import { type ReactNode } from 'react'
 import Link from 'next/link'
 import { ArrowLeft } from 'lucide-react'
 import Nav, { type NavKey } from './Nav'
@@ -20,10 +20,9 @@ interface Props {
 
 /** Navigation, page heading and content column shared by every signed-in page. */
 export default function AppShell({ active, title, subtitle, back, actions, width = 'medium', children }: Props) {
-  useEffect(() => { document.title = `${title} · AgentSetu` }, [title])
-
   return (
     <div className="min-h-screen flex flex-col relative">
+      <title>{`${title} · AgentSetu`}</title>
       <AmbientBackground variant="subtle" />
       <Nav active={active} />
       <main className={`${WIDTHS[width]} mx-auto w-full px-4 py-6 space-y-6 relative z-10`}>

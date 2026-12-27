@@ -18,7 +18,7 @@
   <p>
     <img src="https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white">
     <img src="https://img.shields.io/badge/Python-3.12-3776AB?style=flat-square&logo=python&logoColor=white">
-    <img src="https://img.shields.io/badge/Next.js-14-000000?style=flat-square&logo=nextdotjs&logoColor=white">
+    <img src="https://img.shields.io/badge/Next.js-16-000000?style=flat-square&logo=nextdotjs&logoColor=white">
     <img src="https://img.shields.io/badge/SQLModel-SQLAlchemy_2.x-red?style=flat-square">
     <img src="https://img.shields.io/badge/Alembic-Migrations-orange?style=flat-square">
     <img src="https://img.shields.io/badge/Razorpay-SDK-02042B?style=flat-square&logo=razorpay&logoColor=white">
@@ -800,7 +800,7 @@ There is no deployment step. See [DEPLOY.md](DEPLOY.md).
 
 ## 9. Quick Start — Local Development
 
-You need Python 3.12+ and Node.js 18.17+. No API keys are needed: demo mode seeds three merchants and simulates payments.
+You need Python 3.12+ and Node.js 20.9+. No API keys are needed: demo mode seeds three merchants and simulates payments.
 
 ```bash
 git clone https://github.com/simply-mihir/AgentSetu.git
@@ -853,7 +853,7 @@ The concurrency tests use SQLite by default. To test real row locks, point them 
 CONCURRENCY_DATABASE_URL=postgresql://user:pass@localhost:5432/scratch pytest ../../tests/integration/test_concurrency.py
 ```
 
-Web app checks, from `apps/web`: `npx tsc --noEmit`, `npm run lint`, `npm run build`.
+Web app checks, from `apps/web`: `npx next typegen && npx tsc --noEmit`, `npm run lint`, `npm run build`.
 
 ---
 
@@ -863,7 +863,7 @@ Web app checks, from `apps/web`: `npx tsc --noEmit`, `npm run lint`, `npm run bu
 AgentSetu/
 ├── start.sh                    # Runs the API and the web app
 ├── docker-compose.yml          # API, PostgreSQL and Redis
-├── apps/web/                   # Next.js 14 + Tailwind + Three.js
+├── apps/web/                   # Next.js 16 + Tailwind + Three.js
 │   ├── app/                    # Pages: buyer, orders, receipt, payment, merchant, audit, settings, auth
 │   ├── components/             # ui, buyer, orders, merchant, audit, agent, landing
 │   └── lib/                    # API client, session, auth context, order helpers

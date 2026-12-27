@@ -22,16 +22,15 @@ export default function PaymentStatus({ transactionId, onSettled }: Props) {
   const [busy, setBusy] = useState(false)
   const settled = useRef(false)
   const notify = useRef(onSettled)
-  notify.current = onSettled
+  useEffect(() => { notify.current = onSettled }, [onSettled])
 
-  const load = useCallback(async () => {
-    const next = await transactionsApi.get(transactionId)
+  const load = useCallback(() => transactionsApi.get(transactionId).then(next => {
     setOrder(next)
     if (!UNPAID_STATES.includes(next.state) && next.state !== 'PAYMENT_UNKNOWN' && !settled.current) {
       settled.current = true
       notify.current?.(next.state)
     }
-  }, [transactionId])
+  }), [transactionId])
 
   // Reads our own database, which the payment webhook updates.
   useEffect(() => {

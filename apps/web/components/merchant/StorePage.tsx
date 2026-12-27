@@ -35,8 +35,7 @@ function StoreContent({ children }: Props) {
 
   const load = useCallback(() => {
     if (!user || isBuyer) return
-    setError(null)
-    merchantsApi.mine().then(setStores)
+    merchantsApi.mine().then(next => { setError(null); setStores(next) })
       .catch(err => setError(extractErrorMessage(err, 'Could not load your stores.')))
   }, [user, isBuyer])
   useEffect(load, [load])
@@ -50,7 +49,7 @@ function StoreContent({ children }: Props) {
       />
     )
   }
-  if (error) return <ErrorState message={error} onRetry={load} />
+  if (error) return <ErrorState message={error} onRetry={() => { setError(null); load() }} />
   if (!stores) return <LoadingState message="Loading your stores…" />
   if (!stores.length) {
     return (

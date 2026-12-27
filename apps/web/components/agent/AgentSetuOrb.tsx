@@ -312,6 +312,7 @@ export default function AgentSetuOrb({
       <Canvas
         camera={{ position: [0, 0, 5.5], fov: 40 }}
         gl={{ antialias: true, alpha: true }}
+        resize={{ offsetSize: true }} // the pages scale the orb in, which must not count as its size
         onCreated={({ gl }) => {
           gl.setClearColor(0x000000, 0)
           gl.toneMapping = THREE.ACESFilmicToneMapping

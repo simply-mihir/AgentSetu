@@ -26,13 +26,12 @@ function Products({ store }: { store: Merchant }) {
   const canManage = store.role !== 'OPERATOR'
 
   const load = useCallback(() => {
-    setError(null)
-    merchantsApi.get(store.merchant_id).then(m => setProducts(m.products || []))
+    merchantsApi.get(store.merchant_id).then(m => { setError(null); setProducts(m.products || []) })
       .catch(err => setError(extractErrorMessage(err, 'Could not load products.')))
   }, [store.merchant_id])
   useEffect(load, [load])
 
-  if (error) return <ErrorState message={error} onRetry={load} />
+  if (error) return <ErrorState message={error} onRetry={() => { setError(null); load() }} />
   if (!products) return <LoadingState message="Loading products…" />
 
   const remove = async (product: CatalogProduct) => {
