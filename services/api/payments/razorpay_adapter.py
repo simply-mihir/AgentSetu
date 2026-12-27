@@ -48,6 +48,7 @@ class PaymentLinkResult:
 class RefundResult:
     success: bool
     refund_id: str | None = None
+    amount_inr: int | None = None  # set when an earlier attempt had already paid
     error: str | None = None
 
 
@@ -175,12 +176,20 @@ class RazorpayAdapter:
             return False
 
     def refund_payment(self, payment_id: str | None, amount_inr: int, reference: str) -> RefundResult:
-        """Refund a captured payment."""
+        """
+        Refund all or part of a captured payment. `reference` identifies the refund:
+        if an earlier attempt went through although we never got the answer, that
+        refund is returned and nothing is paid twice.
+        """
         if not payment_id:
             return RefundResult(success=False, error="No captured payment found for this order")
         if payment_id.startswith("pay_sim_"):
             return RefundResult(success=True, refund_id=f"rfnd_sim_{uuid.uuid4().hex[:12]}")
         try:
+            for earlier in self.client.payment.fetch_multiple_refund(payment_id, timeout=REQUEST_TIMEOUT)["items"]:
+                # Razorpay sends empty notes as a list.
+                if dict(earlier.get("notes") or {}).get("refund_id") == reference and earlier["status"] != "failed":
+                    return RefundResult(success=True, refund_id=earlier["id"], amount_inr=earlier["amount"] // 100)
             resp = self.client.payment.refund(
                 payment_id, {"amount": amount_inr * 100, "notes": {"refund_id": reference}}, timeout=REQUEST_TIMEOUT,
             )

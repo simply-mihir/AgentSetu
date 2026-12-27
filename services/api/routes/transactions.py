@@ -186,14 +186,14 @@ def list_transactions(
         query.order_by(Transaction.created_at.desc(), Transaction.id.desc()).offset(offset).limit(limit)
     ).all()
     refunds, deliveries = (
-        dict(session.exec(
-            select(table.transaction_id, table.status)
-            .where(table.transaction_id.in_([t.transaction_id for t in txns]))
-        ).all())
+        {row.transaction_id: row for row in session.exec(
+            select(table).where(table.transaction_id.in_([t.transaction_id for t in txns]))
+        ).all()}
         for table in (Refund, Delivery)
     )
     return [{
         **purchase.transaction_summary(t),
-        "refund_status": refunds.get(t.transaction_id),
-        "delivery_status": deliveries.get(t.transaction_id),
+        "refund_status": getattr(refunds.get(t.transaction_id), "status", None),
+        "refund_amount_inr": getattr(refunds.get(t.transaction_id), "amount_inr", None),
+        "delivery_status": getattr(deliveries.get(t.transaction_id), "status", None),
     } for t in txns]

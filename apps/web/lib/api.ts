@@ -188,6 +188,7 @@ export interface Refund {
   updated_at: string
   product_name?: string
   merchant_name?: string
+  order_amount_inr?: number
 }
 
 export interface Address {
@@ -222,6 +223,7 @@ export interface Transaction {
   amount_inr?: number | null
   created_at: string
   refund_status?: Refund['status'] | null
+  refund_amount_inr?: number | null
   delivery_status?: Delivery['status'] | null
 }
 
@@ -370,12 +372,14 @@ export const deliveryApi = {
 }
 
 export const refundsApi = {
-  request: (transaction_id: string, reason: string) =>
-    api.post<Refund>('/refunds/', { transaction_id, reason }).then(r => r.data),
+  request: (transaction_id: string, reason: string, amount_inr: number) =>
+    api.post<Refund>('/refunds/', { transaction_id, reason, amount_inr }).then(r => r.data),
   list: (params: { status?: string; merchant_id?: string } = {}) =>
     api.get<{ refunds: Refund[] }>('/refunds/', { params }).then(r => r.data.refunds),
-  decide: (refundId: string, accept: boolean, note = '') =>
-    api.post<Refund>(`/refunds/${id(refundId)}/${accept ? 'approve' : 'reject'}`, { note }).then(r => r.data),
+  approve: (refundId: string, amount_inr: number, note = '') =>
+    api.post<Refund>(`/refunds/${id(refundId)}/approve`, { amount_inr, note }).then(r => r.data),
+  reject: (refundId: string, note: string) =>
+    api.post<Refund>(`/refunds/${id(refundId)}/reject`, { note }).then(r => r.data),
 }
 
 export const buyerApi = {

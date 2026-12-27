@@ -15,12 +15,21 @@ export const ORDER_STATES: Record<string, { label: string; chip: string }> = {
   CANCELLED: { label: 'Cancelled', chip: 'chip chip-danger' },
 }
 
-export const REFUND_STATES: Record<string, { label: string; chip: string }> = {
+const REFUND_STATES: Record<string, { label: string; chip: string }> = {
   REQUESTED: { label: 'Refund requested', chip: 'chip chip-warning' },
   PROCESSED: { label: 'Refunded', chip: 'chip chip-info' },
   REJECTED: { label: 'Refund declined', chip: 'chip chip-danger' },
   FAILED: { label: 'Refund failed', chip: 'chip chip-danger' },
 }
+
+/** A refund's label and color. Paying back less than the order's total is a part refund. */
+export const refundState = (status: string, refunded?: number | null, paid?: number | null) =>
+  status === 'PROCESSED' && !fullyRefunded(status, refunded, paid)
+    ? { ...REFUND_STATES.PROCESSED, label: 'Partly refunded' } : REFUND_STATES[status]
+
+/** A fully refunded order needs no delivery any more. */
+export const fullyRefunded = (status?: string | null, refunded?: number | null, paid?: number | null) =>
+  status === 'PROCESSED' && (refunded ?? 0) >= (paid ?? 0)
 
 export const DELIVERY_STATES: Record<string, { label: string; chip: string }> = {
   PENDING: { label: 'Not sent yet', chip: 'chip chip-warning' },

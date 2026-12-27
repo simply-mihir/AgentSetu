@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import toast from 'react-hot-toast'
+import AmountField from '@/components/ui/AmountField'
 import Dialog from '@/components/ui/Dialog'
 import { extractErrorMessage, refundsApi, type Refund } from '@/lib/api'
 import { inr } from '@/lib/orders'
@@ -14,6 +15,7 @@ interface Props {
 }
 
 export default function RefundDialog({ transactionId, amount, onClose, onDone }: Props) {
+  const [refund, setRefund] = useState(amount)
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -21,11 +23,11 @@ export default function RefundDialog({ transactionId, amount, onClose, onDone }:
     event.preventDefault()
     setBusy(true)
     try {
-      const refund = await refundsApi.request(transactionId, reason)
-      if (refund.status === 'PROCESSED') toast.success(`${inr(refund.amount_inr)} refunded.`)
-      else if (refund.status === 'FAILED') toast.error('The refund could not be processed. Please try again.')
+      const result = await refundsApi.request(transactionId, reason, refund)
+      if (result.status === 'PROCESSED') toast.success(`${inr(result.amount_inr)} refunded.`)
+      else if (result.status === 'FAILED') toast.error('The refund could not be processed. Please try again.')
       else toast.success('Refund requested. The merchant will review it.')
-      onDone(refund)
+      onDone(result)
     } catch (err) {
       toast.error(extractErrorMessage(err, 'Could not request the refund.'))
       setBusy(false)
@@ -33,8 +35,12 @@ export default function RefundDialog({ transactionId, amount, onClose, onDone }:
   }
 
   return (
-    <Dialog title={`Request a ${inr(amount)} refund`} onClose={onClose}>
+    <Dialog title="Request a refund" onClose={onClose}>
       <form onSubmit={submit} className="space-y-4">
+        <AmountField
+          label="How much do you want back?" value={refund} max={amount} onChange={setRefund}
+          hint={`You paid ${inr(amount)}. You can ask for a refund once per order.`}
+        />
         <label className="block text-sm text-[var(--text-secondary)]">
           What went wrong?
           <textarea
@@ -42,7 +48,7 @@ export default function RefundDialog({ transactionId, amount, onClose, onDone }:
             className="neo-input text-sm mt-1.5"
           />
         </label>
-        <button type="submit" disabled={busy} className="btn-primary w-full">{busy ? 'Sending…' : 'Request refund'}</button>
+        <button type="submit" disabled={busy} className="btn-primary w-full">{busy ? 'Sending…' : `Request ${Number.isNaN(refund) ? 'refund' : inr(refund)}`}</button>
       </form>
     </Dialog>
   )

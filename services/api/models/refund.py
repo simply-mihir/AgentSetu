@@ -1,4 +1,4 @@
-"""Refund model — at most one full refund per paid transaction."""
+"""Refund model — at most one per paid transaction, for all or part of the amount."""
 import uuid
 from datetime import datetime
 

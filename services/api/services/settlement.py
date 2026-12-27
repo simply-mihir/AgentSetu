@@ -312,6 +312,7 @@ def _pay_refund(session: Session, txn: Transaction, refund: Refund, decided_by: 
     result = razorpay_adapter.refund_payment(payment_id, refund.amount_inr, refund.refund_id)
     refund.status = RefundStatus.PROCESSED if result.success else RefundStatus.FAILED
     refund.provider_refund_id = result.refund_id
+    refund.amount_inr = result.amount_inr or refund.amount_inr
     if not result.success:
         logger.error("Refund %s failed: %s", refund.refund_id, result.error)
         refund.decision_note = "The payment provider could not process the refund."
@@ -319,14 +320,17 @@ def _pay_refund(session: Session, txn: Transaction, refund: Refund, decided_by: 
     _record_refund(session, txn, refund, decided_by, "refund.processed" if result.success else "refund.failed")
 
 
-def request_refund(session: Session, user: User, transaction_id: str, reason: str) -> dict:
+def request_refund(
+    session: Session, user: User, transaction_id: str, reason: str, amount_inr: int | None = None,
+) -> dict:
     """
-    Buyer asks for a full refund. It is paid at once if the merchant allows agent
+    Buyer asks for all of the money back, or for `amount_inr` of it. It is paid at once if the merchant allows agent
     refunds and the return window is open; otherwise the merchant decides.
     """
     txn = load_transaction(session, user, transaction_id, buyer_action=True, lock=True)
     if txn.state != S.RECEIPT_ISSUED or not (txn.merchant_id and txn.amount_inr and txn.buyer_id):
         raise APIError(ErrorCode.REFUND_NOT_ALLOWED, "Only a paid order can be refunded.", 400)
+    amount = _refund_amount(amount_inr, limit=txn.amount_inr)
 
     refund = session.exec(select(Refund).where(Refund.transaction_id == transaction_id)).first()
     if refund and refund.status != RefundStatus.FAILED:
@@ -337,8 +341,9 @@ def request_refund(session: Session, user: User, transaction_id: str, reason: st
     if refund is None:
         refund = Refund(
             transaction_id=txn.transaction_id, merchant_id=txn.merchant_id,
-            buyer_id=txn.buyer_id, amount_inr=txn.amount_inr,
+            buyer_id=txn.buyer_id, amount_inr=amount,
         )
+    refund.amount_inr = amount
     refund.reason, refund.status, refund.decision_note = reason.strip(), RefundStatus.REQUESTED, ""
     refund.updated_at = utc_now()
     session.add(refund)
@@ -354,8 +359,16 @@ def request_refund(session: Session, user: User, transaction_id: str, reason: st
     return refund_dict(refund)
 
 
-def decide_refund(session: Session, user: User, refund_id: str, accept: bool, note: str = "") -> dict:
-    """Merchant owner or admin approves or rejects a waiting refund."""
+def _refund_amount(amount_inr: int | None, limit: int) -> int:
+    if amount_inr is not None and amount_inr > limit:
+        raise APIError(ErrorCode.VALIDATION, f"You can refund at most ₹{limit}.", 400, {"max_amount_inr": limit})
+    return amount_inr or limit
+
+
+def decide_refund(
+    session: Session, user: User, refund_id: str, accept: bool, note: str = "", amount_inr: int | None = None,
+) -> dict:
+    """Merchant owner or admin approves a waiting refund, or a smaller `amount_inr` of it, or rejects it."""
     refund = session.exec(select(Refund).where(Refund.refund_id == refund_id)).first()
     if not refund:
         raise APIError(ErrorCode.NOT_FOUND, "Refund not found.", 404)
@@ -367,6 +380,8 @@ def decide_refund(session: Session, user: User, refund_id: str, accept: bool, no
     if refund.status not in (RefundStatus.REQUESTED, RefundStatus.FAILED):
         raise APIError(ErrorCode.REFUND_EXISTS, f"This refund is already {refund.status.lower()}.", 409,
                        {"status": refund.status})
+    if accept:
+        refund.amount_inr = _refund_amount(amount_inr, limit=refund.amount_inr)
     refund.decision_note = note.strip()
     if accept:
         _pay_refund(session, txn, refund, decided_by=user.user_id)
