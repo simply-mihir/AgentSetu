@@ -14,6 +14,21 @@ def merchant_ids_for(session: Session, user: User) -> list[str]:
     ).all())
 
 
+def lock_transaction(session: Session, condition) -> Transaction | None:
+    """
+    Fetch one transaction and serialize concurrent changes to it until the caller
+    commits. For trusted callers: it does not check who is asking.
+    """
+    # An UPDATE takes a row lock on PostgreSQL and the write lock on SQLite,
+    # where SELECT ... FOR UPDATE does nothing. The value is left unchanged.
+    run_update(
+        session,
+        update(Transaction).where(condition).values(updated_at=Transaction.updated_at)
+        .execution_options(synchronize_session=False)
+    )
+    return session.exec(select(Transaction).where(condition).execution_options(populate_existing=True)).first()
+
+
 def load_transaction(
     session: Session,
     user: User,
@@ -29,21 +44,11 @@ def load_transaction(
         see an order but must never select, approve or pay on the buyer's behalf.
     lock: serialize concurrent changes to this transaction until the caller commits.
     """
+    condition = Transaction.transaction_id == transaction_id
     if lock:
-        # An UPDATE takes a row lock on PostgreSQL and the write lock on SQLite,
-        # where SELECT ... FOR UPDATE does nothing. The value is left unchanged.
-        run_update(
-            session,
-            update(Transaction)
-            .where(Transaction.transaction_id == transaction_id)
-            .values(updated_at=Transaction.updated_at)
-            .execution_options(synchronize_session=False)
-        )
-    txn = session.exec(
-        select(Transaction)
-        .where(Transaction.transaction_id == transaction_id)
-        .execution_options(populate_existing=True)
-    ).first()
+        txn = lock_transaction(session, condition)
+    else:
+        txn = session.exec(select(Transaction).where(condition).execution_options(populate_existing=True)).first()
     if not txn:
         raise APIError(ErrorCode.NOT_FOUND, "Transaction not found.", 404)
 
