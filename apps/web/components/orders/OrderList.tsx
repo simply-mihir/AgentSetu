@@ -147,6 +147,7 @@ export default function OrderList({ scope, merchantId, emptyMessage, emptyAction
                       </span>
                       <span className="flex gap-3 text-xs text-[var(--text-muted)] mt-1 flex-wrap">
                         {txn.merchant_name && <span>{txn.merchant_name}</span>}
+                        {txn.agent_name && <span>Started by {txn.agent_name}</span>}
                         <span>{format(new Date(txn.created_at), 'd MMM yyyy, HH:mm')}</span>
                       </span>
                     </span>

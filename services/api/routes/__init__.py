@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
 from routes import (
+    agents,
     analytics,
     audit,
     auth,
@@ -26,6 +27,7 @@ api_router.include_router(payments.router, prefix="/payments", tags=["Payments"]
 api_router.include_router(refunds.router, prefix="/refunds", tags=["Refunds"])
 api_router.include_router(delivery.router, prefix="/delivery", tags=["Delivery"])
 api_router.include_router(buyers.router, prefix="/buyers", tags=["Buyers"])
+api_router.include_router(agents.router, prefix="/agents", tags=["Agents"])
 api_router.include_router(audit.router, prefix="/audit", tags=["Audit"])
 api_router.include_router(webhooks.router, prefix="/webhooks", tags=["Webhooks"])
 api_router.include_router(mcp.router, prefix="/mcp", tags=["MCP"])

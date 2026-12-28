@@ -16,12 +16,14 @@ from ai.orchestrator import buyer_orchestrator
 from audit.service import audit_service
 from capability.service import capability_service
 from errors import APIError, ErrorCode
+from models.agent_key import AgentKey, AgentOrder
 from models.audit import AuditEvent
 from models.merchant import Merchant, Product
 from models.transaction import Transaction, TransactionState
 from models.user import BuyerProfile, User
 from payments.razorpay_adapter import razorpay_adapter
 from policy.engine import BuyerPolicyContext, PolicyDecision, PolicyEngine, PolicyResult
+from services import agent_keys
 from services.access import load_transaction
 from services.catalog import match_intent
 from services.delivery import require_address
@@ -74,7 +76,8 @@ def get_buyer_profile(session: Session, user_id: str, lock: bool = False) -> Buy
     return session.exec(query).first() or BuyerProfile(user_id=user_id)
 
 
-def spent_today(session: Session, user_id: str, exclude: str | None = None) -> int:
+def spent_today(session: Session, user_id: str, exclude: str | None = None, agent: AgentKey | None = None) -> int:
+    """With `agent`, only what that key ordered."""
     today = start_of_day_utc()
     # An order can be started on one day and paid on another. What counts is when its link was made.
     link_made_today = select(AuditEvent.transaction_id).where(
@@ -87,15 +90,17 @@ def spent_today(session: Session, user_id: str, exclude: str | None = None) -> i
     )
     if exclude:
         query = query.where(Transaction.transaction_id != exclude)
+    if agent:
+        query = query.where(Transaction.transaction_id.in_(agent_keys.own_orders(agent)))
     return int(session.exec(query).one())
 
 
 def buyer_context(
-    session: Session, user_id: str, exclude: str | None = None, lock: bool = False,
+    session: Session, user_id: str, exclude: str | None = None, lock: bool = False, agent: AgentKey | None = None,
 ) -> BuyerPolicyContext:
     # The lock stops two simultaneous purchases from both fitting under the daily limit.
     profile = get_buyer_profile(session, user_id, lock=lock)
-    return BuyerPolicyContext(
+    context = BuyerPolicyContext(
         per_transaction_auto_limit_inr=profile.per_transaction_auto_limit_inr,
         approval_threshold_inr=profile.approval_threshold_inr,
         daily_limit_inr=profile.daily_limit_inr,
@@ -103,6 +108,14 @@ def buyer_context(
         blocked_merchants=load_json(profile.blocked_merchants, []),
         blocked_categories=load_json(profile.blocked_categories, []),
     )
+    if agent:
+        context.per_transaction_auto_limit_inr = min(profile.per_transaction_auto_limit_inr, agent.max_order_inr)
+        context.approval_threshold_inr = min(profile.approval_threshold_inr, agent.max_order_inr)
+        spent = spent_today(session, user_id, exclude, agent)
+        if agent.daily_limit_inr - spent < profile.daily_limit_inr - context.daily_spent_inr:
+            context.daily_limit_inr, context.daily_spent_inr = agent.daily_limit_inr, spent
+            context.daily_limit_owner = "this agent key's"
+    return context
 
 
 def policy_dict(result: PolicyResult) -> dict:
@@ -137,7 +150,9 @@ def _require_state(txn: Transaction, allowed: tuple, action: str) -> None:
 
 # ── Steps ───────────────────────────────────────────────────────────────────
 
-def start_intent(session: Session, user: User, message: str, channel: str = "web") -> dict:
+def start_intent(
+    session: Session, user: User, message: str, channel: str = "web", agent: AgentKey | None = None,
+) -> dict:
     """Parse the request, find and rank products, and open a transaction."""
     message = message.strip()
     if not message:
@@ -157,6 +172,8 @@ def start_intent(session: Session, user: User, message: str, channel: str = "web
     )
     session.add(txn)
     session.flush()
+    if agent:
+        session.add(AgentOrder(transaction_id=txn.transaction_id, key_id=agent.key_id))
 
     def record(**kwargs):
         audit_service.record(
@@ -165,7 +182,7 @@ def start_intent(session: Session, user: User, message: str, channel: str = "web
         )
 
     record(actor=user.user_id, event_type="intent.received", result="parsed", next_state="DRAFT",
-           input_summary={"message": message, "channel": channel})
+           input_summary={"message": message, "channel": channel, **({"agent_key": agent.key_id} if agent else {})})
     record(actor="agentsetu", event_type="catalog.discovered", result=f"{len(ranked)} products matched",
            input_summary={"constraints": constraints, "candidates_found": len(ranked)})
     if top:
@@ -207,7 +224,7 @@ def _relaxation_hint(session: Session, constraints: dict) -> str:
 
 def select_product(
     session: Session, user: User, transaction_id: str, merchant_id: str, product_id: str,
-    quantity: int | None = None,
+    quantity: int | None = None, agent: AgentKey | None = None,
 ) -> dict:
     """Choose a product. Can be repeated until a payment link exists."""
     txn = load_transaction(session, user, transaction_id, buyer_action=True, lock=True)
@@ -233,7 +250,7 @@ def select_product(
     # A preview, so the buyer learns about a block before trying to pay.
     policy = policy_engine.evaluate(
         merchant, product, txn.amount_inr, quantity=quantity,
-        buyer_context=buyer_context(session, txn.buyer_id or user.user_id, exclude=txn.transaction_id),
+        buyer_context=buyer_context(session, txn.buyer_id or user.user_id, exclude=txn.transaction_id, agent=agent),
     )
     session.add(txn)
     session.commit()
@@ -256,17 +273,25 @@ def select_product(
 
 def preview_policy(
     session: Session, user: User, merchant_id: str, product_id: str, amount_inr: int,
-    quantity: int = 1, is_approved: bool = False,
+    quantity: int = 1, is_approved: bool = False, agent: AgentKey | None = None,
 ) -> dict:
     merchant, product = find_product(session, merchant_id, product_id)
     return policy_dict(policy_engine.evaluate(
         merchant, product, amount_inr, is_approved=is_approved, quantity=quantity,
-        buyer_context=buyer_context(session, user.user_id),
+        buyer_context=buyer_context(session, user.user_id, agent=agent),
     ))
 
 
-def approve(session: Session, user: User, transaction_id: str, channel: str = "web") -> dict:
+def approve(
+    session: Session, user: User, transaction_id: str, channel: str = "web", agent: AgentKey | None = None,
+) -> dict:
     """Record the buyer's consent to one exact product and amount."""
+    if agent and not agent.can_approve:
+        raise APIError(
+            ErrorCode.BUYER_APPROVAL_REQUIRED,
+            "This agent key cannot approve orders. Ask the buyer to approve it on the Orders page in AgentSetu, "
+            "then create the payment link.", 403,
+        )
     txn = load_transaction(session, user, transaction_id, buyer_action=True, lock=True)
     _require_state(txn, (S.DRAFT, S.PENDING_APPROVAL), "approve")
     if not (txn.merchant_id and txn.product_id and txn.amount_inr):
@@ -296,7 +321,7 @@ def approve(session: Session, user: User, transaction_id: str, channel: str = "w
     }
 
 
-def create_payment_link(session: Session, user: User, transaction_id: str) -> dict:
+def create_payment_link(session: Session, user: User, transaction_id: str, agent: AgentKey | None = None) -> dict:
     """
     The payment gate. In one locked database transaction:
     price and stock re-check → policy → one-time capability → Razorpay.
@@ -358,7 +383,7 @@ def create_payment_link(session: Session, user: User, transaction_id: str) -> di
     )
     policy = policy_engine.evaluate(
         merchant, product, txn.amount_inr, is_approved=is_approved, quantity=quantity,
-        buyer_context=buyer_context(session, buyer_id, exclude=txn.transaction_id, lock=True),
+        buyer_context=buyer_context(session, buyer_id, exclude=txn.transaction_id, lock=True, agent=agent),
     )
     next_state = {
         PolicyDecision.ALLOW: S.PAYMENT_LINK_CREATED,

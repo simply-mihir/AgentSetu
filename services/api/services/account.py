@@ -14,6 +14,7 @@ from sqlmodel import Session, and_, func, or_, select, update
 
 from database import run_update
 from errors import APIError, ErrorCode
+from models.agent_key import AgentKey, AgentOrder
 from models.audit import AuditEvent
 from models.delivery import Delivery, DeliveryStatus
 from models.email_token import EmailToken
@@ -80,7 +81,9 @@ def delete_account(session: Session, user: User, unknown_password: str) -> None:
         tracking_number="", tracking_url="",  # a carrier's page may show the address
     ))
     run_update(session, update(Refund).where(Refund.buyer_id == user_id).values(reason=""))
-    for table in (RefreshToken, EmailToken, IdempotencyRecord):
+    own_keys = select(AgentKey.key_id).where(AgentKey.user_id == user_id)
+    run_update(session, delete(AgentOrder).where(AgentOrder.key_id.in_(own_keys)))
+    for table in (AgentKey, RefreshToken, EmailToken, IdempotencyRecord):
         run_update(session, delete(table).where(table.user_id == user_id))
 
     queue_email(session, user.email, "Your AgentSetu account was deleted", [

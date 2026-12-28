@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import AppShell from '@/components/ui/AppShell'
+import AgentKeys from '@/components/settings/AgentKeys'
 import Dialog from '@/components/ui/Dialog'
 import TagInput from '@/components/ui/TagInput'
 import { ErrorState, LoadingState } from '@/components/ui/StateViews'
@@ -19,6 +20,7 @@ export default function SettingsPage() {
       {user ? (
         <>
           <SpendingRules />
+          {!isDemoMode && <AgentKeys />}
           <Profile key={user.user_id} />
           {!isDemoMode && <Password />}
           {!isDemoMode && <DeleteAccount />}
@@ -192,7 +194,7 @@ function Password() {
       await changePassword(current, next)
       setCurrent('')
       setNext('')
-      toast.success('Password changed. Other devices are signed out.')
+      toast.success('Password changed. Other devices are signed out and agents need new keys.')
     } catch (err) {
       toast.error(extractErrorMessage(err, 'Could not change your password.'))
     } finally {

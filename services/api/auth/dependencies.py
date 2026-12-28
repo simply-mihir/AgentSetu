@@ -11,6 +11,7 @@ from sqlmodel import Session, select
 from auth.jwt import decode_access_token, password_mark
 from auth.revocation import is_revoked
 from database import get_session
+from models.agent_key import AgentKey
 from models.merchant_user import MerchantUser
 from models.user import User, UserRole, UserStatus
 
@@ -61,6 +62,17 @@ def get_optional_user(
 ) -> User | None:
     """Returns User or None — for endpoints that work both authenticated and anonymous."""
     return _get_optional_user(credentials, session)
+
+
+def get_agent_caller(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+    session: Session = Depends(get_session),
+) -> tuple[User | None, AgentKey | None]:
+    """For MCP only: a person's token, an agent key, or nobody. No other route accepts agent keys."""
+    from services import agent_keys  # services import this module
+    if credentials and credentials.credentials.startswith(agent_keys.PREFIX):
+        return agent_keys.find_caller(session, credentials.credentials) or (None, None)
+    return _get_optional_user(credentials, session), None
 
 
 def require_role(*roles: UserRole):

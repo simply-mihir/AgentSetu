@@ -36,6 +36,7 @@ class BuyerPolicyContext:
     daily_spent_inr: int = 0  # paid today, plus links that can still be paid
     blocked_merchants: list[str] = field(default_factory=list)
     blocked_categories: list[str] = field(default_factory=list)
+    daily_limit_owner: str = "your"  # or "this agent key's"
 
 
 @dataclass
@@ -139,7 +140,7 @@ class PolicyEngine:
                     reason_codes=["DAILY_LIMIT_EXCEEDED"],
                     effective_limit_inr=buyer_context.daily_limit_inr,
                     message=(
-                        f"This purchase (₹{amount_inr}) would exceed your daily limit "
+                        f"This purchase (₹{amount_inr}) would exceed {buyer_context.daily_limit_owner} daily limit "
                         f"of ₹{buyer_context.daily_limit_inr}. "
                         f"Spent today: ₹{buyer_context.daily_spent_inr}. "
                         f"Remaining: ₹{remaining}."

@@ -82,6 +82,7 @@ The LLM **never** directly authorizes money movement. The deterministic policy e
 | **Orders** | Search, filter, CSV export, continue an unfinished order, order again, cancel. |
 | **Order emails** | Receipts, shipping and refund decisions for buyers, new orders and refund requests for stores. Sent to confirmed addresses only. |
 | **Delivery** | One address per order, asked for before paying and reused next time. Buyers see when it was sent and its tracking link. |
+| **Agent keys** | Give each AI agent its own key with a limit per order and per day. Revoke it at any time. |
 | **Receipts and refunds** | A receipt with its audit trail, and one refund request per paid order, for all or part of the amount. |
 
 ### For merchants
@@ -101,6 +102,7 @@ The LLM **never** directly authorizes money movement. The deterministic policy e
 | :--- | :--- |
 | **ARM manifest** | Public JSON per merchant: products, prices, stock and policies. |
 | **MCP** | 16 tools over JSON-RPC 2.0 at `POST /v1/mcp`, behind the same policy checks as the web app. |
+| **Own keys** | A key works only for MCP, reaches only the orders it started, and approves orders only if the buyer allowed it. |
 
 ### Engineering
 
@@ -591,6 +593,26 @@ erDiagram
         datetime created_at
     }
 
+    AGENT_KEYS {
+        int id PK
+        string key_id UK
+        string user_id FK
+        string name
+        string key_hash UK
+        string last_four
+        int max_order_inr
+        int daily_limit_inr
+        bool can_approve
+        datetime last_used_at
+        datetime revoked_at
+    }
+
+    AGENT_ORDERS {
+        int id PK
+        string transaction_id FK
+        string key_id FK
+    }
+
     MERCHANT_USERS {
         int id PK
         string merchant_id FK
@@ -607,6 +629,9 @@ erDiagram
     MERCHANTS ||--o{ TRANSACTIONS : "receives"
     MERCHANTS ||--o{ MERCHANT_USERS : "has staff"
     TRANSACTIONS ||--o{ AUTHORIZATION_CAPABILITIES : "backed by"
+    USERS ||--o{ AGENT_KEYS : "gives access with"
+    AGENT_KEYS ||--o{ AGENT_ORDERS : "started"
+    TRANSACTIONS ||--o| AGENT_ORDERS : "may have"
     TRANSACTIONS ||--o| REFUNDS : "may have"
     TRANSACTIONS ||--o{ AUDIT_EVENTS : "generates"
     TRANSACTIONS ||--o{ WEBHOOK_EVENTS : "triggered by"
@@ -630,6 +655,8 @@ erDiagram
 | `email_tokens` | Password reset and confirmation links | `token_hash`, `purpose`, `expires_at`, `used_at` | Single use, stored as hashes |
 | `refresh_tokens` | Auth tokens | `token_hash`, `is_revoked`, `expires_at` | Long-lived, revocable |
 | `merchant_users` | Staff mapping | `merchant_id`, `user_id`, `role` | RBAC for merchant staff |
+| `agent_keys` | Access for AI agents | `key_hash`, `max_order_inr`, `daily_limit_inr`, `revoked_at` | Stored as hashes. The lower of the key's and the buyer's limits counts |
+| `agent_orders` | Which key started an order | `transaction_id`, `key_id` | At most one per transaction |
 | `merchant_invites` | Links to join a store | `token_hash`, `role`, `expires_at`, `used_at` | Single use, 7 days, stored as hashes |
 
 ---
@@ -651,7 +678,9 @@ All paths except health start with `/v1`. The running API has full request and r
 | `POST` | `/auth/delete-account` | Yes | Delete your account and personal data, after checking the password |
 | `POST` | `/auth/forgot-password`, `/auth/reset-password` | No | Email a link, then choose a new password with it |
 | `POST` | `/auth/verify-email`, `/auth/resend-verification` | No / Yes | Confirm your email address |
-| `POST` | `/auth/change-password` | Yes | Change password and sign out other devices |
+| `POST` | `/auth/change-password` | Yes | Change password, sign out other devices and revoke agent keys |
+| `GET` `POST` | `/agents/keys` | Yes | List agent keys, or create one after checking the password |
+| `DELETE` | `/agents/keys/{key_id}` | Yes | Revoke an agent key |
 | `GET` `PUT` | `/buyers/me/policy` | Yes | Read or update your spending limits |
 
 ### Merchants and discovery
@@ -716,7 +745,7 @@ All paths except health start with `/v1`. The running API has full request and r
 | `GET` | `/mcp/tools` | No | Tool list |
 | `POST` | `/mcp/tools/call` | Yes | Call one tool over plain REST |
 
-> An agent that holds a buyer's token acts as that buyer, including approving orders through MCP. Only the payment itself always needs a person, on the Razorpay page.
+> Give agents a key from Settings, not a buyer's token: a token acts as that buyer everywhere, including approving orders. Only the payment itself always needs a person, on the Razorpay page.
 
 ### Health
 
