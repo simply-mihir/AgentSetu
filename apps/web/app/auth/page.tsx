@@ -16,7 +16,7 @@ const AgentSetuOrb = dynamic(() => import('@/components/agent/AgentSetuOrb'), {
   ssr: false,
   loading: () => (
     <div className="w-[240px] h-[240px] flex items-center justify-center">
-      <div className="w-36 h-36 rounded-full bg-gradient-to-br from-[var(--green-200)] to-[var(--teal-200)] opacity-25 animate-pulse" />
+      <div className="w-36 h-36 rounded-full bg-linear-to-br from-[var(--green-200)] to-[var(--teal-200)] opacity-25 animate-pulse" />
     </div>
   ),
 })
@@ -89,7 +89,7 @@ function AuthForm() {
         {/* ── Left: Visual panel ──────────────────────────────── */}
         <div className="
           hidden lg:flex lg:w-[48%]
-          bg-gradient-to-br from-[var(--pale-green)] via-[var(--surface-soft)] to-[var(--light-aqua)]
+          bg-linear-to-br from-[var(--pale-green)] via-[var(--surface-soft)] to-[var(--light-aqua)]
           flex-col items-center justify-center
           p-10 relative overflow-hidden
         ">
@@ -119,7 +119,7 @@ function AuthForm() {
           >
             <h2 className="text-xl font-bold text-[var(--text-primary)] leading-snug mb-3">
               AI commerce,{' '}
-              <span className="bg-gradient-to-r from-[var(--sea-green)] to-[var(--mint)] bg-clip-text text-transparent">
+              <span className="bg-linear-to-r from-[var(--sea-green)] to-[var(--mint)] bg-clip-text text-transparent">
                 still under your
               </span>{' '}
               control.
@@ -135,7 +135,7 @@ function AuthForm() {
         <div className="flex-1 flex flex-col justify-center px-8 sm:px-12 lg:px-14 py-10 lg:py-0">
           {/* Logo */}
           <Link href="/" className="flex items-center gap-2 mb-8">
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-[var(--mint)] to-[var(--sea-green)] flex items-center justify-center shadow-sm">
+            <div className="w-8 h-8 rounded-xl bg-linear-to-br from-[var(--mint)] to-[var(--sea-green)] flex items-center justify-center shadow-sm">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
                 <circle cx="12" cy="12" r="5" fill="white" opacity="0.9"/>
                 <circle cx="12" cy="12" r="9" stroke="white" strokeWidth="1.5" opacity="0.5"/>
@@ -157,7 +157,7 @@ function AuthForm() {
           {/* Session expired notice */}
           {expired && mode === 'login' && (
             <div className="flex items-center gap-2 bg-[var(--warning-bg)] border border-[var(--warning-border)] rounded-2xl p-3 mb-5">
-              <AlertCircle size={14} className="text-[var(--warning)] flex-shrink-0" />
+              <AlertCircle size={14} className="text-[var(--warning)] shrink-0" />
               <span className="text-xs text-[var(--warning)]">Your session has expired. Please sign in again.</span>
             </div>
           )}
@@ -165,7 +165,7 @@ function AuthForm() {
           {/* Error */}
           {error && (
             <div role="alert" className="flex items-center gap-2 bg-[var(--danger-bg)] border border-[var(--danger-border)] rounded-2xl p-3 mb-5">
-              <AlertCircle size={14} className="text-[var(--danger)] flex-shrink-0" />
+              <AlertCircle size={14} className="text-[var(--danger)] shrink-0" />
               <span className="text-xs text-[var(--danger)]">{error}</span>
             </div>
           )}

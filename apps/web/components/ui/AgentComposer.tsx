@@ -153,7 +153,7 @@ export default function AgentComposer({
             flex-1 resize-none bg-transparent
             text-sm text-[var(--text-primary)]
             placeholder:text-[var(--text-muted)]
-            outline-none py-2 leading-relaxed
+            outline-hidden py-2 leading-relaxed
             max-h-32 min-h-[36px]
             disabled:opacity-50
           "
@@ -162,7 +162,7 @@ export default function AgentComposer({
         />
 
         {/* Right icons */}
-        <div className="flex items-center gap-1 flex-shrink-0 mb-0.5">
+        <div className="flex items-center gap-1 shrink-0 mb-0.5">
           {canListen && (
             <button
               type="button"
@@ -188,7 +188,7 @@ export default function AgentComposer({
             className="
               w-9 h-9 flex items-center justify-center
               rounded-xl
-              bg-gradient-to-br from-[var(--sea-green)] to-[var(--mint)]
+              bg-linear-to-br from-[var(--sea-green)] to-[var(--mint)]
               text-white shadow-sm
               hover:shadow-[var(--shadow-glow-accent)]
               hover:scale-105

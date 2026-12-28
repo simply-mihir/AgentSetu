@@ -160,7 +160,7 @@ function Dashboard({ store, reload }: { store: Merchant; reload: () => void }) {
               ? 'Payments go through Razorpay.'
               : 'Payments are simulated because the API has no Razorpay keys. No real money moves.'}
           </span>
-          <span className={health.payments === 'razorpay' ? 'chip chip-success' : 'chip chip-warning'}>
+          <span className={`chip leading-5 ${health.payments === 'razorpay' ? 'chip-success' : 'chip-warning'}`}>
             {health.payments === 'razorpay' ? 'Razorpay' : 'Simulated'}
           </span>
         </div>

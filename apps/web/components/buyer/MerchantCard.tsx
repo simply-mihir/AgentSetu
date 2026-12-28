@@ -75,7 +75,7 @@ export default function MerchantCard({ product, rank, isBest, disabled, policy, 
         </div>
 
         {/* Price + CTA */}
-        <div className="flex flex-wrap items-center justify-between sm:flex-col sm:items-end gap-3 flex-shrink-0">
+        <div className="flex flex-wrap items-center justify-between sm:flex-col sm:items-end gap-3 shrink-0">
           <div className="sm:text-right">
             <div className="text-2xl font-bold text-[var(--text-primary)]">{inr(total)}</div>
             {quantity > 1 && <div className="text-[10px] text-[var(--text-muted)]">{inr(product.price_inr)} each</div>}

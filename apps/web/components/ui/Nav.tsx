@@ -29,7 +29,7 @@ export default function Nav({ active }: { active: NavKey }) {
     <>
       {/* Demo mode banner */}
       {isDemoMode && (
-        <div className="sticky top-0 z-[60] bg-gradient-to-r from-[var(--sea-green)] to-[var(--mint)] text-white text-center text-xs py-1.5 px-4 flex items-center justify-center gap-3">
+        <div className="sticky top-0 z-[60] bg-linear-to-r from-[var(--sea-green)] to-[var(--mint)] text-white text-center text-xs py-1.5 px-4 flex items-center justify-center gap-3">
           <span>🎮 Demo mode</span>
           <Link href="/auth?mode=signup" className="underline font-semibold">Create a free account →</Link>
         </div>
@@ -38,7 +38,7 @@ export default function Nav({ active }: { active: NavKey }) {
       <div className="max-w-7xl mx-auto flex items-center justify-between">
         {/* Logo */}
         <Link href="/" className="flex items-center gap-2.5 group">
-          <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-[var(--mint)] to-[var(--sea-green)] flex items-center justify-center shadow-sm">
+          <div className="w-8 h-8 rounded-xl bg-linear-to-br from-[var(--mint)] to-[var(--sea-green)] flex items-center justify-center shadow-sm">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" className="text-white">
               <circle cx="12" cy="12" r="5" fill="currentColor" opacity="0.9"/>
               <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.5" opacity="0.5"/>
@@ -77,7 +77,7 @@ export default function Nav({ active }: { active: NavKey }) {
             {isAuthenticated && user ? (
               <>
                 <Link href="/settings" title="Settings" aria-label="Settings" className="flex items-center gap-2 text-xs rounded-xl px-1.5 py-1 hover:bg-[var(--surface-soft)]">
-                  <div className="w-7 h-7 rounded-full bg-gradient-to-br from-[var(--green-200)] to-[var(--teal-200)] flex items-center justify-center">
+                  <div className="w-7 h-7 rounded-full bg-linear-to-br from-[var(--green-200)] to-[var(--teal-200)] flex items-center justify-center">
                     <User size={12} className="text-[var(--accent)]" />
                   </div>
                   <div className="hidden sm:flex flex-col">
