@@ -47,16 +47,18 @@ def _managers(session: Session, txn: Transaction) -> list[User]:
     ).all())
 
 
-def order_paid(session: Session, txn: Transaction, quantity: int, in_stock: bool = True) -> None:
+def order_paid(session: Session, txn: Transaction, items: list[str], in_stock: bool = True) -> None:
+    """`items` are written out, such as '2 × Honey'."""
     if not settings.email_configured:
         return
-    item, total = f"{quantity} × {txn.product_name}", _inr(txn.amount_inr)
+    item, total = ", ".join(items), _inr(txn.amount_inr)
+    short = items[0] if len(items) == 1 else txn.product_name
     _send(session, _buyer(session, txn), f"Your receipt: {txn.product_name}", [
         f"Thank you for your order from {txn.merchant_name}.",
         f"{item}: {total}, paid.",
         f"Order {txn.transaction_id}",
     ], "View receipt", f"/buyer/receipt?txn={txn.transaction_id}")
-    _send(session, _managers(session, txn), f"New order: {item}", [
+    _send(session, _managers(session, txn), f"New order: {short}", [
         f"{txn.merchant_name} sold {item} for {total}.",
         *([] if in_stock else ["You had fewer than that in stock. If you cannot send it, please refund the buyer."]),
         "The delivery address is on your orders page.",

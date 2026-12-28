@@ -26,6 +26,7 @@ const EVENT_ICONS: Record<string, string> = {
   'payment.unexpected': '🚨',
   'payment.amount_mismatch': '🚨',
   'order.repeated': '🔁',
+  'order.started': '🧺',
   'delivery.address_saved': '🏠',
   'delivery.shipped': '🚚',
   'delivery.delivered': '📬',

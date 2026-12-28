@@ -27,7 +27,8 @@ from payments.razorpay_adapter import PaymentStatus, razorpay_adapter
 from services import order_email
 from services.access import load_transaction, lock_transaction
 from services.delivery import delivery_for, find_delivery
-from services.purchase import UNPAID_STATES, load_json, quantity_of
+from services.lines import lines_of, written
+from services.purchase import UNPAID_STATES, load_json
 from utils.time import iso_utc, utc_now
 
 logger = logging.getLogger(__name__)
@@ -90,10 +91,10 @@ def apply_payment_status(
         record("payment.status", "payment_captured", "PAYMENT_SUCCESS")
         txn.state = S.RECEIPT_ISSUED
         record("receipt.issued", "receipt_generated", "RECEIPT_ISSUED", by="agentsetu")
-        in_stock = _reduce_stock(session, txn)
+        in_stock = _change_stock(session, txn, -1)
         if not in_stock:
             record("stock.short", "sold_more_than_in_stock", by="agentsetu")
-        order_email.order_paid(session, txn, quantity_of(txn), in_stock)
+        order_email.order_paid(session, txn, written(lines_of(session, txn)), in_stock)
     elif status in (PaymentStatus.CANCELLED, PaymentStatus.EXPIRED):
         record("payment.status", f"payment_link_{status.value}", "PAYMENT_FAILED")
         txn.state = S.RECOVERY_PROPOSED
@@ -127,27 +128,23 @@ def _ask_store_to_refund(session: Session, txn: Transaction, amount_inr: int | N
     order_email.paid_after_closing(session, txn, refund)
 
 
-def _reduce_stock(session: Session, txn: Transaction) -> bool:
-    """False if the store had fewer than were sold."""
-    # Computed in SQL so simultaneous sales cannot overwrite each other.
-    if _change_stock(session, txn, -quantity_of(txn)):
-        return True
-    product = Product.merchant_id == txn.merchant_id, Product.product_id == txn.product_id
-    return not run_update(  # nothing to update: the product was deleted meanwhile
-        session, update(Product).where(*product).values(inventory_count=0).execution_options(synchronize_session=False),
-    )
-
-
-def _change_stock(session: Session, txn: Transaction, by: int) -> bool:
-    """False if the stock would drop below zero, or the product is gone. Then nothing changes."""
-    return run_update(
-        session,
-        update(Product)
-        .where(Product.merchant_id == txn.merchant_id, Product.product_id == txn.product_id,
-               Product.inventory_count + by >= 0)
-        .values(inventory_count=Product.inventory_count + by)
-        .execution_options(synchronize_session=False)
-    ) > 0
+def _change_stock(session: Session, txn: Transaction, direction: int) -> bool:
+    """
+    Take the order's products from stock (-1) or put them back (1). False if the
+    store had fewer than were sold, or a product is gone; that one is then at zero.
+    """
+    complete = True
+    # Always in the same sequence, so two orders with the same products cannot wait for each other.
+    for line in sorted(lines_of(session, txn), key=lambda line: line.product_id):
+        by = direction * line.quantity
+        product = update(Product).where(Product.merchant_id == txn.merchant_id, Product.product_id == line.product_id)
+        # Computed in SQL so simultaneous sales cannot overwrite each other.
+        changed = run_update(session, product.where(Product.inventory_count + by >= 0).values(
+            inventory_count=Product.inventory_count + by).execution_options(synchronize_session=False))
+        if not changed:
+            complete = False
+            run_update(session, product.values(inventory_count=0).execution_options(synchronize_session=False))
+    return complete
 
 
 def _stock_was_returned(session: Session, txn: Transaction, refund: Refund) -> bool:
@@ -233,14 +230,11 @@ def build_receipt(session: Session, user: User, transaction_id: str) -> dict:
     """A self-contained record of the order. `receipt_hash` covers the `receipt` object."""
     txn = load_transaction(session, user, transaction_id)
     merchant = session.exec(select(Merchant).where(Merchant.merchant_id == txn.merchant_id)).first()
-    product = session.exec(
-        select(Product).where(Product.product_id == txn.product_id, Product.merchant_id == txn.merchant_id)
-    ).first()
+    lines, products = lines_of(session, txn), _products_of(session, txn)
     events = session.exec(
         select(AuditEvent).where(AuditEvent.transaction_id == transaction_id)
         .order_by(AuditEvent.timestamp, AuditEvent.id)
     ).all()
-    quantity = quantity_of(txn)
 
     receipt = {
         "receipt_version": "1.0",
@@ -255,15 +249,14 @@ def build_receipt(session: Session, user: User, transaction_id: str) -> dict:
             "category": merchant.category if merchant else None,
         },
         "line_items": [{
-            "product_id": txn.product_id,
-            "name": txn.product_name,
+            "product_id": line.product_id,
+            "name": line.name,
             "category": product.category if product else None,
-            "quantity": quantity,
-            # From the amount paid, not today's catalog price.
-            "unit_price_inr": txn.amount_inr // quantity if txn.amount_inr else txn.amount_inr,
+            "quantity": line.quantity,
+            "unit_price_inr": line.unit_price_inr,  # what was paid, not today's catalog price
             "delivery_sla_days": [product.delivery_sla_days_min, product.delivery_sla_days_max] if product else None,
             "return_policy": product.return_policy if product else None,
-        }],
+        } for line in lines for product in [products.get(line.product_id)]],
         "total_amount_inr": txn.amount_inr,
         "currency": merchant.currency if merchant else "INR",
         "intent": {
@@ -326,28 +319,37 @@ def refund_dict(r: Refund) -> dict:
     }
 
 
+def _products_of(session: Session, txn: Transaction) -> dict[str, Product]:
+    """The order's products as they are in the catalog now, without deleted ones."""
+    ids = [line.product_id for line in lines_of(session, txn)]
+    return {p.product_id: p for p in session.exec(
+        select(Product).where(Product.merchant_id == txn.merchant_id, Product.product_id.in_(ids))
+    ).all()}
+
+
 def _within_return_window(session: Session, txn: Transaction) -> bool:
     """
-    True if the product's policy ("7_days") still covers the order. The days count
-    from the arrival, or the latest promised one if nobody confirmed it.
+    True if the policy ("7_days") of every product still covers the order. The days
+    count from the arrival, or the latest promised one if nobody confirmed it.
     """
-    product = session.exec(
-        select(Product).where(Product.product_id == txn.product_id, Product.merchant_id == txn.merchant_id)
-    ).first()
-    match = re.match(r"(\d+)[_ -]?days?", product.return_policy) if product else None
-    if not product or not match:
+    products = _products_of(session, txn)
+    if len(products) < len(lines_of(session, txn)):
+        return False
+    policies = [re.match(r"(\d+)[_ -]?days?", p.return_policy) for p in products.values()]
+    if not policies or not all(policies):
         return False
     delivery = find_delivery(session, txn.transaction_id)
     if delivery and delivery.status == DeliveryStatus.PENDING:
         return True  # not even sent
+    slowest = max(p.delivery_sla_days_max for p in products.values())
     start = delivery and (delivery.delivered_at or (
-        delivery.shipped_at and delivery.shipped_at + timedelta(days=product.delivery_sla_days_max)))
+        delivery.shipped_at and delivery.shipped_at + timedelta(days=slowest)))
     if not start:  # an order from before deliveries were recorded
         start = session.exec(
             select(AuditEvent.timestamp)
             .where(AuditEvent.transaction_id == txn.transaction_id, AuditEvent.event_type == "receipt.issued")
         ).first() or txn.created_at
-    return utc_now() <= start + timedelta(days=int(match.group(1)))
+    return utc_now() <= start + timedelta(days=min(int(p.group(1)) for p in policies if p))
 
 
 def _record_refund(session: Session, txn: Transaction, refund: Refund, actor: str, event_type: str) -> None:
@@ -376,7 +378,7 @@ def _pay_refund(session: Session, txn: Transaction, refund: Refund, decided_by: 
         logger.error("Refund %s failed: %s", refund.refund_id, result.error)
         refund.decision_note = NOTE_REFUND_FAILED
     elif _stock_was_returned(session, txn, refund):
-        _change_stock(session, txn, quantity_of(txn))
+        _change_stock(session, txn, 1)
     session.add_all([txn, refund])
     _record_refund(session, txn, refund, decided_by, "refund.processed" if result.success else "refund.failed")
 
@@ -475,7 +477,7 @@ def apply_refund_webhook(session: Session, entity: dict, processed: bool) -> boo
     status = RefundStatus.PROCESSED if processed else RefundStatus.FAILED
     if refund.status != status:
         if refund.status == RefundStatus.PROCESSED and _stock_was_returned(session, txn, refund):
-            _reduce_stock(session, txn)  # the refund did not work after all, so the order stands
+            _change_stock(session, txn, -1)  # the refund did not work after all, so the order stands
         refund.status, refund.updated_at = status, utc_now()
         refund.provider_refund_id = str(theirs) if theirs else refund.provider_refund_id
         if processed:
@@ -483,7 +485,7 @@ def apply_refund_webhook(session: Session, entity: dict, processed: bool) -> boo
             if isinstance(entity.get("amount"), int):
                 refund.amount_inr = entity["amount"] // 100
             if _stock_was_returned(session, txn, refund):
-                _change_stock(session, txn, quantity_of(txn))
+                _change_stock(session, txn, 1)
         session.add(refund)
         _record_refund(session, txn, refund, "razorpay", "refund.processed" if processed else "refund.failed")
         if not processed:  # it was accepted before, so nobody would notice

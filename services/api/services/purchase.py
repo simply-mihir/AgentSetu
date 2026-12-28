@@ -9,7 +9,9 @@ import hashlib
 import json
 import logging
 import uuid
+from contextlib import contextmanager
 
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, func, or_, select
 
 from ai.orchestrator import buyer_orchestrator
@@ -19,6 +21,7 @@ from errors import APIError, ErrorCode
 from models.agent_key import AgentKey, AgentOrder
 from models.audit import AuditEvent
 from models.merchant import Merchant, Product
+from models.order_line import OrderLine
 from models.transaction import Transaction, TransactionState
 from models.user import BuyerProfile, User
 from payments.razorpay_adapter import razorpay_adapter
@@ -27,7 +30,15 @@ from services import agent_keys
 from services.access import load_transaction
 from services.catalog import match_intent
 from services.delivery import require_address
-from services.options import find_option, label, one_per_group
+from services.lines import (
+    line_dicts,
+    lines_of,
+    order_key,
+    quantity_of,
+    replace_lines,
+    summary,
+)
+from services.options import label, one_per_group, options_of
 from utils.time import iso_utc, start_of_day_utc, utc_now
 
 logger = logging.getLogger(__name__)
@@ -48,13 +59,9 @@ def load_json(text: str | None, default):
         return default
 
 
-def quantity_of(txn: Transaction) -> int:
-    """Quantity lives in the constraints JSON, so no column had to be added."""
-    return load_json(txn.parsed_constraints, {}).get("selected_quantity") or 1
-
-
-def make_fingerprint(merchant_id: str, product_id: str, amount: int, approval_id: str) -> str:
-    return hashlib.sha256(f"{merchant_id}:{product_id}:{amount}:{approval_id}".encode()).hexdigest()
+def make_fingerprint(merchant_id: str, contents: str, amount: int, approval_id: str) -> str:
+    """`contents` is services.lines.order_key()."""
+    return hashlib.sha256(f"{merchant_id}:{contents}:{amount}:{approval_id}".encode()).hexdigest()
 
 
 def find_product(session: Session, merchant_id: str, product_id: str) -> tuple[Merchant, Product]:
@@ -67,6 +74,34 @@ def find_product(session: Session, merchant_id: str, product_id: str) -> tuple[M
     if not product:
         raise APIError(ErrorCode.PRODUCT_NOT_FOUND, "Product not found.", 404)
     return merchant, product
+
+
+def find_items(
+    session: Session, merchant_id: str, wanted: list[tuple[str, int]],
+) -> tuple[Merchant, list[tuple[Product, int]]]:
+    if len(wanted) == 1:
+        merchant, product = find_product(session, merchant_id, wanted[0][0])
+        return merchant, [(product, wanted[0][1])]
+    merchant = session.exec(select(Merchant).where(Merchant.merchant_id == merchant_id)).first()
+    if not merchant:
+        raise APIError(ErrorCode.MERCHANT_NOT_FOUND, "Merchant not found.", 404)
+    products = {p.product_id: p for p in session.exec(select(Product).where(
+        Product.merchant_id == merchant_id, Product.product_id.in_([product_id for product_id, _ in wanted]),
+    )).all()}
+    missing = [product_id for product_id, _ in wanted if product_id not in products]
+    if missing:
+        raise APIError(ErrorCode.PRODUCT_NOT_FOUND, "A product in this order is no longer sold.", 404, {"product_ids": missing})
+    return merchant, [(products[product_id], quantity) for product_id, quantity in wanted]
+
+
+@contextmanager
+def one_at_a_time(session: Session):
+    """Two clicks adding the same row: the second is told to try again, which then updates it."""
+    try:
+        yield
+    except IntegrityError:
+        session.rollback()
+        raise APIError(ErrorCode.CONFLICT, "That was just changed. Please try again.", 409) from None
 
 
 def get_buyer_profile(session: Session, user_id: str, lock: bool = False) -> BuyerProfile:
@@ -224,6 +259,57 @@ def _relaxation_hint(session: Session, constraints: dict) -> str:
     return "No merchant sells that yet. Try different words, or browse a category such as grocery or electronics."
 
 
+def _choose(
+    session: Session, user: User, txn: Transaction, merchant_id: str, wanted: list[tuple[str, int]],
+    agent: AgentKey | None,
+) -> dict:
+    """Make these products the contents of an unpaid order, and preview the policy. The caller commits."""
+    merchant, items = find_items(session, merchant_id, wanted)
+    options = options_of(session, merchant_id)
+    lines = [OrderLine(transaction_id=txn.transaction_id, product_id=p.product_id, quantity=quantity,
+                       name=label(p.name, options.get(p.product_id)), unit_price_inr=p.price_inr) for p, quantity in items]
+
+    _clear_approval(session, txn, reason="selection_changed")
+    replace_lines(session, txn, lines)
+    constraints = load_json(txn.parsed_constraints, {})
+    constraints["selected_quantity"] = lines[0].quantity if len(lines) == 1 else 1
+    txn.parsed_constraints = json.dumps(constraints)
+    txn.product_id, txn.product_name = lines[0].product_id, summary(lines)
+    txn.merchant_id, txn.merchant_name = merchant.merchant_id, merchant.name
+    txn.amount_inr = sum(line.unit_price_inr * line.quantity for line in lines)
+    txn.state = S.PENDING_APPROVAL
+    audit_service.record(
+        session, transaction_id=txn.transaction_id, correlation_id=txn.correlation_id,
+        actor=user.user_id, event_type="product.selected", next_state="PENDING_APPROVAL",
+        input_summary={"product": txn.product_name, "quantity": sum(line.quantity for line in lines), "amount_inr": txn.amount_inr,
+                       **({"items": {line.name: line.quantity for line in lines}} if len(lines) > 1 else {})},
+        result="selected", flush_only=True,
+    )
+    # A preview, so the buyer learns about a block before trying to pay.
+    policy = policy_engine.evaluate_order(
+        merchant, items, txn.amount_inr,
+        buyer_context=buyer_context(session, txn.buyer_id or user.user_id, exclude=txn.transaction_id, agent=agent),
+    )
+    session.add(txn)
+    first = items[0][0]
+    return {
+        "transaction_id": txn.transaction_id,
+        "state": txn.state,
+        "amount_inr": txn.amount_inr,
+        "selected": {
+            "product_id": txn.product_id,
+            "name": txn.product_name,
+            "merchant_id": merchant.merchant_id,
+            "merchant_name": merchant.name,
+            "price_inr": first.price_inr if len(items) == 1 else txn.amount_inr,
+            "quantity": constraints["selected_quantity"],
+            "delivery_sla_days": [max(p.delivery_sla_days_min for p, _ in items), max(p.delivery_sla_days_max for p, _ in items)],
+        },
+        "items": line_dicts(lines),
+        "policy": policy_dict(policy),
+    }
+
+
 def select_product(
     session: Session, user: User, transaction_id: str, merchant_id: str, product_id: str,
     quantity: int | None = None, agent: AgentKey | None = None,
@@ -231,48 +317,36 @@ def select_product(
     """Choose a product. Can be repeated until a payment link exists."""
     txn = load_transaction(session, user, transaction_id, buyer_action=True, lock=True)
     _require_state(txn, UNPAID_STATES, "change the product")
-    merchant, product = find_product(session, merchant_id, product_id)
+    quantity = quantity or load_json(txn.parsed_constraints, {}).get("quantity") or 1
+    result = _choose(session, user, txn, merchant_id, [(product_id, quantity)], agent)
+    session.commit()
+    return result
 
-    name = label(product.name, find_option(session, merchant_id, product_id))
 
-    constraints = load_json(txn.parsed_constraints, {})
-    quantity = quantity or constraints.get("quantity") or 1
-    constraints["selected_quantity"] = quantity
-
-    _clear_approval(session, txn, reason="selection_changed")
-    txn.parsed_constraints = json.dumps(constraints)
-    txn.product_id, txn.product_name = product.product_id, name
-    txn.merchant_id, txn.merchant_name = merchant.merchant_id, merchant.name
-    txn.amount_inr = product.price_inr * quantity
-    txn.state = S.PENDING_APPROVAL
+def start_order(
+    session: Session, user: User, merchant_id: str, wanted: list[tuple[str, int]],
+    channel: str = "web", agent: AgentKey | None = None,
+) -> dict:
+    """An order for known products of one store, without a search. One that the policy refuses is not saved."""
+    txn = Transaction(buyer_id=user.user_id)
+    session.add(txn)
+    session.flush()
+    if agent:
+        session.add(AgentOrder(transaction_id=txn.transaction_id, key_id=agent.key_id))
     audit_service.record(
         session, transaction_id=txn.transaction_id, correlation_id=txn.correlation_id,
-        actor=user.user_id, event_type="product.selected", next_state="PENDING_APPROVAL",
-        input_summary={"product": name, "quantity": quantity, "amount_inr": txn.amount_inr},
-        result="selected", flush_only=True,
+        actor=user.user_id, event_type="order.started", next_state="DRAFT",
+        input_summary={"channel": channel, **({"agent_key": agent.key_id} if agent else {})}, result="created", flush_only=True,
     )
-    # A preview, so the buyer learns about a block before trying to pay.
-    policy = policy_engine.evaluate(
-        merchant, product, txn.amount_inr, quantity=quantity,
-        buyer_context=buyer_context(session, txn.buyer_id or user.user_id, exclude=txn.transaction_id, agent=agent),
-    )
-    session.add(txn)
+    result = _choose(session, user, txn, merchant_id, wanted, agent)
+    txn.buyer_intent = f"{txn.product_name} from {txn.merchant_name}"
+    if result["policy"]["is_denied"]:
+        policy = result["policy"]
+        session.rollback()
+        raise APIError(ErrorCode.POLICY_BLOCKED, policy["message"], 403,
+                       {"reason_codes": policy["reason_codes"], "effective_limit_inr": policy["effective_limit_inr"]})
     session.commit()
-    return {
-        "transaction_id": txn.transaction_id,
-        "state": txn.state,
-        "amount_inr": txn.amount_inr,
-        "selected": {
-            "product_id": product.product_id,
-            "name": name,
-            "merchant_id": merchant.merchant_id,
-            "merchant_name": merchant.name,
-            "price_inr": product.price_inr,
-            "quantity": quantity,
-            "delivery_sla_days": [product.delivery_sla_days_min, product.delivery_sla_days_max],
-        },
-        "policy": policy_dict(policy),
-    }
+    return result
 
 
 def preview_policy(
@@ -304,7 +378,8 @@ def approve(
     txn.approval_id = f"appr_{uuid.uuid4().hex[:8]}"
     txn.approved_by = user.user_id  # always the authenticated user, never request data
     txn.approved_at = utc_now()
-    txn.fingerprint = make_fingerprint(txn.merchant_id, txn.product_id, txn.amount_inr, txn.approval_id)
+    txn.fingerprint = make_fingerprint(
+        txn.merchant_id, order_key(lines_of(session, txn)), txn.amount_inr, txn.approval_id)
     txn.state = S.APPROVED
     session.add(txn)
     audit_service.record(
@@ -346,8 +421,8 @@ def create_payment_link(session: Session, user: User, transaction_id: str, agent
     if not (txn.merchant_id and txn.product_id and txn.amount_inr):
         raise APIError(ErrorCode.VALIDATION, "Choose a product before paying.", 400)
 
-    merchant, product = find_product(session, txn.merchant_id, txn.product_id)
-    quantity = quantity_of(txn)
+    lines = lines_of(session, txn)
+    merchant, items = find_items(session, txn.merchant_id, [(line.product_id, line.quantity) for line in lines])
     buyer_id = txn.buyer_id or user.user_id
 
     def record(**kwargs):
@@ -356,10 +431,18 @@ def create_payment_link(session: Session, user: User, transaction_id: str, agent
             flush_only=True, **kwargs,
         )
 
-    current_amount = product.price_inr * quantity
-    if current_amount != txn.amount_inr:
+    current_amount = sum(product.price_inr * quantity for product, quantity in items)
+    # One price can rise by what another fell, so the total alone is not enough.
+    if current_amount != txn.amount_inr or any(
+        line.unit_price_inr != product.price_inr for line, (product, _) in zip(lines, items, strict=True)
+    ):
         original = txn.amount_inr
         _clear_approval(session, txn, reason="price_changed")
+        replace_lines(session, txn, [
+            OrderLine(transaction_id=txn.transaction_id, product_id=line.product_id, name=line.name,
+                      quantity=line.quantity, unit_price_inr=product.price_inr)
+            for line, (product, _) in zip(lines, items, strict=True)
+        ])
         txn.amount_inr = current_amount
         txn.state = S.PENDING_APPROVAL
         session.add(txn)
@@ -373,20 +456,21 @@ def create_payment_link(session: Session, user: User, transaction_id: str, agent
             409, {"new_price_inr": current_amount, "original_price_inr": original},
         )
 
-    if not product.availability or product.inventory_count < quantity:
-        raise APIError(
-            ErrorCode.INVENTORY_CHANGED,
-            f"Only {product.inventory_count} left in stock." if product.availability and product.inventory_count > 0
-            else "This product is no longer available.",
-            409, {"inventory_count": product.inventory_count if product.availability else 0},
-        )
+    for product, quantity in items:
+        if not product.availability or product.inventory_count < quantity:
+            left = product.inventory_count if product.availability else 0
+            message = f"Only {left} left in stock." if left > 0 else "This product is no longer available."
+            raise APIError(
+                ErrorCode.INVENTORY_CHANGED, message if len(items) == 1 else f"{product.name}: {message}", 409,
+                {"inventory_count": left, "product_id": product.product_id},
+            )
 
     # An approval counts only for the exact product and amount that was approved.
     is_approved = txn.state == S.APPROVED and bool(txn.approval_id) and txn.fingerprint == make_fingerprint(
-        txn.merchant_id, txn.product_id, txn.amount_inr, txn.approval_id or "",
+        txn.merchant_id, order_key(lines), txn.amount_inr, txn.approval_id or "",
     )
-    policy = policy_engine.evaluate(
-        merchant, product, txn.amount_inr, is_approved=is_approved, quantity=quantity,
+    policy = policy_engine.evaluate_order(
+        merchant, items, txn.amount_inr, is_approved=is_approved,
         buyer_context=buyer_context(session, buyer_id, exclude=txn.transaction_id, lock=True, agent=agent),
     )
     next_state = {
@@ -399,7 +483,7 @@ def create_payment_link(session: Session, user: User, transaction_id: str, agent
     session.add(txn)
     record(actor="agentsetu", event_type="policy.decision", decision=policy.decision.value,
            reason_codes=policy.reason_codes, policy_result=policy.decision.value, next_state=next_state.value,
-           input_summary={"amount_inr": txn.amount_inr, "quantity": quantity, "is_approved": is_approved})
+           input_summary={"amount_inr": txn.amount_inr, "quantity": sum(line.quantity for line in lines), "is_approved": is_approved})
 
     if policy.decision == PolicyDecision.DENY:
         txn.state, txn.failure_reason = S.CANCELLED, policy.message
@@ -427,13 +511,13 @@ def create_payment_link(session: Session, user: User, transaction_id: str, agent
     binding = {"transaction_id": txn.transaction_id, "merchant_id": merchant.merchant_id,
                "amount_inr": txn.amount_inr, "buyer_id": buyer_id}
     cap = capability_service.issue_capability(
-        session, product_id=product.product_id, approval_id=txn.approval_id, commit=False, **binding,
+        session, product_id=order_key(lines), approval_id=txn.approval_id, commit=False, **binding,
     )
     ok, reason = capability_service.consume_capability(session, capability_id=cap.capability_id, **binding)
     if not ok:
         raise APIError(reason, "This payment could not be authorized. Please try again.", 400)
 
-    product_name = txn.product_name or product.name
+    quantity, product_name = quantity_of(txn), txn.product_name or ""
     link = razorpay_adapter.create_payment_link(
         amount_inr=txn.amount_inr,
         merchant_name=merchant.name,
@@ -474,12 +558,12 @@ def create_payment_link(session: Session, user: User, transaction_id: str, agent
 
 
 def buy_again(session: Session, user: User, transaction_id: str) -> dict:
-    """Start a fresh order for the same item, after a finished, failed or cancelled one."""
+    """Start a fresh order for the same products, after a finished, failed or cancelled one."""
     old = load_transaction(session, user, transaction_id, buyer_action=True)
     _require_state(old, (S.RECEIPT_ISSUED, S.RECOVERY_PROPOSED, S.CANCELLED, S.PAYMENT_FAILED), "order again")
     if not (old.merchant_id and old.product_id):
         raise APIError(ErrorCode.VALIDATION, "No product was chosen in that order.", 400)
-    find_product(session, old.merchant_id, old.product_id)
+    wanted = [(line.product_id, line.quantity) for line in lines_of(session, old)]
     txn = Transaction(
         buyer_id=user.user_id,
         buyer_intent=old.buyer_intent,
@@ -493,7 +577,9 @@ def buy_again(session: Session, user: User, transaction_id: str) -> dict:
         actor=user.user_id, event_type="order.repeated", next_state="DRAFT",
         input_summary={"previous_transaction_id": old.transaction_id}, result="created", flush_only=True,
     )
-    return select_product(session, user, txn.transaction_id, old.merchant_id, old.product_id, quantity_of(old))
+    result = _choose(session, user, txn, old.merchant_id, wanted, None)
+    session.commit()
+    return result
 
 
 # ── Serializers ─────────────────────────────────────────────────────────────

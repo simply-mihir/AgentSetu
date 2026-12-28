@@ -1,3 +1,5 @@
+import type { Transaction } from './api'
+
 /** Shared labels and formatting for orders, used by every page that shows one. */
 
 export const ORDER_STATES: Record<string, { label: string; chip: string }> = {
@@ -51,6 +53,11 @@ export const orderState = (state: string) =>
 
 /** 'M, Red' */
 export const optionText = (options?: Record<string, string>) => Object.values(options ?? {}).join(', ')
+
+/** '2 × Honey, 1 × Ghee', or just 'Honey' */
+export const itemsText = (order: Pick<Transaction, 'items' | 'product_name'>) =>
+  order.items.length === 1 && order.items[0].quantity === 1 ? order.items[0].name
+    : order.items.map(item => `${item.quantity} × ${item.name}`).join(', ') || order.product_name || ''
 
 export const inr = (amount: number | null | undefined) =>
   amount == null ? '—' : `₹${amount.toLocaleString('en-IN')}`

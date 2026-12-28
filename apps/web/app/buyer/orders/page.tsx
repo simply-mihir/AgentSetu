@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import toast from 'react-hot-toast'
-import { ArrowRight, Receipt, RotateCcw } from 'lucide-react'
+import { ArrowRight, Receipt, RotateCcw, ShoppingCart } from 'lucide-react'
 import AppShell from '@/components/ui/AppShell'
 import OrderList from '@/components/orders/OrderList'
 import { buyerApi, extractErrorMessage, transactionsApi, type BuyerPolicy } from '@/lib/api'
@@ -33,7 +33,9 @@ export default function OrdersPage() {
   }
 
   return (
-    <AppShell active="orders" title="Your orders" subtitle="Everything you asked for, bought or cancelled" back="/buyer">
+    <AppShell active="orders" title="Your orders" subtitle="Everything you asked for, bought or cancelled" back="/buyer"
+      actions={<Link href="/buyer/basket" className="btn-ghost text-sm py-2 px-4"><ShoppingCart size={14} /> Basket</Link>}
+    >
       {policy && (
         <div className="neo-card p-4 flex items-center gap-4 flex-wrap text-sm">
           <span className="text-[var(--text-secondary)]">

@@ -15,12 +15,14 @@ from sqlmodel import Session, func, or_, select
 from auth.dependencies import get_current_user
 from database import get_session
 from models.delivery import Delivery
+from models.order_line import OrderLine
 from models.refund import Refund
 from models.transaction import Transaction, TransactionState
 from models.user import User, UserRole
 from services import agent_keys, purchase
 from services.access import load_transaction, merchant_ids_for
 from services.delivery import delivery_for
+from services.lines import OrderRequest, line_dicts, lines_for, lines_of, written
 from services.settlement import refund_dict
 from utils.numbers import MAX_NUMBER
 from utils.rate_limit import limiter
@@ -66,6 +68,13 @@ def process_intent(
     return purchase.start_intent(session, user, body.message)
 
 
+@router.post("/", summary="Order one or more known products of a store, without a search")
+def create_order(
+    body: OrderRequest, session: Session = Depends(get_session), user: User = Depends(get_current_user),
+):
+    return purchase.start_order(session, user, body.merchant_id, [(i.product_id, i.quantity) for i in body.items])
+
+
 @router.post("/select", summary="Select a product (repeatable until a payment link exists)")
 def select_product(
     body: SelectProductRequest,
@@ -95,7 +104,7 @@ def approve_transaction(
     return purchase.approve(session, user, body.transaction_id)
 
 
-@router.post("/{transaction_id}/reorder", summary="Start a new order for the same item")
+@router.post("/{transaction_id}/reorder", summary="Start a new order for the same products")
 def reorder(
     transaction_id: str,
     session: Session = Depends(get_session),
@@ -144,7 +153,7 @@ def export_transactions(
     user: User = Depends(get_current_user),
 ):
     query = _visible_transactions(session, user, scope, state, merchant_id, q)
-    columns = ["transaction_id", "created_at", "state", "merchant_name", "product_name", "quantity", "amount_inr",
+    columns = ["transaction_id", "created_at", "state", "merchant_name", "product_name", "quantity", "items", "amount_inr",
                "refund_status", "refund_amount_inr", "delivery_status"]
     out = io.StringIO()
     writer = csv.writer(out)
@@ -156,8 +165,13 @@ def export_transactions(
         .where(Transaction.id.in_(query.with_only_columns(Transaction.id)))
         .order_by(Transaction.created_at.desc(), Transaction.id.desc()).limit(MAX_EXPORT)
     )
+    lines: dict[str, list[OrderLine]] = {}
+    for line in session.exec(select(OrderLine).where(
+        OrderLine.transaction_id.in_(query.with_only_columns(Transaction.transaction_id))).order_by(OrderLine.id)):
+        lines.setdefault(line.transaction_id, []).append(line)
     for txn, refund_status, refund_amount, delivery_status in rows:
-        row = {**purchase.transaction_summary(txn), "state": txn.state.value, "refund_status": refund_status,
+        row = {**purchase.transaction_summary(txn), "state": txn.state.value, "items": "; ".join(written(lines.get(txn.transaction_id, []))),
+               "refund_status": refund_status,
                "refund_amount_inr": refund_amount, "delivery_status": delivery_status}
         # A leading quote stops spreadsheets from running merchant text as a formula.
         writer.writerow([
@@ -177,7 +191,7 @@ def get_transaction(
 ):
     txn = load_transaction(session, user, transaction_id)
     refund = session.exec(select(Refund).where(Refund.transaction_id == transaction_id)).first()
-    return {**purchase.transaction_detail(txn), "refund": refund_dict(refund) if refund else None,
+    return {**purchase.transaction_detail(txn), "items": line_dicts(lines_of(session, txn)), "refund": refund_dict(refund) if refund else None,
             "delivery": delivery_for(session, user, txn), "agent_name": _agent_names(session, user, [txn]).get(transaction_id)}
 
 
@@ -206,9 +220,10 @@ def list_transactions(
         ).all()}
         for table in (Refund, Delivery)
     )
-    agents = _agent_names(session, user, list(txns))
+    agents, lines = _agent_names(session, user, list(txns)), lines_for(session, list(txns))
     return [{
         **purchase.transaction_summary(t),
+        "items": line_dicts(lines[t.transaction_id]),
         "agent_name": agents.get(t.transaction_id),
         "refund_status": getattr(refunds.get(t.transaction_id), "status", None),
         "refund_amount_inr": getattr(refunds.get(t.transaction_id), "amount_inr", None),

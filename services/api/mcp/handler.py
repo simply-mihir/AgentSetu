@@ -27,11 +27,12 @@ from models.user import User, UserRole
 from services import agent_keys, delivery, purchase, settlement
 from services.access import load_transaction, merchant_ids_for
 from services.catalog import search_products
+from services.lines import OrderRequest, line_dicts, lines_of
 
 logger = logging.getLogger("agentsetu.mcp")
 
 Args = dict[str, Any]
-_JSON_TYPES = {"string": str, "integer": int, "number": (int, float), "boolean": bool}
+_JSON_TYPES = {"string": str, "integer": int, "number": (int, float), "boolean": bool, "array": list}
 _STATUS = {"UNKNOWN_TOOL": 400, "AUTH_REQUIRED": 401, "NOT_FOUND": 404, "VALIDATION_ERROR": 422}
 
 
@@ -140,7 +141,22 @@ def _list_transactions(args: Args, session: Session, user: User, agent: AgentKey
 
 def _get_transaction(args: Args, session: Session, user: User) -> Args:
     txn = load_transaction(session, user, args["transaction_id"])
-    return {**purchase.transaction_detail(txn), "delivery": delivery.delivery_for(session, user, txn)}
+    return {**purchase.transaction_detail(txn), "items": line_dicts(lines_of(session, txn)), "delivery": delivery.delivery_for(session, user, txn)}
+
+
+def _problems(e: ValidationError) -> MCPError:
+    return MCPError("; ".join(
+        f"{'.'.join(str(part) for part in err['loc'])}: {err['msg'].removeprefix('Value error, ')}" for err in e.errors()
+    ), code="VALIDATION_ERROR")
+
+
+def _create_order(args: Args, session: Session, user: User, agent: AgentKey | None) -> Args:
+    try:
+        order = OrderRequest(**args)
+    except ValidationError as e:
+        raise _problems(e) from None
+    return purchase.start_order(session, user, order.merchant_id, [(i.product_id, i.quantity) for i in order.items],
+                                channel="mcp", agent=agent)
 
 
 def _set_delivery_address(args: Args, session: Session, user: User) -> Args:
@@ -148,8 +164,7 @@ def _set_delivery_address(args: Args, session: Session, user: User) -> Args:
     try:
         address = delivery.Address(**args)
     except ValidationError as e:
-        problems = "; ".join(f"{err['loc'][0]}: {err['msg'].removeprefix('Value error, ')}" for err in e.errors())
-        raise MCPError(problems, code="VALIDATION_ERROR") from None
+        raise _problems(e) from None
     return {"transaction_id": transaction_id, "delivery": delivery.set_address(session, user, transaction_id, address)}
 
 
@@ -173,6 +188,7 @@ _PUBLIC_HANDLERS: dict[str, Callable[[Args, Session], Args]] = {
 _LIMITED_HANDLERS: dict[str, Callable[[Args, Session, User, AgentKey | None], Args]] = {
     "process_purchase_intent": lambda a, s, u, k: purchase.start_intent(s, u, a["message"], channel="mcp", agent=k),
     "select_product": lambda a, s, u, k: purchase.select_product(s, u, **a, agent=k),
+    "create_order": _create_order,
     "evaluate_policy": lambda a, s, u, k: purchase.preview_policy(s, u, **a, agent=k),
     "approve_transaction": lambda a, s, u, k: purchase.approve(s, u, a["transaction_id"], channel="mcp", agent=k),
     "create_payment_link": lambda a, s, u, k: purchase.create_payment_link(s, u, a["transaction_id"], agent=k),

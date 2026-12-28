@@ -3,11 +3,12 @@
 import { useState, useRef, useEffect, Suspense } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Loader2, History, Sparkles, Package, Settings, FileText, Store, LogOut } from 'lucide-react'
+import { Loader2, History, Sparkles, Package, Settings, FileText, ShoppingCart, Store, LogOut } from 'lucide-react'
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
+import toast from 'react-hot-toast'
 import {
-  buyerApi, extractApiError, extractErrorMessage, paymentsApi, transactionsApi,
+  basketApi, buyerApi, extractApiError, extractErrorMessage, paymentsApi, transactionsApi,
   type BuyerPolicy, type Constraints, type Product,
 } from '@/lib/api'
 import { deliveryText, inr, returnText } from '@/lib/orders'
@@ -74,6 +75,7 @@ const STEP_INFO: Record<Step, {
 /* ── Rail icons ─────────────────────────────────────────────── */
 const railItems = [
   { icon: Sparkles, label: 'Shop', href: '/buyer' },
+  { icon: ShoppingCart, label: 'Basket', href: '/buyer/basket' },
   { icon: Package, label: 'Orders', href: '/buyer/orders' },
   { icon: FileText, label: 'Audit', href: '/audit' },
   { icon: Settings, label: 'Spending limits and account', href: '/settings' },
@@ -88,6 +90,7 @@ function BuyerContent() {
   const [step, setStep] = useState<Step>('idle')
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [currentTxn, setCurrentTxn] = useState<string | null>(null)
+  const [basketCount, setBasketCount] = useState(0)
   const [policy, setPolicy] = useState<BuyerPolicy | null>(null)
   // The order that waits for an address before it can be paid.
   const [addressing, setAddressing] = useState<{ txn: string; order: PendingOrder; open: boolean } | null>(null)
@@ -96,6 +99,16 @@ function BuyerContent() {
   const nextId = useRef(0)
 
   useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [messages, step])
+
+  const addToBasket = async (product: Product, quantity: number) => {
+    try {
+      const basket = await basketApi.add(product.merchant_id, product.product_id, quantity)
+      setBasketCount(basket.count)
+      toast.success('Added to your basket.')
+    } catch (err) {
+      toast.error(extractErrorMessage(err, 'Could not add that.'))
+    }
+  }
 
   const refreshPolicy = () => { buyerApi.getPolicy().then(setPolicy).catch(() => {}) }
 
@@ -157,7 +170,7 @@ function BuyerContent() {
             && (c.product_id === order.product_id || c.variants?.some(v => v.product_id === order.product_id)))
           askApproval(txnId, {
             product_name: order.product_name || '', merchant_name: order.merchant_name || '',
-            amount_inr: order.amount_inr, quantity: order.quantity,
+            amount_inr: order.amount_inr, quantity: order.quantity, items: order.items,
             delivery: product && deliveryText(product.delivery_sla_days_min, product.delivery_sla_days_max),
             returns: product && returnText(product.return_policy),
           }, candidates.length > 0)
@@ -176,6 +189,7 @@ function BuyerContent() {
     if (!user || started.current) return
     started.current = true
     refreshPolicy()
+    basketApi.get().then(basket => setBasketCount(basket.count)).catch(() => {})
     if (initialIntent || resumeTxn) window.history.replaceState(null, '', '/buyer') // reloading must not repeat it
     // eslint-disable-next-line react-hooks/set-state-in-effect -- runs once, to start the chat the link asks for
     if (resumeTxn) resume(resumeTxn)
@@ -356,6 +370,9 @@ function BuyerContent() {
 
           {/* Right */}
           <div className="flex items-center gap-2">
+            <Link href="/buyer/basket" aria-label={`Basket, ${basketCount} products`} className="btn-ghost text-xs py-2 px-3 rounded-xl">
+              <ShoppingCart size={13} /> {basketCount > 0 && basketCount}
+            </Link>
             <Link href="/buyer/orders" className="btn-ghost text-xs py-2 px-3 rounded-xl">
               <History size={13} /> Orders
             </Link>
@@ -491,6 +508,7 @@ function BuyerContent() {
                                         policy={policy}
                                         initialQuantity={constraints.quantity || 1}
                                         disabled={txn !== currentTxn || step !== 'choosing'}
+                                        onAdd={addToBasket}
                                         onSelect={(product, quantity) => handleSelect(txn, product, quantity)}
                                       />
                                     )

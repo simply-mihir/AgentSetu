@@ -5,7 +5,7 @@ import { format } from 'date-fns'
 import toast from 'react-hot-toast'
 import { ChevronDown, ChevronLeft, ChevronRight, Download, RefreshCw, Search } from 'lucide-react'
 import { extractErrorMessage, transactionsApi, type Transaction, type TransactionQuery } from '@/lib/api'
-import { DELIVERY_STATES, FILTER_STATES, fullyRefunded, inr, orderState, refundState } from '@/lib/orders'
+import { DELIVERY_STATES, FILTER_STATES, fullyRefunded, inr, orderState, refundState, itemsText } from '@/lib/orders'
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews'
 import TransactionTimeline from '@/components/audit/TransactionTimeline'
 
@@ -143,7 +143,7 @@ export default function OrderList({ scope, merchantId, emptyMessage, emptyAction
                         )}
                       </span>
                       <span className="text-sm text-[var(--text-primary)] block truncate">
-                        {txn.product_name ? `${txn.quantity > 1 ? `${txn.quantity} × ` : ''}${txn.product_name}` : txn.buyer_intent}
+                        {itemsText(txn) || txn.buyer_intent}
                       </span>
                       <span className="flex gap-3 text-xs text-[var(--text-muted)] mt-1 flex-wrap">
                         {txn.merchant_name && <span>{txn.merchant_name}</span>}
