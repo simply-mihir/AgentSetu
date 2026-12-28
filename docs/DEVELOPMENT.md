@@ -37,12 +37,12 @@ npm run dev
 
 App: http://localhost:3000
 
-### Docker (API, PostgreSQL and Redis)
+### Docker (everything)
 
 ```bash
 docker compose up --build
-# API: http://localhost:8000
-# Run the web app separately, as above
+# Web app: http://localhost:3000 · API: http://localhost:8000
+# Ports taken? WEB_PORT=3002 API_PORT=8002 docker compose up --build
 ```
 
 ---

@@ -3,8 +3,23 @@
 
 set -e
 ROOT="$(cd "$(dirname "$0")" && pwd)"
-BACKEND_PORT=${BACKEND_PORT:-8000}
-FRONTEND_PORT=${FRONTEND_PORT:-3001}
+
+# The chosen port, or the next free one if none was chosen. A chosen port that is taken is an error.
+pick_port() {
+  local name="$1" chosen="$2" port="$3" last
+  port="${chosen:-$port}"; last=$((port + 20))
+  while (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; do
+    if [ -n "$chosen" ]; then
+      echo "❌ Port $port is already in use. Choose another one, for example: $name=$((port + 10)) ./start.sh" >&2
+      return 1
+    fi
+    port=$((port + 1))
+    [ "$port" -lt "$last" ] || { echo "❌ No free port found. Set $name." >&2; return 1; }
+  done
+  echo "$port"
+}
+BACKEND_PORT="$(pick_port BACKEND_PORT "${BACKEND_PORT:-}" 8000)"
+FRONTEND_PORT="$(pick_port FRONTEND_PORT "${FRONTEND_PORT:-}" 3001)"
 
 echo ""
 echo "⚡ AgentSetu — Starting Services"
