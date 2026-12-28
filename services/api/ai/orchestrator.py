@@ -15,6 +15,7 @@ from openai import OpenAI
 
 from ai.intent_parser import MAX_QUANTITY, parse_intent_rules
 from config import settings
+from utils.numbers import MAX_DELIVERY_DAYS, MAX_PRICE_INR
 
 logger = logging.getLogger(__name__)
 
@@ -38,22 +39,18 @@ def _sanitize_llm_output(raw: dict) -> dict:
             sanitized[key] = raw[key]
 
     # Type validation
-    if "max_budget_inr" in sanitized and sanitized["max_budget_inr"] is not None:
-        try:
-            sanitized["max_budget_inr"] = int(sanitized["max_budget_inr"])
-        except (ValueError, TypeError):
-            sanitized["max_budget_inr"] = None
-
-    if "delivery_sla_days" in sanitized and sanitized["delivery_sla_days"] is not None:
-        try:
-            sanitized["delivery_sla_days"] = int(sanitized["delivery_sla_days"])
-        except (ValueError, TypeError):
-            sanitized["delivery_sla_days"] = None
+    for key, most in (("max_budget_inr", MAX_PRICE_INR), ("delivery_sla_days", MAX_DELIVERY_DAYS)):
+        if sanitized.get(key) is not None:
+            try:
+                value = int(sanitized[key])
+                sanitized[key] = min(value, most) if value > 0 else None
+            except (ValueError, TypeError, OverflowError):
+                sanitized[key] = None
 
     if "quantity" in sanitized:
         try:
             sanitized["quantity"] = max(1, min(int(sanitized["quantity"]), MAX_QUANTITY))
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, OverflowError):
             sanitized["quantity"] = 1
 
     for key in ("keywords", "quality_preferences"):

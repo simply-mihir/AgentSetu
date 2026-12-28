@@ -78,7 +78,7 @@ def call_tool(
 async def _json_body(request: Request) -> Any:
     try:
         return json.loads(await request.body())
-    except ValueError:
+    except (ValueError, RecursionError):
         return ValueError
 
 
@@ -116,7 +116,7 @@ def json_rpc(
         result = {"tools": TOOLS}
     elif method == "tools/call":
         name, arguments = params.get("name"), params.get("arguments") or {}
-        if name not in TOOLS_BY_NAME or not isinstance(arguments, dict):
+        if not isinstance(name, str) or name not in TOOLS_BY_NAME or not isinstance(arguments, dict):
             return _rpc_error(message["id"], -32602, f"Unknown tool or invalid arguments: {name}")
         try:
             result = {"content": _content(handle_tool_call(name, arguments, session, user)), "isError": False}

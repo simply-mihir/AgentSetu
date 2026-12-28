@@ -24,7 +24,7 @@ from models.transaction import Transaction, TransactionState
 from models.user import User
 from payments.razorpay_adapter import PaymentStatus, razorpay_adapter
 from services import order_email
-from services.access import load_transaction
+from services.access import load_transaction, lock_transaction
 from services.delivery import delivery_for
 from services.purchase import UNPAID_STATES, load_json, quantity_of
 from utils.time import iso_utc, utc_now
@@ -37,6 +37,7 @@ MESSAGE_UNKNOWN = (
     "Check again in a few minutes before paying a second time."
 )
 MESSAGE_CLOSED = "The payment link closed before it was paid. You have not been charged and can order again."
+NOTE_REFUND_FAILED = "The payment provider could not process the refund."
 MESSAGE_AMOUNT = "The amount paid does not match this order. Contact support with the transaction ID."
 
 
@@ -98,6 +99,10 @@ def apply_payment_status(
     elif status == PaymentStatus.UNKNOWN and txn.state != S.PAYMENT_UNKNOWN:
         txn.state, txn.recovery_action = S.PAYMENT_UNKNOWN, MESSAGE_UNKNOWN
         record("payment.status", "status_unknown", "PAYMENT_UNKNOWN")
+    elif status == PaymentStatus.CREATED and txn.recovery_action == MESSAGE_UNKNOWN:
+        # The provider answers again: nothing was paid, so the buyer can pay or cancel as before.
+        txn.state, txn.recovery_action = S.PAYMENT_LINK_CREATED, None
+        record("payment.status", "link_still_open", "PAYMENT_LINK_CREATED")
     return True
 
 
@@ -299,7 +304,8 @@ def _record_refund(session: Session, txn: Transaction, refund: Refund, actor: st
         input_summary={"refund_id": refund.refund_id, "amount_inr": refund.amount_inr},
         result=refund.decision_note or refund.reason or None, flush_only=True,
     )
-    if event_type != "refund.requested":
+    # Whoever is asking or deciding right now sees a failure on the page.
+    if event_type not in ("refund.requested", "refund.failed"):
         order_email.refund_changed(session, txn, refund, event_type)
 
 
@@ -315,7 +321,7 @@ def _pay_refund(session: Session, txn: Transaction, refund: Refund, decided_by: 
     refund.amount_inr = result.amount_inr or refund.amount_inr
     if not result.success:
         logger.error("Refund %s failed: %s", refund.refund_id, result.error)
-        refund.decision_note = "The payment provider could not process the refund."
+        refund.decision_note = NOTE_REFUND_FAILED
     session.add_all([txn, refund])
     _record_refund(session, txn, refund, decided_by, "refund.processed" if result.success else "refund.failed")
 
@@ -395,14 +401,32 @@ def decide_refund(
     return refund_dict(refund)
 
 
-def apply_refund_webhook(session: Session, provider_refund_id: str, processed: bool) -> bool:
-    refund = session.exec(select(Refund).where(Refund.provider_refund_id == provider_refund_id)).first()
+def apply_refund_webhook(session: Session, entity: dict, processed: bool) -> bool:
+    """Match by our own reference first: if the provider's answer got lost, its refund ID is unknown here."""
+    notes = entity.get("notes")  # Razorpay sends [] when there are none
+    ours, theirs = notes.get("refund_id") if isinstance(notes, dict) else None, entity.get("id")
+    refund = None
+    if ours:
+        refund = session.exec(select(Refund).where(Refund.refund_id == str(ours))).first()
+    if not refund and theirs:
+        refund = session.exec(select(Refund).where(Refund.provider_refund_id == str(theirs))).first()
     if not refund:
         return False
+    # Wait for an approval that is being saved at this moment, then look again.
+    txn = lock_transaction(session, Transaction.transaction_id == refund.transaction_id)
+    session.refresh(refund)
+    if not txn or (theirs and refund.provider_refund_id not in (None, str(theirs))):
+        return bool(txn)  # news about an earlier attempt
     status = RefundStatus.PROCESSED if processed else RefundStatus.FAILED
     if refund.status != status:
         refund.status, refund.updated_at = status, utc_now()
+        refund.provider_refund_id = str(theirs) if theirs else refund.provider_refund_id
+        if processed:
+            refund.decision_note = "" if refund.decision_note == NOTE_REFUND_FAILED else refund.decision_note
+            if isinstance(entity.get("amount"), int):
+                refund.amount_inr = entity["amount"] // 100
         session.add(refund)
-        txn = session.exec(select(Transaction).where(Transaction.transaction_id == refund.transaction_id)).one()
         _record_refund(session, txn, refund, "razorpay", "refund.processed" if processed else "refund.failed")
+        if not processed:  # it was accepted before, so nobody would notice
+            order_email.refund_changed(session, txn, refund, "refund.failed")
     return True

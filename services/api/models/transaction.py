@@ -58,6 +58,7 @@ ALLOWED_TRANSITIONS: dict[TransactionState, set[TransactionState]] = {
         TransactionState.RECOVERY_PROPOSED,
         TransactionState.PAYMENT_SUCCESS,  # resolved via webhook/verify
         TransactionState.PAYMENT_FAILED,
+        TransactionState.PAYMENT_LINK_CREATED,  # the provider says the link is still open
     },
     TransactionState.RECEIPT_ISSUED: set(),  # terminal
     TransactionState.RECOVERY_PROPOSED: set(),  # terminal (buyer starts new txn)

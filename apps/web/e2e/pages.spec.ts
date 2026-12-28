@@ -12,3 +12,9 @@ test('every main page fits a phone screen', async ({ page }) => {
     expect(overflow, `${path} scrolls sideways`).toBeLessThanOrEqual(0)
   }
 })
+
+test('the browser tab has an icon', async ({ page, request }) => {
+  await page.goto('/')
+  const icon = await page.locator('link[rel="icon"]').getAttribute('href')
+  expect((await request.get(icon!)).headers()['content-type']).toContain('image/svg+xml')
+})
