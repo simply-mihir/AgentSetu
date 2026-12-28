@@ -10,6 +10,7 @@ from models.merchant import Merchant, Product  # noqa: F401
 from models.merchant_invite import MerchantInvite  # noqa: F401
 from models.merchant_user import MerchantUser, MerchantUserRole  # noqa: F401
 from models.order_line import BasketItem, OrderLine  # noqa: F401
+from models.payout import Payout, PayoutAccount  # noqa: F401
 from models.product_option import ProductOption  # noqa: F401
 from models.refresh_token import RefreshToken  # noqa: F401
 from models.refund import Refund, RefundStatus  # noqa: F401

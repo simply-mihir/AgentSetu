@@ -1,15 +1,16 @@
 'use client'
 
 import Link from 'next/link'
-import { ShoppingBag, Package, Store, FileText, LogOut, User } from 'lucide-react'
+import { Landmark, ShoppingBag, Package, Store, FileText, LogOut, User } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
 
-export type NavKey = 'buyer' | 'orders' | 'merchant' | 'audit' | 'settings'
+export type NavKey = 'buyer' | 'orders' | 'merchant' | 'payouts' | 'audit' | 'settings'
 
 const navItems = [
   { href: '/buyer', label: 'Shop', icon: ShoppingBag, key: 'buyer' },
   { href: '/buyer/orders', label: 'Orders', icon: Package, key: 'orders' },
   { href: '/merchant', label: 'Merchant', icon: Store, key: 'merchant' },
+  { href: '/admin/payouts', label: 'Payouts', icon: Landmark, key: 'payouts' },
   { href: '/audit', label: 'Audit', icon: FileText, key: 'audit' },
 ]
 
@@ -23,7 +24,8 @@ const ROLE_LABELS: Record<string, string> = {
 
 export default function Nav({ active }: { active: NavKey }) {
   const { user, isAuthenticated, isDemoMode, logout } = useAuth()
-  const items = navItems.filter(item => item.key !== 'merchant' || user?.role !== 'BUYER')
+  const items = navItems.filter(item =>
+    item.key === 'merchant' ? user?.role !== 'BUYER' : item.key !== 'payouts' || user?.role === 'PLATFORM_ADMIN')
 
   return (
     <>

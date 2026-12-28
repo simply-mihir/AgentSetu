@@ -448,6 +448,44 @@ export const pricingApi = {
     api.delete<Pricing>(`${pricing(merchantId)}/discounts/${id(code)}`).then(r => r.data),
 }
 
+export interface Payout {
+  payout_id: string
+  amount_inr: number
+  status: 'PENDING' | 'PAID' | 'CANCELLED'
+  destination: string
+  reference: string
+  created_at: string
+  settled_at: string | null
+}
+
+export interface StorePayouts {
+  waiting_inr: number
+  /** Below zero if an order was refunded after its money was paid out. */
+  available_inr: number
+  hold_days: number
+  account: { holder_name: string; ifsc: string; last4: string } | null
+  payouts: Payout[]
+}
+
+export interface OwedStore {
+  merchant_id: string
+  name: string
+  waiting_inr: number
+  available_inr: number
+  has_account: boolean
+  pending: (Payout & { holder_name: string; ifsc: string; account_number: string | null }) | null
+}
+
+export const payoutsApi = {
+  forStore: (merchantId: string) => api.get<StorePayouts>(`/merchants/${id(merchantId)}/payouts`).then(r => r.data),
+  saveAccount: (merchantId: string, account: { holder_name: string; ifsc: string; account_number: string }) =>
+    api.put<StorePayouts>(`/merchants/${id(merchantId)}/payouts/account`, account).then(r => r.data),
+  owed: () => api.get<{ stores: OwedStore[] }>('/payouts/').then(r => r.data.stores),
+  start: (merchant_id: string) => api.post<Payout>('/payouts/', { merchant_id }),
+  paid: (payoutId: string, reference: string) => api.post(`/payouts/${id(payoutId)}/paid`, { reference }),
+  cancel: (payoutId: string) => api.post(`/payouts/${id(payoutId)}/cancel`),
+}
+
 const tax = (merchantId: string) => `/merchants/${id(merchantId)}/tax`
 
 export const taxApi = {

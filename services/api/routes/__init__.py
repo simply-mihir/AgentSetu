@@ -12,6 +12,7 @@ from routes import (
     mcp,
     merchants,
     payments,
+    payouts,
     pricing,
     refunds,
     tax,
@@ -25,6 +26,8 @@ api_router.include_router(auth.router, prefix="/auth", tags=["Auth"])
 api_router.include_router(merchants.router, prefix="/merchants", tags=["Merchants"])
 api_router.include_router(pricing.router, prefix="/merchants", tags=["Merchants"])
 api_router.include_router(tax.router, prefix="/merchants", tags=["Merchants"])
+api_router.include_router(payouts.store_router, prefix="/merchants", tags=["Merchants"])
+api_router.include_router(payouts.router, prefix="/payouts", tags=["Payouts"])
 api_router.include_router(team.router, tags=["Team"])
 api_router.include_router(discovery.router, prefix="/discover", tags=["Discovery"])
 api_router.include_router(transactions.router, prefix="/transactions", tags=["Transactions"])

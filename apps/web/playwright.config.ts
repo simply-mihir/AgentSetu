@@ -1,15 +1,11 @@
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { defineConfig, devices } from '@playwright/test'
-import { API_PORT, MAIL_DIR, WEB_PORT } from './e2e/helpers'
+import { API_ENV, API_PORT, WEB_PORT } from './e2e/helpers'
 
 const web = `http://localhost:${WEB_PORT}`
-const database = join(tmpdir(), `agentsetu-e2e-${process.pid}.db`)
 
 /**
  * Starts its own API and web app on separate ports, with an empty database and
- * simulated payments. Every service from services/api/.env is overridden here,
- * so the tests can never touch a real database, payment account or inbox.
+ * simulated payments. API_ENV keeps the tests away from real services.
  */
 export default defineConfig({
   testDir: './e2e',
@@ -33,14 +29,7 @@ export default defineConfig({
       cwd: '../../services/api',
       stderr: process.env.CI ? 'pipe' : 'ignore', // the API logs every request
       url: `http://localhost:${API_PORT}/ready`,
-      env: {
-        APP_MODE: 'demo', ENVIRONMENT: 'test', TESTING: '1', SECRET_KEY: 'only-for-browser-tests-never-used-elsewhere',
-        DATABASE_URL: `sqlite:///${database}`, REDIS_URL: '', SENTRY_DSN: '',
-        RAZORPAY_KEY_ID: '', RAZORPAY_KEY_SECRET: '', RAZORPAY_WEBHOOK_SECRET: '',
-        OPENAI_API_KEY: 'sk-demo', OPENAI_BASE_URL: '',
-        SMTP_HOST: '', EMAIL_FILE_DIR: MAIL_DIR,
-        FRONTEND_URL: web, BASE_URL: `http://localhost:${API_PORT}`, CORS_ORIGINS: web,
-      },
+      env: API_ENV,
     },
     {
       command: `npm run build && npx next start -p ${WEB_PORT}`,

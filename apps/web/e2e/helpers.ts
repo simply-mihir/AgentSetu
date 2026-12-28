@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -8,6 +9,17 @@ export const API_PORT = 8101
 export const WEB_PORT = 3101
 /** Emails are saved here instead of being sent. */
 export const MAIL_DIR = join(tmpdir(), 'agentsetu-e2e-mail')
+/** Set by the first process and inherited by the test workers. */
+const DATABASE = process.env.E2E_DATABASE ??= join(tmpdir(), `agentsetu-e2e-${process.pid}.db`)
+/** Every service from services/api/.env is overridden, so nothing here can touch a real one. */
+export const API_ENV = {
+  APP_MODE: 'demo', ENVIRONMENT: 'test', TESTING: '1', SECRET_KEY: 'only-for-browser-tests-never-used-elsewhere',
+  DATABASE_URL: `sqlite:///${DATABASE}`, REDIS_URL: '', SENTRY_DSN: '', ENCRYPTION_KEY: '',
+  RAZORPAY_KEY_ID: '', RAZORPAY_KEY_SECRET: '', RAZORPAY_WEBHOOK_SECRET: '', PAYOUT_HOLD_DAYS: '0',
+  OPENAI_API_KEY: 'sk-demo', OPENAI_BASE_URL: '',
+  SMTP_HOST: '', EMAIL_FILE_DIR: MAIL_DIR,
+  FRONTEND_URL: `http://localhost:${WEB_PORT}`, BASE_URL: `http://localhost:${API_PORT}`, CORS_ORIGINS: `http://localhost:${WEB_PORT}`,
+}
 const API = `http://localhost:${API_PORT}/v1`
 
 export const PASSWORD = 'TestPass123!'
@@ -40,6 +52,10 @@ export async function createStore() {
   }, access_token, 'PUT')
   return { email, word }
 }
+
+/** What the person who runs the server does once for themself. */
+export const makeAdmin = (email: string) => execFileSync(
+  process.env.PYTHON || 'python', ['make_admin.py', email], { cwd: join(__dirname, '../../../services/api'), env: { ...process.env, ...API_ENV } })
 
 /** What an outside AI agent does: one MCP tool call. A refused call returns its error. */
 export async function callAgentTool(key: string, name: string, args: object): Promise<any> {
