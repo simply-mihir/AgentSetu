@@ -16,6 +16,7 @@ from sqlmodel import Session, SQLModel, create_engine, func, select
 from config import with_driver
 from errors import APIError
 from models.capability import AuthorizationCapability
+from models.charges import DiscountCode
 from models.merchant import Merchant, Product
 from models.merchant_user import MerchantUser, MerchantUserRole
 from models.order_line import BasketItem, OrderLine
@@ -226,3 +227,16 @@ def test_orders_that_share_products_do_not_block_each_other(db):
     assert together(db, "buyer", [sell(txn) for txn in orders]) == ["sold"] * 8
     with Session(db) as s:
         assert set(s.exec(select(Product.inventory_count)).all()) == {42}
+
+
+def test_the_last_use_of_a_code_goes_to_one_order(db):
+    with Session(db) as s:
+        s.add_all([DiscountCode(merchant_id="shop", code="ONE", percent=50, max_uses=1)]
+                  + [User(user_id=f"b{i}", email=f"b{i}@x.com") for i in range(4)])
+        s.commit()
+        orders = [purchase.start_order(s, s.exec(select(User).where(User.user_id == f"b{i}")).one(), "shop", [("p", 1)],
+                                       discount_code="ONE")["transaction_id"] for i in range(4)]
+    jobs = [lambda s, _, i=i: purchase.create_payment_link(
+        s, s.exec(select(User).where(User.user_id == f"b{i}")).one(), orders[i]) for i in range(4)]
+    results = together(db, "buyer", jobs)
+    assert sum(isinstance(r, dict) for r in results) == 1 and results.count("PRICE_CHANGED") == 3, results

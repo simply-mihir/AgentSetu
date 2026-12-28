@@ -7,7 +7,7 @@ from models.merchant import Merchant, Product
 from models.order_line import BasketItem
 from models.product_option import ProductOption
 from models.user import User
-from services import purchase
+from services import charges, purchase
 from services.lines import MAX_LINES, MAX_QUANTITY
 from services.options import label
 
@@ -36,7 +36,7 @@ def basket(session: Session, user: User) -> dict:
     stores: dict[str, dict] = {}
     for item, merchant, product, option in _rows(session, user):
         store = stores.setdefault(merchant.merchant_id, {
-            "merchant_id": merchant.merchant_id, "merchant_name": merchant.name, "items": [], "total_inr": 0,
+            "merchant_id": merchant.merchant_id, "merchant_name": merchant.name, "items": [], "items_inr": 0,
         })
         price = product.price_inr if product else 0
         store["items"].append({
@@ -44,7 +44,10 @@ def basket(session: Session, user: User) -> dict:
             "quantity": item.quantity, "price_inr": price, "image_url": product.image_url if product else "",
             "inventory_count": product.inventory_count if product else 0, "problem": _problem(item, merchant, product),
         })
-        store["total_inr"] += price * item.quantity
+        store["items_inr"] += price * item.quantity
+    for store in stores.values():
+        cost, _ = charges.quote(session, store["merchant_id"], store["items_inr"])
+        store["delivery_inr"], store["total_inr"] = cost.delivery_inr, charges.total(cost)
     return {"stores": list(stores.values()), "count": sum(len(s["items"]) for s in stores.values())}
 
 
@@ -75,7 +78,7 @@ def remove(session: Session, user: User, merchant_id: str, product_id: str) -> d
     return basket(session, user)
 
 
-def check_out(session: Session, user: User, merchant_id: str) -> dict:
+def check_out(session: Session, user: User, merchant_id: str, discount_code: str | None = None) -> dict:
     """Turn one store's part of the basket into an order. The basket stays as it is if that is refused."""
     rows = _rows(session, user, merchant_id)
     if not rows:
@@ -89,4 +92,5 @@ def check_out(session: Session, user: User, merchant_id: str) -> dict:
     if removed != len(rows):
         session.rollback()
         raise APIError(ErrorCode.CONFLICT, "Your basket just changed. Please look at it again.", 409)
-    return purchase.start_order(session, user, merchant_id, [(item.product_id, item.quantity) for item, *_ in rows])
+    return purchase.start_order(session, user, merchant_id, [(item.product_id, item.quantity) for item, *_ in rows],
+                                discount_code=discount_code)

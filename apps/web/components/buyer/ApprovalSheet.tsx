@@ -2,8 +2,8 @@
 
 import { motion } from 'framer-motion'
 import { ShieldAlert, CheckCircle, ArrowLeft } from 'lucide-react'
-import type { OrderLine } from '@/lib/api'
-import { inr } from '@/lib/orders'
+import type { Charges, OrderLine } from '@/lib/api'
+import { chargeRows, inr } from '@/lib/orders'
 
 export interface PendingOrder {
   product_name: string
@@ -12,6 +12,7 @@ export interface PendingOrder {
   quantity: number
   /** Every product, if the order has several. */
   items?: OrderLine[]
+  charges?: Charges
   delivery?: string
   returns?: string
   /** Why approval is needed. Missing when the buyer resumes an order. */
@@ -31,6 +32,7 @@ export default function ApprovalSheet({ order, busy, onApprove, onBack, onCancel
     ...(order.items && order.items.length > 1
       ? order.items.map(item => [`${item.quantity} × ${item.name}`, inr(item.unit_price_inr * item.quantity)])
       : [['Product', order.quantity > 1 ? `${order.quantity} × ${order.product_name}` : order.product_name]]),
+    ...chargeRows(order.charges),
     ['Merchant', order.merchant_name],
     ['Delivery', order.delivery],
     ['Returns', order.returns],

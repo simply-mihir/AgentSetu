@@ -139,3 +139,10 @@ class Transaction(SQLModel, table=True):
 
     created_at: NaiveDatetime = Field(default_factory=utc_now)
     updated_at: NaiveDatetime = Field(default_factory=utc_now, sa_column_kwargs={"onupdate": utc_now})
+
+
+# Money that is spent, or could still be spent through a live link.
+COMMITTED_STATES = (
+    TransactionState.PAYMENT_LINK_CREATED, TransactionState.PAYMENT_UNKNOWN,
+    TransactionState.PAYMENT_SUCCESS, TransactionState.RECEIPT_ISSUED,
+)

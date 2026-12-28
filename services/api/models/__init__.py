@@ -2,6 +2,7 @@
 from models.agent_key import AgentKey, AgentOrder  # noqa: F401
 from models.audit import AuditEvent  # noqa: F401
 from models.capability import AuthorizationCapability, CapabilityStatus  # noqa: F401
+from models.charges import DiscountCode, OrderCharges, StoreCharges  # noqa: F401
 from models.delivery import Delivery, DeliveryStatus  # noqa: F401
 from models.email_token import EmailToken, EmailTokenPurpose  # noqa: F401
 from models.idempotency import IdempotencyRecord  # noqa: F401

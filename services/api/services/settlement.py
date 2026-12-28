@@ -26,6 +26,7 @@ from models.user import User
 from payments.razorpay_adapter import PaymentStatus, razorpay_adapter
 from services import order_email
 from services.access import load_transaction, lock_transaction
+from services.charges import charge_dict, charges_of
 from services.delivery import delivery_for, find_delivery
 from services.lines import lines_of, written
 from services.purchase import UNPAID_STATES, load_json
@@ -257,6 +258,7 @@ def build_receipt(session: Session, user: User, transaction_id: str) -> dict:
             "delivery_sla_days": [product.delivery_sla_days_min, product.delivery_sla_days_max] if product else None,
             "return_policy": product.return_policy if product else None,
         } for line in lines for product in [products.get(line.product_id)]],
+        "charges": charge_dict(charges_of(session, txn)),
         "total_amount_inr": txn.amount_inr,
         "currency": merchant.currency if merchant else "INR",
         "intent": {

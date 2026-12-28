@@ -93,6 +93,7 @@ The LLM **never** directly authorizes money movement. The deterministic policy e
 | **Catalog** | Import JSON, or add, edit, hide and remove single products. Bad rows are listed; good rows are saved. |
 | **Sizes and colours** | Each has its own price and stock. Buyers see one product and pick. |
 | **Store controls** | Edit store details, pause and reopen the store, set agent limits and restricted categories. |
+| **Delivery fee and discounts** | A fee per order, free from an amount you choose. Codes for a percentage or amount off, with a minimum order, a last day and a number of uses. |
 | **Shipping** | See the address of a paid order, mark it as sent with tracking details, then as delivered. |
 | **Team** | Invite people with a single-use link, as a manager or for orders only. The owner changes roles, removes people and can hand the store over. |
 | **Refund decisions** | Decide each refund, pay less than the buyer asked for, or let refunds inside the return period, counted from delivery, go through automatically. Unsent items go back into stock. |
@@ -502,6 +503,35 @@ erDiagram
         int unit_price_inr
     }
 
+    ORDER_CHARGES {
+        int id PK
+        string transaction_id FK
+        int items_inr
+        int delivery_inr
+        int discount_inr
+        string discount_code
+    }
+
+    STORE_CHARGES {
+        int id PK
+        string merchant_id FK
+        int delivery_fee_inr
+        int free_delivery_from_inr
+    }
+
+    DISCOUNT_CODES {
+        int id PK
+        string merchant_id FK
+        string code
+        int percent
+        int amount_inr
+        int max_discount_inr
+        int min_order_inr
+        int max_uses
+        bool once_per_buyer
+        date last_day
+    }
+
     BASKET_ITEMS {
         int id PK
         string user_id FK
@@ -658,6 +688,9 @@ erDiagram
     MERCHANTS ||--o{ TRANSACTIONS : "receives"
     MERCHANTS ||--o{ MERCHANT_USERS : "has staff"
     TRANSACTIONS ||--o{ ORDER_LINES : "contains"
+    TRANSACTIONS ||--o| ORDER_CHARGES : "adds up by"
+    MERCHANTS ||--o| STORE_CHARGES : "charges"
+    MERCHANTS ||--o{ DISCOUNT_CODES : "offers"
     USERS ||--o{ BASKET_ITEMS : "puts aside"
     TRANSACTIONS ||--o{ AUTHORIZATION_CAPABILITIES : "backed by"
     USERS ||--o{ AGENT_KEYS : "gives access with"
@@ -679,6 +712,9 @@ erDiagram
 | `product_options` | Sizes and colours | `group_id`, `options_json` | One per product. The same group means the same thing in another size or colour |
 | `transactions` | Purchase intents | `state`, `fingerprint`, `correlation_id` | 12-state FSM |
 | `order_lines` | Products of an order | `product_id`, `quantity`, `unit_price_inr` | Name and price as ordered. Older orders have none and use the product on the transaction |
+| `order_charges` | How a total adds up | `items_inr`, `delivery_inr`, `discount_inr` | Total = products + delivery − discount |
+| `store_charges` | Delivery fee of a store | `delivery_fee_inr`, `free_delivery_from_inr` | No row means free delivery |
+| `discount_codes` | Codes of a store | `code`, `percent` or `amount_inr`, `max_uses`, `last_day` | Uses are counted from paid and payable orders, so a cancelled order gives its use back |
 | `basket_items` | Products put aside | `merchant_id`, `product_id`, `quantity` | Prices are always read from the catalog |
 | `authorization_capabilities` | Payment gates | `payload_hash`, `nonce`, `status` | Cryptographically bound |
 | `audit_events` | Append-only log | `event_type`, `decision`, `reason_codes` | Never updated after insert |
@@ -729,6 +765,9 @@ All paths except health start with `/v1`. The running API has full request and r
 | `PUT` `DELETE` | `/merchants/{id}/products/{product_id}` | Manager | Save or remove one product |
 | `POST` | `/merchants/import` | Manager | Import a catalog and create the manifest |
 | `GET` | `/merchants/{id}/arm` | No | ARM manifest |
+| `GET` | `/merchants/{id}/pricing` | Store | Delivery fee, and discount codes with their uses |
+| `PUT` | `/merchants/{id}/pricing/delivery` | Manager | Set the delivery fee |
+| `PUT` `DELETE` | `/merchants/{id}/pricing/discounts/{code}` | Manager | Save or remove a discount code |
 | `GET` | `/merchants/{id}/team` | Store | People who work for the store |
 | `POST` `DELETE` | `/merchants/{id}/team/invites` | Owner | Create or cancel an invitation link |
 | `PATCH` `DELETE` | `/merchants/{id}/team/{user_id}` | Owner | Change a role, or remove someone (anyone but the owner can leave) |

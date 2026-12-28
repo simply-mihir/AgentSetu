@@ -8,8 +8,10 @@ import logging
 from sqlmodel import Session, select
 
 from arm.schema import ARMManifest, ARMMerchant, ARMPolicies, ARMProduct
+from models.charges import StoreCharges
 from models.merchant import Merchant, Product
 from models.product_option import ProductOption
+from services.charges import fee_fields, store_charges
 from services.options import option_fields, options_of
 from utils.time import utc_now
 
@@ -21,6 +23,7 @@ ARM_CACHE_TTL_SECONDS = 300  # 5 minutes
 
 def generate_arm(
     merchant: Merchant, products: list[Product], options: dict[str, ProductOption] | None = None,
+    charges: StoreCharges | None = None,
 ) -> ARMManifest:
     arm_products = []
     for p in products:
@@ -57,6 +60,7 @@ def generate_arm(
             max_order_inr=merchant.approval_threshold_inr,
             restricted_categories=merchant.get_restricted_categories(),
             refund_authority=merchant.refund_authority,
+            **fee_fields(charges),
         ),
         payment={"provider": "razorpay", "type": "payment_link"}
     )
@@ -102,7 +106,7 @@ def get_or_generate_arm(
         select(Product).where(Product.merchant_id == merchant_id)
     ).all()
 
-    manifest = generate_arm(merchant, list(products), options_of(session, merchant_id))
+    manifest = generate_arm(merchant, list(products), options_of(session, merchant_id), store_charges(session, merchant_id))
 
     # L1: Compare content hash to avoid unnecessary DB writes
     if merchant.arm_json:

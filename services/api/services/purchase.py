@@ -22,11 +22,11 @@ from models.agent_key import AgentKey, AgentOrder
 from models.audit import AuditEvent
 from models.merchant import Merchant, Product
 from models.order_line import OrderLine
-from models.transaction import Transaction, TransactionState
+from models.transaction import COMMITTED_STATES, Transaction, TransactionState
 from models.user import BuyerProfile, User
 from payments.razorpay_adapter import razorpay_adapter
 from policy.engine import BuyerPolicyContext, PolicyDecision, PolicyEngine, PolicyResult
-from services import agent_keys
+from services import agent_keys, charges
 from services.access import load_transaction
 from services.catalog import match_intent
 from services.delivery import require_address
@@ -46,8 +46,6 @@ policy_engine = PolicyEngine()
 
 S = TransactionState
 UNPAID_STATES = (S.DRAFT, S.PENDING_APPROVAL, S.APPROVED)
-# Money that is spent, or could still be spent through a live link.
-COMMITTED_STATES = (S.PAYMENT_LINK_CREATED, S.PAYMENT_UNKNOWN, S.PAYMENT_SUCCESS, S.RECEIPT_ISSUED)
 
 
 # ── Helpers ─────────────────────────────────────────────────────────────────
@@ -261,7 +259,7 @@ def _relaxation_hint(session: Session, constraints: dict) -> str:
 
 def _choose(
     session: Session, user: User, txn: Transaction, merchant_id: str, wanted: list[tuple[str, int]],
-    agent: AgentKey | None,
+    agent: AgentKey | None, discount_code: str | None = None,
 ) -> dict:
     """Make these products the contents of an unpaid order, and preview the policy. The caller commits."""
     merchant, items = find_items(session, merchant_id, wanted)
@@ -269,25 +267,32 @@ def _choose(
     lines = [OrderLine(transaction_id=txn.transaction_id, product_id=p.product_id, quantity=quantity,
                        name=label(p.name, options.get(p.product_id)), unit_price_inr=p.price_inr) for p, quantity in items]
 
+    cost, problem = charges.quote(
+        session, merchant_id, sum(line.unit_price_inr * line.quantity for line in lines),
+        txn.buyer_id or user.user_id, charges.clean_code(discount_code), txn.transaction_id)
+    charges.require(problem)
+
     _clear_approval(session, txn, reason="selection_changed")
+    charges.save_charges(session, cost)
     replace_lines(session, txn, lines)
     constraints = load_json(txn.parsed_constraints, {})
     constraints["selected_quantity"] = lines[0].quantity if len(lines) == 1 else 1
     txn.parsed_constraints = json.dumps(constraints)
     txn.product_id, txn.product_name = lines[0].product_id, summary(lines)
     txn.merchant_id, txn.merchant_name = merchant.merchant_id, merchant.name
-    txn.amount_inr = sum(line.unit_price_inr * line.quantity for line in lines)
+    txn.amount_inr = charges.total(cost)
     txn.state = S.PENDING_APPROVAL
     audit_service.record(
         session, transaction_id=txn.transaction_id, correlation_id=txn.correlation_id,
         actor=user.user_id, event_type="product.selected", next_state="PENDING_APPROVAL",
         input_summary={"product": txn.product_name, "quantity": sum(line.quantity for line in lines), "amount_inr": txn.amount_inr,
-                       **({"items": {line.name: line.quantity for line in lines}} if len(lines) > 1 else {})},
+                       **({"items": {line.name: line.quantity for line in lines}} if len(lines) > 1 else {}),
+                       **({"discount_code": cost.discount_code} if cost.discount_code else {})},
         result="selected", flush_only=True,
     )
     # A preview, so the buyer learns about a block before trying to pay.
     policy = policy_engine.evaluate_order(
-        merchant, items, txn.amount_inr,
+        merchant, items, txn.amount_inr, extra_inr=txn.amount_inr - cost.items_inr,
         buyer_context=buyer_context(session, txn.buyer_id or user.user_id, exclude=txn.transaction_id, agent=agent),
     )
     session.add(txn)
@@ -301,31 +306,32 @@ def _choose(
             "name": txn.product_name,
             "merchant_id": merchant.merchant_id,
             "merchant_name": merchant.name,
-            "price_inr": first.price_inr if len(items) == 1 else txn.amount_inr,
+            "price_inr": first.price_inr if len(items) == 1 else cost.items_inr,
             "quantity": constraints["selected_quantity"],
             "delivery_sla_days": [max(p.delivery_sla_days_min for p, _ in items), max(p.delivery_sla_days_max for p, _ in items)],
         },
         "items": line_dicts(lines),
+        "charges": charges.charge_dict(cost),
         "policy": policy_dict(policy),
     }
 
 
 def select_product(
     session: Session, user: User, transaction_id: str, merchant_id: str, product_id: str,
-    quantity: int | None = None, agent: AgentKey | None = None,
+    quantity: int | None = None, discount_code: str | None = None, agent: AgentKey | None = None,
 ) -> dict:
     """Choose a product. Can be repeated until a payment link exists."""
     txn = load_transaction(session, user, transaction_id, buyer_action=True, lock=True)
     _require_state(txn, UNPAID_STATES, "change the product")
     quantity = quantity or load_json(txn.parsed_constraints, {}).get("quantity") or 1
-    result = _choose(session, user, txn, merchant_id, [(product_id, quantity)], agent)
+    result = _choose(session, user, txn, merchant_id, [(product_id, quantity)], agent, discount_code)
     session.commit()
     return result
 
 
 def start_order(
     session: Session, user: User, merchant_id: str, wanted: list[tuple[str, int]],
-    channel: str = "web", agent: AgentKey | None = None,
+    channel: str = "web", agent: AgentKey | None = None, discount_code: str | None = None,
 ) -> dict:
     """An order for known products of one store, without a search. One that the policy refuses is not saved."""
     txn = Transaction(buyer_id=user.user_id)
@@ -338,7 +344,7 @@ def start_order(
         actor=user.user_id, event_type="order.started", next_state="DRAFT",
         input_summary={"channel": channel, **({"agent_key": agent.key_id} if agent else {})}, result="created", flush_only=True,
     )
-    result = _choose(session, user, txn, merchant_id, wanted, agent)
+    result = _choose(session, user, txn, merchant_id, wanted, agent, discount_code)
     txn.buyer_intent = f"{txn.product_name} from {txn.merchant_name}"
     if result["policy"]["is_denied"]:
         policy = result["policy"]
@@ -353,11 +359,13 @@ def preview_policy(
     session: Session, user: User, merchant_id: str, product_id: str, amount_inr: int,
     quantity: int = 1, is_approved: bool = False, agent: AgentKey | None = None,
 ) -> dict:
+    """`amount_inr` is for the product alone. The store's delivery fee is added here, because limits cover it too."""
     merchant, product = find_product(session, merchant_id, product_id)
-    return policy_dict(policy_engine.evaluate(
-        merchant, product, amount_inr, is_approved=is_approved, quantity=quantity,
+    delivery = charges.quote(session, merchant_id, amount_inr)[0].delivery_inr
+    return {**policy_dict(policy_engine.evaluate_order(
+        merchant, [(product, quantity)], amount_inr + delivery, extra_inr=delivery, is_approved=is_approved,
         buyer_context=buyer_context(session, user.user_id, agent=agent),
-    ))
+    )), "delivery_inr": delivery}
 
 
 def approve(
@@ -431,9 +439,13 @@ def create_payment_link(session: Session, user: User, transaction_id: str, agent
             flush_only=True, **kwargs,
         )
 
-    current_amount = sum(product.price_inr * quantity for product, quantity in items)
+    before = charges.charges_of(session, txn)
+    cost, discount_problem = charges.quote(
+        session, merchant.merchant_id, sum(product.price_inr * quantity for product, quantity in items),
+        buyer_id, before.discount_code, txn.transaction_id, lock=True)
+    current_amount = charges.total(cost)
     # One price can rise by what another fell, so the total alone is not enough.
-    if current_amount != txn.amount_inr or any(
+    if current_amount != txn.amount_inr or charges.charge_dict(cost) != charges.charge_dict(before) or any(
         line.unit_price_inr != product.price_inr for line, (product, _) in zip(lines, items, strict=True)
     ):
         original = txn.amount_inr
@@ -443,6 +455,7 @@ def create_payment_link(session: Session, user: User, transaction_id: str, agent
                       quantity=line.quantity, unit_price_inr=product.price_inr)
             for line, (product, _) in zip(lines, items, strict=True)
         ])
+        charges.save_charges(session, cost)
         txn.amount_inr = current_amount
         txn.state = S.PENDING_APPROVAL
         session.add(txn)
@@ -452,7 +465,8 @@ def create_payment_link(session: Session, user: User, transaction_id: str, agent
         session.commit()
         raise APIError(
             ErrorCode.PRICE_CHANGED,
-            f"The price changed from ₹{original} to ₹{current_amount}. Please review it before paying.",
+            f"{discount_problem + ' ' if discount_problem else ''}The price changed from ₹{original} to ₹{current_amount}. "
+            "Please review it before paying.",
             409, {"new_price_inr": current_amount, "original_price_inr": original},
         )
 
@@ -470,7 +484,7 @@ def create_payment_link(session: Session, user: User, transaction_id: str, agent
         txn.merchant_id, order_key(lines), txn.amount_inr, txn.approval_id or "",
     )
     policy = policy_engine.evaluate_order(
-        merchant, items, txn.amount_inr, is_approved=is_approved,
+        merchant, items, txn.amount_inr, extra_inr=txn.amount_inr - cost.items_inr, is_approved=is_approved,
         buyer_context=buyer_context(session, buyer_id, exclude=txn.transaction_id, lock=True, agent=agent),
     )
     next_state = {

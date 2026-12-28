@@ -1,4 +1,4 @@
-import type { Transaction } from './api'
+import type { Charges, DeliveryFee, Transaction } from './api'
 
 /** Shared labels and formatting for orders, used by every page that shows one. */
 
@@ -61,6 +61,16 @@ export const itemsText = (order: Pick<Transaction, 'items' | 'product_name'>) =>
 
 export const inr = (amount: number | null | undefined) =>
   amount == null ? '—' : `₹${amount.toLocaleString('en-IN')}`
+
+export const deliveryCost = (fee: DeliveryFee, items: number) =>
+  fee.free_delivery_from_inr != null && items >= fee.free_delivery_from_inr ? 0 : fee.delivery_fee_inr
+
+/** Label and amount for each part of a total. Empty if it is just the products. */
+export const chargeRows = (charges?: Charges): [string, string][] => !charges || (!charges.delivery_inr && !charges.discount_inr) ? [] : [
+  ['Products', inr(charges.items_inr)],
+  ['Delivery fee', charges.delivery_inr ? inr(charges.delivery_inr) : 'Free'],
+  ...(charges.discount_inr ? [[`Discount ${charges.discount_code}`, `−${inr(charges.discount_inr)}`] as [string, string]] : []),
+]
 
 export const deliveryText = (min?: number, max?: number) => {
   if (min == null || max == null) return '—'

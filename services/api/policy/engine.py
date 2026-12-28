@@ -75,8 +75,12 @@ class PolicyEngine:
         buyer_limit_inr: int | None = None,
         is_approved: bool = False,
         buyer_context: BuyerPolicyContext | None = None,
+        extra_inr: int = 0,
     ) -> PolicyResult:
-        """Every product must pass, and the limits apply to the whole order."""
+        """
+        Every product must pass, and the limits apply to the whole order.
+        `extra_inr` is the delivery fee minus any discount, computed by services/charges.py.
+        """
         def deny(code: str, message: str, product: Product | None = None) -> PolicyResult:
             if product and len(items) > 1:
                 message = f"{product.name}: {message}"
@@ -112,7 +116,7 @@ class PolicyEngine:
                 return deny("BUYER_BLOCKED_CATEGORY", f"You have blocked purchases in category '{product.category}'.", product)
 
         # ── 6. Exact amount vs product prices ────────────────────────────────
-        expected = sum(product.price_inr * quantity for product, quantity in items)
+        expected = sum(product.price_inr * quantity for product, quantity in items) + extra_inr
         if amount_inr != expected:
             return deny("AMOUNT_MISMATCH", f"Requested amount ₹{amount_inr} does not match product price ₹{expected}.")
 
