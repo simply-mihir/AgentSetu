@@ -4,8 +4,6 @@ Transaction routes: buyer intent → discovery → selection → policy → appr
 All endpoints require authentication. Buyers see their own transactions, merchant
 users also see their merchants' orders, PLATFORM_ADMIN sees everything.
 """
-import csv
-import io
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Request, Response
@@ -19,12 +17,13 @@ from models.order_line import OrderLine
 from models.refund import Refund
 from models.transaction import Transaction, TransactionState
 from models.user import User, UserRole
-from services import agent_keys, purchase
+from services import agent_keys, purchase, tax
 from services.access import load_transaction, merchant_ids_for
 from services.charges import charge_dict, charges_of
 from services.delivery import delivery_for
 from services.lines import OrderRequest, line_dicts, lines_for, lines_of, written
 from services.settlement import refund_dict
+from utils.csv import write_csv
 from utils.numbers import MAX_NUMBER
 from utils.rate_limit import limiter
 
@@ -158,9 +157,6 @@ def export_transactions(
     query = _visible_transactions(session, user, scope, state, merchant_id, q)
     columns = ["transaction_id", "created_at", "state", "merchant_name", "product_name", "quantity", "items", "amount_inr",
                "refund_status", "refund_amount_inr", "delivery_status"]
-    out = io.StringIO()
-    writer = csv.writer(out)
-    writer.writerow(columns)
     rows = session.exec(
         select(Transaction, Refund.status, Refund.amount_inr, Delivery.status)
         .outerjoin(Refund, Refund.transaction_id == Transaction.transaction_id)
@@ -172,16 +168,11 @@ def export_transactions(
     for line in session.exec(select(OrderLine).where(
         OrderLine.transaction_id.in_(query.with_only_columns(Transaction.transaction_id))).order_by(OrderLine.id)):
         lines.setdefault(line.transaction_id, []).append(line)
-    for txn, refund_status, refund_amount, delivery_status in rows:
-        row = {**purchase.transaction_summary(txn), "state": txn.state.value, "items": "; ".join(written(lines.get(txn.transaction_id, []))),
-               "refund_status": refund_status,
-               "refund_amount_inr": refund_amount, "delivery_status": delivery_status}
-        # A leading quote stops spreadsheets from running merchant text as a formula.
-        writer.writerow([
-            f"'{v}" if isinstance(v, str) and v[:1] in "=+-@\t\r" and v else v
-            for v in (row[c] for c in columns)
-        ])
-    return Response(out.getvalue(), media_type="text/csv; charset=utf-8", headers={
+    return Response(write_csv(columns, ({
+        **purchase.transaction_summary(txn), "state": txn.state.value,
+        "items": "; ".join(written(lines.get(txn.transaction_id, []))), "refund_status": refund_status,
+        "refund_amount_inr": refund_amount, "delivery_status": delivery_status,
+    } for txn, refund_status, refund_amount, delivery_status in rows)), media_type="text/csv; charset=utf-8", headers={
         "Content-Disposition": 'attachment; filename="agentsetu-transactions.csv"',
     })
 
@@ -224,11 +215,13 @@ def list_transactions(
         ).all()}
         for table in (Refund, Delivery)
     )
+    invoices = tax.invoice_numbers(session, [t.transaction_id for t in txns])
     agents, lines = _agent_names(session, user, list(txns)), lines_for(session, list(txns))
     return [{
         **purchase.transaction_summary(t),
         "items": line_dicts(lines[t.transaction_id]),
         "agent_name": agents.get(t.transaction_id),
+        "invoice_number": invoices.get(t.transaction_id),
         "refund_status": getattr(refunds.get(t.transaction_id), "status", None),
         "refund_amount_inr": getattr(refunds.get(t.transaction_id), "amount_inr", None),
         "delivery_status": getattr(deliveries.get(t.transaction_id), "status", None),

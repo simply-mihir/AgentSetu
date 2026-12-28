@@ -27,6 +27,7 @@ from models.refund import Refund, RefundStatus
 from models.transaction import Transaction
 from models.transaction import TransactionState as S
 from models.user import BuyerProfile, User, UserRole, UserStatus
+from services import tax
 from services.lines import quantity_of
 from services.mailer import queue_email
 from utils.time import utc_now
@@ -82,6 +83,7 @@ def delete_account(session: Session, user: User, unknown_password: str) -> None:
         tracking_number="", tracking_url="",  # a carrier's page may show the address
     ))
     run_update(session, update(Refund).where(Refund.buyer_id == user_id).values(reason=""))
+    tax.forget_recipients(session, own_orders, DELETED_NAME)
     own_keys = select(AgentKey.key_id).where(AgentKey.user_id == user_id)
     run_update(session, delete(AgentOrder).where(AgentOrder.key_id.in_(own_keys)))
     for table in (AgentKey, BasketItem, RefreshToken, EmailToken, IdempotencyRecord):

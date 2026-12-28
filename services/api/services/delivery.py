@@ -7,7 +7,13 @@ merchant sees it only once the order is paid.
 import re
 from typing import Annotated
 
-from pydantic import BaseModel, Field, StringConstraints, field_validator
+from pydantic import (
+    BaseModel,
+    Field,
+    StringConstraints,
+    ValidationError,
+    field_validator,
+)
 from sqlmodel import Session, select
 
 from audit.service import audit_service
@@ -16,8 +22,9 @@ from models.delivery import Delivery, DeliveryStatus
 from models.refund import Refund, RefundStatus
 from models.transaction import Transaction, TransactionState
 from models.user import User, UserRole
-from services import order_email
+from services import order_email, tax
 from services.access import load_transaction, merchant_ids_for
+from utils.states import state_name
 from utils.time import iso_utc, utc_now
 
 S = TransactionState
@@ -44,6 +51,14 @@ class Address(BaseModel):
         if not match:
             raise ValueError("Enter a 10-digit Indian mobile number")
         return match.group(1)
+
+    @field_validator("state")
+    @classmethod
+    def _state(cls, value: str) -> str:
+        name = state_name(value)
+        if not name:
+            raise ValueError("Choose an Indian state or union territory")
+        return name
 
     @field_validator("postal_code")
     @classmethod
@@ -77,7 +92,12 @@ def saved_address(session: Session, user_id: str) -> Address | None:
     last = session.exec(
         select(Delivery).where(Delivery.buyer_id == user_id).order_by(Delivery.id.desc())
     ).first()
-    return Address(**{name: getattr(last, name) for name in Address.model_fields}) if last else None
+    if not last:
+        return None
+    try:
+        return Address(**{name: getattr(last, name) for name in Address.model_fields})
+    except ValidationError:
+        return None  # saved before the state was checked, so the buyer has to give it again
 
 
 def delivery_for(session: Session, user: User, txn: Transaction) -> dict | None:
@@ -113,6 +133,7 @@ def _write_address(session: Session, txn: Transaction, address: Address, actor: 
     else:
         delivery = Delivery(transaction_id=txn.transaction_id, buyer_id=txn.buyer_id or actor, **address.model_dump())
     session.add(delivery)
+    tax.change_recipient(session, delivery)
     _record(session, txn, actor, "delivery.address_saved", source=source)
     return delivery
 

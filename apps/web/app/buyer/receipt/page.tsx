@@ -4,13 +4,13 @@ import { Suspense, useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { format } from 'date-fns'
-import { CheckCircle2, Printer, RotateCcw, ShieldCheck } from 'lucide-react'
+import { CheckCircle2, FileText, Printer, RotateCcw, ShieldCheck } from 'lucide-react'
 import AppShell from '@/components/ui/AppShell'
 import EventTimeline from '@/components/audit/EventTimeline'
 import DeliveryCard from '@/components/orders/DeliveryCard'
 import RefundDialog from '@/components/orders/RefundDialog'
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews'
-import { extractErrorMessage, paymentsApi, type AuditEvent, type Charges, type Delivery, type Refund } from '@/lib/api'
+import { extractErrorMessage, paymentsApi, type AuditEvent, type Charges, type Delivery, type Refund, type TaxDocument } from '@/lib/api'
 import { chargeRows, deliveryText, fullyRefunded, inr, orderState, refundState, returnText } from '@/lib/orders'
 import { useAuth } from '@/lib/auth'
 
@@ -35,6 +35,7 @@ interface ReceiptData {
   receipt_hash: string
   refund: Refund | null
   delivery: Delivery | null
+  tax_documents: TaxDocument[]
   audit_trail: AuditEvent[]
 }
 
@@ -58,7 +59,7 @@ function ReceiptContent() {
   if (error) return <ErrorState message={error} onRetry={() => { setError(null); load() }} />
   if (!data) return <LoadingState message="Loading receipt…" />
 
-  const { receipt, receipt_hash, refund, delivery, audit_trail } = data
+  const { receipt, receipt_hash, refund, delivery, tax_documents, audit_trail } = data
   const items = receipt.line_items
   const item = items.length === 1 ? items[0] : undefined
   const paid = receipt.state === 'RECEIPT_ISSUED'
@@ -118,6 +119,11 @@ function ReceiptContent() {
           <button onClick={() => setRefunding(true)} className="btn-ghost flex-1 justify-center">
             <RotateCcw size={15} /> Request a refund
           </button>
+        )}
+        {tax_documents.length > 0 && (
+          <Link href={`/buyer/invoice?txn=${receipt.transaction_id}`} className="btn-ghost flex-1 justify-center">
+            <FileText size={15} /> GST invoice
+          </Link>
         )}
         <button onClick={() => window.print()} className="btn-ghost flex-1 justify-center">
           <Printer size={15} /> Print

@@ -80,6 +80,16 @@ def _stripped(value: str) -> str:
     return value.strip()
 
 
+GST_PERCENTS = (0, 0.25, 1.5, 3, 5, 12, 18, 28, 40)
+
+
+def _known_rate(value: float) -> float:
+    if value not in GST_PERCENTS:
+        raise ValueError(f"The GST rate must be one of {', '.join(f'{p:g}' for p in GST_PERCENTS)}")
+    return value
+
+
+GstPercent = Annotated[float, AfterValidator(_known_rate)]
 Identifier = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")]
 Rupees = Annotated[int, Field(ge=0, le=10_000_000)]
 # Lists show options as "Size: M, Colour: Red".
@@ -133,6 +143,9 @@ class ProductInput(BaseModel):
     # Sizes and colours are products of their own. The same group_id ties them together.
     group_id: Identifier | None = None
     options: dict[OptionText, OptionText] = Field(default={}, max_length=5)
+    # Prices include GST. Without a rate, the store's default counts.
+    gst_percent: GstPercent | None = None
+    hsn_code: str = Field(default="", pattern=r"^(\d{4}|\d{6}|\d{8})?$")
 
     @field_validator("name", "category", mode="before")
     @classmethod

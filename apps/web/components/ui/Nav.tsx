@@ -34,7 +34,7 @@ export default function Nav({ active }: { active: NavKey }) {
           <Link href="/auth?mode=signup" className="underline font-semibold">Create a free account →</Link>
         </div>
       )}
-    <nav className="sticky top-0 z-50 bg-[var(--bg)]/80 backdrop-blur-xl border-b border-[var(--border)] px-4 lg:px-6 py-3">
+    <nav className="print:hidden sticky top-0 z-50 bg-[var(--bg)]/80 backdrop-blur-xl border-b border-[var(--border)] px-4 lg:px-6 py-3">
       <div className="max-w-7xl mx-auto flex items-center justify-between">
         {/* Logo */}
         <Link href="/" className="flex items-center gap-2.5 group">

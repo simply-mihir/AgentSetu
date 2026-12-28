@@ -20,6 +20,8 @@ const EVENT_ICONS: Record<string, string> = {
   'payment.created': '💳',
   'payment.status': '📊',
   'receipt.issued': '🧾',
+  'tax.invoice_issued': '🧮',
+  'tax.credit_note_issued': '🧮',
   'recovery.proposed': '🔄',
   'payment.cancelled': '🚫',
   'payment.attempt_failed': '⚠️',

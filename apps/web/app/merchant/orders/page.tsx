@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import Link from 'next/link'
 import toast from 'react-hot-toast'
 import { format } from 'date-fns'
 import StorePage from '@/components/merchant/StorePage'
@@ -75,6 +76,9 @@ function Orders({ store }: { store: Merchant }) {
         emptyMessage="No orders yet. They will appear here when an agent chooses your products."
         actions={(txn, reload) => txn.state === 'RECEIPT_ISSUED' && (
           <>
+            {txn.invoice_number && (
+              <Link href={`/buyer/invoice?txn=${txn.transaction_id}`} className="btn-ghost text-xs py-1.5 px-3">Invoice</Link>
+            )}
             {!txn.delivery_status && <span className="text-xs text-[var(--text-muted)]">No address yet</span>}
             {txn.delivery_status === 'PENDING' && !fullyRefunded(txn.refund_status, txn.refund_amount_inr, txn.amount_inr) && (
               <button onClick={() => setShipping(txn)} className="btn-trust text-xs py-1.5 px-3">Send</button>

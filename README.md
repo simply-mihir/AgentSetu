@@ -94,6 +94,7 @@ The LLM **never** directly authorizes money movement. The deterministic policy e
 | **Sizes and colours** | Each has its own price and stock. Buyers see one product and pick. |
 | **Store controls** | Edit store details, pause and reopen the store, set agent limits and restricted categories. |
 | **Delivery fee and discounts** | A fee per order, free from an amount you choose. Codes for a percentage or amount off, with a minimum order, a last day and a number of uses. |
+| **GST invoices** | Enter your GSTIN and rates, and every paid order gets a numbered invoice with CGST and SGST, or IGST. Refunds get a credit note. Download each month as CSV. |
 | **Shipping** | See the address of a paid order, mark it as sent with tracking details, then as delivered. |
 | **Team** | Invite people with a single-use link, as a manager or for orders only. The owner changes roles, removes people and can hand the store over. |
 | **Refund decisions** | Decide each refund, pay less than the buyer asked for, or let refunds inside the return period, counted from delivery, go through automatically. Unsent items go back into stock. |
@@ -532,6 +533,37 @@ erDiagram
         date last_day
     }
 
+    STORE_TAX {
+        int id PK
+        string merchant_id FK
+        string gstin
+        string legal_name
+        string address
+        string invoice_prefix
+        int default_rate_bp
+    }
+
+    PRODUCT_TAX {
+        int id PK
+        string merchant_id FK
+        string product_id
+        int rate_bp
+        string hsn_code
+    }
+
+    TAX_DOCUMENTS {
+        int id PK
+        string merchant_id FK
+        string transaction_id FK
+        string kind
+        string year
+        int serial
+        string number
+        datetime issued_at
+        bool cancelled
+        string data_json
+    }
+
     BASKET_ITEMS {
         int id PK
         string user_id FK
@@ -689,6 +721,9 @@ erDiagram
     MERCHANTS ||--o{ MERCHANT_USERS : "has staff"
     TRANSACTIONS ||--o{ ORDER_LINES : "contains"
     TRANSACTIONS ||--o| ORDER_CHARGES : "adds up by"
+    TRANSACTIONS ||--o{ TAX_DOCUMENTS : "invoiced by"
+    MERCHANTS ||--o| STORE_TAX : "registered with"
+    MERCHANTS ||--o{ PRODUCT_TAX : "taxes products with"
     MERCHANTS ||--o| STORE_CHARGES : "charges"
     MERCHANTS ||--o{ DISCOUNT_CODES : "offers"
     USERS ||--o{ BASKET_ITEMS : "puts aside"
@@ -715,6 +750,9 @@ erDiagram
 | `order_charges` | How a total adds up | `items_inr`, `delivery_inr`, `discount_inr` | Total = products + delivery − discount |
 | `store_charges` | Delivery fee of a store | `delivery_fee_inr`, `free_delivery_from_inr` | No row means free delivery |
 | `discount_codes` | Codes of a store | `code`, `percent` or `amount_inr`, `max_uses`, `last_day` | Uses are counted from paid and payable orders, so a cancelled order gives its use back |
+| `store_tax` | GST registration of a store | `gstin`, `invoice_prefix`, `default_rate_bp` | No row means no invoices |
+| `product_tax` | GST rate and HSN code of a product | `rate_bp`, `hsn_code` | Rates are hundredths of a percent. No rate means the store's default |
+| `tax_documents` | Invoices and credit notes | `number`, `serial`, `data_json` | Numbers have no gaps per store, kind and financial year. The content is kept as issued |
 | `basket_items` | Products put aside | `merchant_id`, `product_id`, `quantity` | Prices are always read from the catalog |
 | `authorization_capabilities` | Payment gates | `payload_hash`, `nonce`, `status` | Cryptographically bound |
 | `audit_events` | Append-only log | `event_type`, `decision`, `reason_codes` | Never updated after insert |
@@ -768,6 +806,8 @@ All paths except health start with `/v1`. The running API has full request and r
 | `GET` | `/merchants/{id}/pricing` | Store | Delivery fee, and discount codes with their uses |
 | `PUT` | `/merchants/{id}/pricing/delivery` | Manager | Set the delivery fee |
 | `PUT` `DELETE` | `/merchants/{id}/pricing/discounts/{code}` | Manager | Save or remove a discount code |
+| `GET` `PUT` `DELETE` | `/merchants/{id}/tax` | Manager | GST details. With them, paid orders get invoices |
+| `GET` | `/merchants/{id}/tax/documents.csv` | Manager | Invoices and credit notes of one month |
 | `GET` | `/merchants/{id}/team` | Store | People who work for the store |
 | `POST` `DELETE` | `/merchants/{id}/team/invites` | Owner | Create or cancel an invitation link |
 | `PATCH` `DELETE` | `/merchants/{id}/team/{user_id}` | Owner | Change a role, or remove someone (anyone but the owner can leave) |

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import Dialog from '@/components/ui/Dialog'
 import { deliveryApi, extractErrorMessage, type Address, type Delivery } from '@/lib/api'
+import { INDIAN_STATES } from '@/lib/orders'
 
 interface Props {
   transactionId: string
@@ -57,12 +58,14 @@ export default function AddressDialog({ transactionId, initial, submitLabel = 'S
             {field.label}
             <input
               value={address[field.name]} onChange={e => setAddress({ ...address, [field.name]: e.target.value })}
+              list={field.name === 'state' ? 'indian-states' : undefined}
               autoComplete={field.autoComplete} inputMode={field.numeric ? 'numeric' : undefined}
               required={!field.optional} maxLength={field.name === 'phone' ? 20 : field.name === 'postal_code' ? 10 : 120}
               className="neo-input text-sm mt-1"
             />
           </label>
         ))}
+        <datalist id="indian-states">{INDIAN_STATES.map(state => <option key={state} value={state} />)}</datalist>
         <p className="col-span-2 text-xs text-[var(--text-muted)]">
           The store sees this once you have paid. Your next order starts with the same address.
         </p>
