@@ -99,7 +99,7 @@ The LLM **never** directly authorizes money movement. The deterministic policy e
 | Feature | Description |
 | :--- | :--- |
 | **ARM manifest** | Public JSON per merchant: products, prices, stock and policies. |
-| **MCP** | 14 tools over JSON-RPC 2.0 at `POST /v1/mcp`, behind the same policy checks as the web app. |
+| **MCP** | 16 tools over JSON-RPC 2.0 at `POST /v1/mcp`, behind the same policy checks as the web app. |
 
 ### Engineering
 

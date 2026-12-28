@@ -21,7 +21,7 @@ export default function MerchantOrdersPage() {
 }
 
 function Orders({ store }: { store: Merchant }) {
-  const [refunds, setRefunds] = useState<Refund[]>([])
+  const [{ items: refunds, total }, setRefunds] = useState<{ items: Refund[]; total: number }>({ items: [], total: 0 })
   const [error, setError] = useState<string | null>(null)
   const [deciding, setDeciding] = useState<{ refund: Refund; accept: boolean } | null>(null)
   const [version, setVersion] = useState(0)
@@ -29,9 +29,7 @@ function Orders({ store }: { store: Merchant }) {
   const canManage = store.role !== 'OPERATOR'
 
   const load = useCallback(() => {
-    // Failed refunds are listed too, because they can be tried again.
-    refundsApi.list({ merchant_id: store.merchant_id })
-      .then(all => { setError(null); setRefunds(all.filter(r => r.status === 'REQUESTED' || r.status === 'FAILED')) })
+    refundsApi.waiting(store.merchant_id).then(waiting => { setError(null); setRefunds(waiting) })
       .catch(err => setError(extractErrorMessage(err, 'Could not load refund requests.')))
   }, [store.merchant_id])
   useEffect(load, [load])
@@ -50,7 +48,7 @@ function Orders({ store }: { store: Merchant }) {
       {error && <ErrorState message={error} onRetry={() => { setError(null); load() }} inline />}
       {refunds.length > 0 && (
         <section className="space-y-2">
-          <h2 className="text-sm font-semibold text-[var(--text-primary)]">Refunds to decide ({refunds.length})</h2>
+          <h2 className="text-sm font-semibold text-[var(--text-primary)]">Refunds to decide ({total})</h2>
           {refunds.map(refund => (
             <div key={refund.refund_id} className="neo-card p-4 flex items-center gap-4 flex-wrap">
               <div className="flex-1 min-w-[220px]">

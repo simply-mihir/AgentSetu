@@ -18,7 +18,7 @@ from sqlmodel import Session, func, or_, select
 
 from arm.generator import get_or_generate_arm
 from errors import APIError
-from mcp.tools import PUBLIC_TOOLS, TOOLS_BY_NAME
+from mcp.tools import PAGE_SIZE, PUBLIC_TOOLS, TOOLS_BY_NAME
 from models.merchant import Merchant, Product
 from models.transaction import Transaction
 from models.user import User, UserRole
@@ -79,8 +79,9 @@ def handle_tool_call(
 # ── Public tools ────────────────────────────────────────────────────────────
 
 def _discover_products(args: Args, session: Session) -> Args:
+    limit, offset = args.pop("limit", PAGE_SIZE), args.pop("offset", 0)
     products = search_products(session, **args)
-    return {"products": products, "total": len(products)}
+    return {"products": products[offset:offset + limit], "total": len(products)}
 
 
 def _get_merchant_arm(args: Args, session: Session) -> Args:
@@ -119,8 +120,12 @@ def _list_transactions(args: Args, session: Session, user: User) -> Args:
             Transaction.buyer_id == user.user_id,
             Transaction.merchant_id.in_(merchant_ids_for(session, user)),
         ))
-    txns = session.exec(query.order_by(Transaction.created_at.desc()).limit(50)).all()
-    return {"transactions": [purchase.transaction_summary(t) for t in txns], "total": len(txns)}
+    total = session.exec(select(func.count()).select_from(query.subquery())).one()
+    txns = session.exec(
+        query.order_by(Transaction.created_at.desc(), Transaction.id.desc())
+        .offset(args.get("offset", 0)).limit(args.get("limit", PAGE_SIZE))
+    ).all()
+    return {"transactions": [purchase.transaction_summary(t) for t in txns], "total": total}
 
 
 def _get_transaction(args: Args, session: Session, user: User) -> Args:
@@ -162,6 +167,9 @@ _USER_HANDLERS: dict[str, Callable[[Args, Session, User], Args]] = {
     "create_payment_link": lambda a, s, u: purchase.create_payment_link(s, u, a["transaction_id"]),
     "verify_payment": lambda a, s, u: settlement.verify_payment(s, u, a["transaction_id"]),
     "get_receipt": lambda a, s, u: settlement.build_receipt(s, u, a["transaction_id"]),
+    "cancel_order": lambda a, s, u: settlement.cancel(s, u, a["transaction_id"]),
+    "request_refund": lambda a, s, u: settlement.request_refund(
+        s, u, a["transaction_id"], a["reason"], a.get("amount_inr")),
     "set_delivery_address": _set_delivery_address,
     "get_transaction": _get_transaction,
     "list_transactions": _list_transactions,
