@@ -8,11 +8,12 @@ from sqlmodel import Session, select
 
 from config import settings
 from models.delivery import Delivery
+from models.merchant import Merchant
 from models.merchant_user import MerchantUser, MerchantUserRole
 from models.payout import Payout
 from models.refund import Refund
 from models.transaction import Transaction
-from models.user import User, UserStatus
+from models.user import User, UserRole, UserStatus
 from services.mailer import queue_email
 
 
@@ -39,13 +40,25 @@ def _buyer(session: Session, txn: Transaction) -> list[User]:
 
 
 def _managers(session: Session, merchant_id: str | None) -> list[User]:
-    """The people who decide about the store and its money."""
-    return list(session.exec(
+    """The people who decide about the store and its money. Once it closed for good, that is the platform."""
+    managers = session.exec(
         select(User).join(MerchantUser, MerchantUser.user_id == User.user_id).where(
             MerchantUser.merchant_id == merchant_id,
             MerchantUser.role.in_((MerchantUserRole.OWNER, MerchantUserRole.ADMIN)),
         )
-    ).all())
+    ).all()
+    return list(managers or session.exec(select(User).where(User.role == UserRole.PLATFORM_ADMIN)).all())
+
+
+def store_closed(session: Session, merchant_id: str) -> None:
+    """Before the team loses its access."""
+    if not settings.email_configured:
+        return
+    name = session.exec(select(Merchant.name).where(Merchant.merchant_id == merchant_id)).one()
+    _send(session, _managers(session, merchant_id), f"{name} is closed", [
+        f"{name} was closed for good. Its catalog and bank account were removed, and nobody can order from it.",
+        "Orders and invoices are kept for buyers and the tax office.",
+    ], "Open AgentSetu", "/merchant")
 
 
 def order_paid(session: Session, txn: Transaction, items: list[str], in_stock: bool = True) -> None:

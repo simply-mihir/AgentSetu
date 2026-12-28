@@ -101,6 +101,7 @@ The LLM **never** directly authorizes money movement. The deterministic policy e
 | **Reviews** | Read what buyers say about your products and answer. Stores cannot remove reviews; the platform can. |
 | **Pictures** | Upload product pictures and a logo from your device, or link to them. Photos are made smaller first. |
 | **Stock emails** | Get an email when a product runs low or sells out. Choose the number, or turn it off. |
+| **Closing** | Close a store for good once every order, return and payout is settled. Orders and invoices are kept. |
 | **Payouts** | See what you are owed and give a bank account. Money is ready some days after you send an order, less refunds. |
 | **Shipping** | See the address of a paid order, mark it as sent with tracking details, then as delivered. |
 | **Team** | Invite people with a single-use link, as a manager or for orders only. The owner changes roles, removes people and can hand the store over. |
@@ -620,6 +621,13 @@ erDiagram
         string code_hash UK
     }
 
+    CLOSED_STORES {
+        int id PK
+        string merchant_id FK
+        string closed_by FK
+        datetime closed_at
+    }
+
     IMAGES {
         int id PK
         string image_id UK
@@ -827,6 +835,7 @@ erDiagram
     USERS ||--o{ RECOVERY_CODES : "keeps"
     USERS ||--o{ REVIEWS : "writes"
     USERS ||--o{ WISHLIST_ITEMS : "saves"
+    MERCHANTS ||--o| CLOSED_STORES : "ends as"
     MERCHANTS ||--o{ IMAGES : "uploads"
     MERCHANTS ||--o| STOCK_ALERTS : "is warned by"
     MERCHANTS ||--o{ REVIEWS : "is reviewed in"
@@ -866,6 +875,7 @@ erDiagram
 | `tax_documents` | Invoices and credit notes | `number`, `serial`, `data_json` | Numbers have no gaps per store, kind and financial year. The content is kept as issued |
 | `payout_accounts` | Bank account of a store | `account_encrypted`, `last4` | The number is encrypted. Only the store's owner can change it |
 | `payouts` | Transfers to stores | `amount_inr`, `status`, `reference` | At most one `PENDING` per store |
+| `closed_stores` | Stores that were closed for good | `closed_by`, `closed_at` | The store's row stays, because orders point to it. Its catalog, bank account and team are deleted |
 | `images` | Pictures that stores upload | `content_type`, `data` | JPEG, PNG or WebP up to 1 MB. Unused ones are removed after a day |
 | `stock_alerts` | When a store gets an email about low stock | `low_stock_at` | Without a row: 5. Empty: never |
 | `reviews` | What buyers think of products they received | `rating`, `comment`, `reply` | One per buyer and product |
@@ -939,6 +949,8 @@ All paths except health start with `/v1`. The running API has full request and r
 | `DELETE` | `/reviews/{id}` | Author, platform admin | Delete a review |
 | `GET` | `/wishlist` | Yes | Saved products |
 | `PUT` `DELETE` | `/wishlist/{merchant}/{product}` | Yes | Save or remove a product |
+| `GET` | `/merchants/{id}/closing` | Owner | What has to happen before the store can be closed |
+| `POST` | `/merchants/{id}/close` | Owner | Close the store for good, after checking the password |
 | `POST` | `/merchants/{id}/images` | Owner, admin | Upload a picture. The body is the file |
 | `GET` | `/images/{image_id}` | No | Show an uploaded picture |
 | `GET` `PUT` | `/merchants/{id}/stock-alert` | Store | When you get an email about low stock |

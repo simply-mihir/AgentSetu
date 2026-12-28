@@ -33,7 +33,7 @@ ACCOUNT_ROLES = {
 RANK = [UserRole.BUYER, UserRole.MERCHANT_OPERATOR, UserRole.MERCHANT_ADMIN, UserRole.MERCHANT_OWNER]
 
 
-def _require_owner(session: Session, merchant_id: str, user: User) -> None:
+def require_owner(session: Session, merchant_id: str, user: User) -> None:
     membership = get_merchant_access(merchant_id, user, session)
     if membership.role != R.OWNER and user.role != UserRole.PLATFORM_ADMIN:
         raise APIError(ErrorCode.FORBIDDEN, "Only the store owner can change the team.", 403)
@@ -74,7 +74,7 @@ def get_team(session: Session, user: User, merchant_id: str) -> dict:
 
 def create_invite(session: Session, user: User, merchant_id: str, role: MerchantUserRole) -> dict:
     """The link is shown once. Only its hash is stored."""
-    _require_owner(session, merchant_id, user)
+    require_owner(session, merchant_id, user)
     token = generate_refresh_token()
     invite = MerchantInvite(
         token_hash=hash_refresh_token(token), merchant_id=merchant_id, role=role.value,
@@ -91,7 +91,7 @@ def create_invite(session: Session, user: User, merchant_id: str, role: Merchant
 
 
 def cancel_invite(session: Session, user: User, merchant_id: str, invite_id: int) -> None:
-    _require_owner(session, merchant_id, user)
+    require_owner(session, merchant_id, user)
     invite = session.exec(_open_invites(merchant_id).where(MerchantInvite.id == invite_id)).first()
     if not invite:
         raise APIError(ErrorCode.NOT_FOUND, "This link was already used or has expired.", 404)
@@ -164,7 +164,7 @@ def _find_member(session: Session, merchant_id: str, user_id: str) -> MerchantUs
 
 
 def change_role(session: Session, user: User, merchant_id: str, user_id: str, role: MerchantUserRole) -> None:
-    _require_owner(session, merchant_id, user)
+    require_owner(session, merchant_id, user)
     member = _find_member(session, merchant_id, user_id)
     member.role = role
     session.add(member)
@@ -176,7 +176,7 @@ def change_role(session: Session, user: User, merchant_id: str, user_id: str, ro
 
 def make_owner(session: Session, user: User, merchant_id: str, user_id: str) -> None:
     """Hand the store to someone who works there. The previous owner stays as an admin."""
-    _require_owner(session, merchant_id, user)
+    require_owner(session, merchant_id, user)
     _find_member(session, merchant_id, user_id)
     in_store = MerchantUser.merchant_id == merchant_id
     # Conditional updates, so a store never ends up with two owners or none.
@@ -195,7 +195,7 @@ def make_owner(session: Session, user: User, merchant_id: str, user_id: str) -> 
 def remove(session: Session, user: User, merchant_id: str, user_id: str) -> None:
     """The owner removes someone, or someone leaves. Access ends with their next request."""
     if user_id != user.user_id:
-        _require_owner(session, merchant_id, user)
+        require_owner(session, merchant_id, user)
     session.delete(_find_member(session, merchant_id, user_id))
     session.commit()
     logger.info("%s left %s, removed by %s", user_id, merchant_id, user.user_id)

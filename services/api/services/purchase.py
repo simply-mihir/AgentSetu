@@ -467,6 +467,8 @@ def create_payment_link(session: Session, user: User, transaction_id: str, agent
                 {"inventory_count": left, "product_id": product.product_id},
             )
 
+    # A store that is closing for good waits for this order, or this order sees that it closed.
+    session.refresh(merchant, with_for_update={"read": True})
     # An approval counts only for the exact product and amount that was approved.
     is_approved = txn.state == S.APPROVED and bool(txn.approval_id) and txn.fingerprint == make_fingerprint(
         txn.merchant_id, order_key(lines), txn.amount_inr, txn.approval_id or "",

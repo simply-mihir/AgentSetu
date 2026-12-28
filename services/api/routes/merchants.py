@@ -28,7 +28,7 @@ from models.merchant_user import MerchantUser, MerchantUserRole
 from models.product_option import ProductOption
 from models.tax import ProductTax
 from models.user import User, UserRole
-from services import tax
+from services import closing, tax
 from services.options import forget_option, option_fields, options_of, save_option
 from utils.numbers import MAX_NUMBER
 from utils.time import iso_utc, utc_now
@@ -46,6 +46,7 @@ def _get_merchant(session: Session, merchant_id: str) -> Merchant:
 def _get_managed_merchant(session: Session, merchant_id: str, user: User) -> Merchant:
     merchant = _get_merchant(session, merchant_id)
     assert_merchant_owner_or_admin(merchant_id, user, session)
+    closing.require_not_closed(session, merchant_id)  # platform admins still have access
     return merchant
 
 
@@ -138,6 +139,7 @@ def import_merchant(
     merchant = session.exec(select(Merchant).where(Merchant.merchant_id == request.merchant_id)).first()
     if merchant:
         assert_merchant_owner_or_admin(request.merchant_id, user, session)
+        closing.require_not_closed(session, request.merchant_id)
     else:
         merchant = Merchant(merchant_id=request.merchant_id, name=request.merchant_name)
         session.add(merchant)

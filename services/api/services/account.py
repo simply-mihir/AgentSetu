@@ -10,28 +10,28 @@ import logging
 import uuid
 
 from sqlalchemy import delete
-from sqlmodel import Session, and_, func, or_, select, update
+from sqlmodel import Session, or_, select, update
 
 from database import run_update
 from errors import APIError, ErrorCode
 from models.agent_key import AgentKey, AgentOrder
 from models.audit import AuditEvent
-from models.delivery import Delivery, DeliveryStatus
+from models.delivery import Delivery
 from models.email_token import EmailToken
 from models.idempotency import IdempotencyRecord
 from models.merchant import Merchant
 from models.merchant_user import MerchantUser, MerchantUserRole
 from models.order_line import BasketItem
 from models.refresh_token import RefreshToken
-from models.refund import Refund, RefundStatus
+from models.refund import Refund
 from models.review import Review, WishlistItem
 from models.transaction import Transaction
-from models.transaction import TransactionState as S
 from models.two_step import RecoveryCode, TwoStep
 from models.user import BuyerProfile, User, UserRole, UserStatus
 from services import tax
 from services.lines import quantity_of
 from services.mailer import queue_email
+from services.open_orders import open_orders
 from utils.time import utc_now
 
 logger = logging.getLogger(__name__)
@@ -112,35 +112,15 @@ def _require_no_store(session: Session, user_id: str) -> None:
     ).first()
     if store:
         raise APIError(
-            "OWNS_STORE", f"You own {store}. Make someone else its owner on the Team page first, so its buyers can still be helped.", 409,
+            "OWNS_STORE", f"You own {store}. Make someone else its owner on the Team page, or close it for good. Then try again.", 409,
         )
 
 
 def _require_nothing_open(session: Session, user_id: str) -> None:
     """Money or a parcel is still on its way, so the store or the buyer still needs the other."""
-    refunded = select(Refund.transaction_id).where(
-        Refund.status == RefundStatus.PROCESSED, Refund.amount_inr >= func.coalesce(Transaction.amount_inr, 0),
-        Refund.transaction_id == Transaction.transaction_id,
-    ).exists()
-    waiting_refund = select(Refund.transaction_id).where(
-        Refund.status.in_((RefundStatus.REQUESTED, RefundStatus.FAILED)),
-        Refund.transaction_id == Transaction.transaction_id,
-    ).exists()
-    not_arrived = select(Delivery.transaction_id).where(
-        Delivery.status != DeliveryStatus.DELIVERED, Delivery.transaction_id == Transaction.transaction_id,
-    ).exists()
-    names = session.exec(select(Transaction.product_name).where(
-        Transaction.buyer_id == user_id,
-        or_(
-            Transaction.state.in_((S.PAYMENT_LINK_CREATED, S.PAYMENT_UNKNOWN, S.PAYMENT_SUCCESS)),
-            waiting_refund,
-            and_(Transaction.state == S.RECEIPT_ISSUED, not_arrived, ~refunded),
-        ),
-    ).order_by(Transaction.id)).all()
-    if names:
-        more = f" and {len(names) - 1} more" if len(names) > 1 else ""
+    if names := open_orders(session, Transaction.buyer_id == user_id):
         raise APIError(
             "OPEN_ORDERS",
-            f"You still have an open order: {names[0]}{more}. Cancel unpaid orders, confirm the ones that arrived, "
+            f"You still have an open order: {names}. Cancel unpaid orders, confirm the ones that arrived, "
             "and wait for refunds. Then try again.", 409,
         )
