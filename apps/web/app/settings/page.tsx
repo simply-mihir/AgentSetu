@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import AppShell from '@/components/ui/AppShell'
 import AgentKeys from '@/components/settings/AgentKeys'
+import TwoStep from '@/components/settings/TwoStep'
 import Dialog from '@/components/ui/Dialog'
 import TagInput from '@/components/ui/TagInput'
 import { ErrorState, LoadingState } from '@/components/ui/StateViews'
@@ -23,6 +24,7 @@ export default function SettingsPage() {
           {!isDemoMode && <AgentKeys />}
           <Profile key={user.user_id} />
           {!isDemoMode && <Password />}
+          {!isDemoMode && <TwoStep />}
           {!isDemoMode && <DeleteAccount />}
         </>
       ) : <LoadingState />}

@@ -7,7 +7,7 @@ import { Mail, Lock, User, ArrowRight, Loader2, AlertCircle, ShieldCheck } from 
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
 import { useAuth } from '@/lib/auth'
-import { extractErrorMessage, healthApi } from '@/lib/api'
+import { extractErrorMessage, healthApi, isApiErrorCode } from '@/lib/api'
 import { PASSWORD_RULES } from '@/lib/password'
 import { homeFor, safeRedirect } from '@/lib/session'
 import AmbientBackground from '@/components/ui/AmbientBackground'
@@ -33,6 +33,8 @@ function AuthForm() {
   const [mode, setMode] = useState<Mode>(params.get('mode') === 'signup' ? 'signup' : 'login')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [askCode, setAskCode] = useState(false) // the account has two-step sign-in
+  const [code, setCode] = useState('')
   const [displayName, setDisplayName] = useState('')
   const [role, setRole] = useState(redirect?.startsWith('/merchant') ? 'MERCHANT_OWNER' : 'BUYER')
   const [loading, setLoading] = useState(false)
@@ -58,10 +60,11 @@ function AuthForm() {
     }
     setLoading(true)
     try {
-      if (mode === 'login') await login(email.trim(), password)
+      if (mode === 'login') await login(email.trim(), password, code)
       else await signup(email.trim(), password, role, displayName)
     } catch (err) {
-      setError(extractErrorMessage(err, mode === 'login' ? 'Could not sign in.' : 'Could not create the account.'))
+      if (isApiErrorCode(err, 'TWO_STEP_REQUIRED') && !askCode) setAskCode(true)
+      else setError(extractErrorMessage(err, mode === 'login' ? 'Could not sign in.' : 'Could not create the account.'))
     } finally {
       setLoading(false)
     }
@@ -198,7 +201,7 @@ function AuthForm() {
                   id="email"
                   type="email"
                   value={email}
-                  onChange={e => setEmail(e.target.value)}
+                  onChange={e => { setEmail(e.target.value); setAskCode(false); setCode('') }}
                   placeholder="you@example.com"
                   required
                   className="neo-input pl-11 text-sm rounded-[18px]"
@@ -238,6 +241,28 @@ function AuthForm() {
                 </p>
               )}
             </div>
+
+            {mode === 'login' && askCode && (
+              <div>
+                <label htmlFor="code" className="text-xs font-medium text-[var(--text-secondary)] mb-1.5 block">Code from your app</label>
+                <div className="relative">
+                  <ShieldCheck size={15} className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
+                  <input
+                    id="code"
+                    value={code}
+                    onChange={e => setCode(e.target.value)}
+                    required
+                    autoFocus
+                    maxLength={40}
+                    className="neo-input pl-11 text-sm rounded-[18px]"
+                    autoComplete="one-time-code"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                  />
+                </div>
+                <p className="text-xs text-[var(--text-muted)] mt-1.5">Lost your phone? Enter a recovery code.</p>
+              </div>
+            )}
 
             {mode === 'signup' && (
               <div>
@@ -284,7 +309,7 @@ function AuthForm() {
 
           <div className="mt-6 text-center">
             <button
-              onClick={() => { setMode(mode === 'login' ? 'signup' : 'login'); setError('') }}
+              onClick={() => { setMode(mode === 'login' ? 'signup' : 'login'); setError(''); setAskCode(false); setCode('') }}
               className="text-sm text-[var(--text-muted)] hover:text-[var(--accent)] transition-colors"
             >
               {mode === 'login'

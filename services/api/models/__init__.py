@@ -17,5 +17,6 @@ from models.refund import Refund, RefundStatus  # noqa: F401
 from models.review import ProductRating, Review, WishlistItem  # noqa: F401
 from models.tax import ProductTax, StoreTax, TaxDocument  # noqa: F401
 from models.transaction import Transaction, TransactionState  # noqa: F401
+from models.two_step import RecoveryCode, TwoStep  # noqa: F401
 from models.user import BuyerProfile, User, UserRole, UserStatus  # noqa: F401
 from models.webhook import WebhookEvent  # noqa: F401

@@ -17,7 +17,7 @@ export default function Dialog({ title, onClose, children }: Props) {
     const dialog = ref.current
     dialog?.showModal()
     // showModal() focuses the close button; the first field is more useful.
-    dialog?.querySelector<HTMLElement>('form input, form textarea')?.focus()
+    dialog?.querySelector<HTMLElement>('form input:not([readonly]), form textarea')?.focus()
     return () => dialog?.close()
   }, [])
 

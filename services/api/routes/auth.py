@@ -38,7 +38,7 @@ from models.email_token import EmailTokenPurpose
 from models.merchant_user import MerchantUser
 from models.refresh_token import RefreshToken
 from models.user import BuyerProfile, User, UserRole, UserStatus
-from services import account, account_email, agent_keys
+from services import account, account_email, agent_keys, two_step
 from utils.rate_limit import limiter
 from utils.time import utc_now
 
@@ -96,6 +96,7 @@ class EmailConfirmation(BaseModel):
 class LoginRequest(BaseModel):
     email: str
     password: Password
+    code: str = Field(default="", max_length=40)  # only with two-step sign-in
 
 
 class RefreshRequest(BaseModel):
@@ -285,6 +286,7 @@ def login(request: Request, body: LoginRequest, session: Session = Depends(get_s
             detail={"error": {"code": "ACCOUNT_SUSPENDED", "message": "Account is suspended."}},
         )
 
+    two_step.check_sign_in(session, user, body.code)
     logger.info(f"User logged in: {user.user_id}")
     return _start_session(request, session, user)
 

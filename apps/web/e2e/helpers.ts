@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
+import { createHmac, randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -117,6 +117,15 @@ export async function pay(page: Page) {
   await tab.waitForURL('**/payment/callback**')
   await page.getByRole('link', { name: /View receipt/ }).click()
   await expect(page.getByRole('heading', { name: 'Audit trail' })).toBeVisible()
+}
+
+/** What an authenticator app shows for a setup key, now or some steps of 30 seconds later. */
+export function authenticatorCode(secret: string, later = 0) {
+  const bits = [...secret].map(letter => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(letter).toString(2).padStart(5, '0')).join('')
+  const step = Buffer.alloc(8)
+  step.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000) + later))
+  const digest = createHmac('sha1', Buffer.from(bits.match(/.{8}/g)!.map(byte => parseInt(byte, 2)))).update(step).digest()
+  return String((digest.readUInt32BE(digest[19] & 15) & 0x7fffffff) % 1_000_000).padStart(6, '0')
 }
 
 /** The newest link to `page` that was emailed to this address. */
