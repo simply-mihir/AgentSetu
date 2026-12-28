@@ -80,6 +80,7 @@ The LLM **never** directly authorizes money movement. The deterministic policy e
 | **Spending rules** | Automatic limit, approval limit, daily limit, blocked merchants and blocked categories, all editable in Settings. |
 | **Approval** | Orders above the automatic limit wait for the buyer. Changing the product, price or quantity cancels the approval. |
 | **Orders** | Search, filter, CSV export, continue an unfinished order, order again, cancel. |
+| **Delivery** | One address per order, asked for before paying and reused next time. Buyers see when it was sent and its tracking link. |
 | **Receipts and refunds** | A receipt with its audit trail, and one full refund request per paid order. |
 
 ### For merchants
@@ -88,6 +89,7 @@ The LLM **never** directly authorizes money movement. The deterministic policy e
 | :--- | :--- |
 | **Catalog** | Import JSON, or add, edit, hide and remove single products. Bad rows are listed; good rows are saved. |
 | **Store controls** | Edit store details, pause and reopen the store, set agent limits and restricted categories. |
+| **Shipping** | See the address of a paid order, mark it as sent with tracking details, then as delivered. |
 | **Refund decisions** | Decide each refund, or let refunds inside the return period go through automatically. |
 | **Dashboard** | Revenue per day, best sellers, net revenue after refunds, and a visibility score with tips. |
 
@@ -96,7 +98,7 @@ The LLM **never** directly authorizes money movement. The deterministic policy e
 | Feature | Description |
 | :--- | :--- |
 | **ARM manifest** | Public JSON per merchant: products, prices, stock and policies. |
-| **MCP** | 13 tools over JSON-RPC 2.0 at `POST /v1/mcp`, behind the same policy checks as the web app. |
+| **MCP** | 14 tools over JSON-RPC 2.0 at `POST /v1/mcp`, behind the same policy checks as the web app. |
 
 ### Engineering
 
@@ -619,6 +621,7 @@ erDiagram
 | `audit_events` | Append-only log | `event_type`, `decision`, `reason_codes` | Never updated after insert |
 | `webhook_events` | Provider events | `signature_valid`, `processing_status` | Unique on `provider + provider_event_id` |
 | `idempotency_records` | Replay cache | `idempotency_key`, `response_body`, `status_code` | Expire after 24 h |
+| `deliveries` | Addresses and shipping | `status`, `carrier`, `tracking_number` | One per transaction. Merchants see the address once the order is paid |
 | `refunds` | Refund requests | `status`, `decided_by`, `provider_refund_id` | At most one per transaction |
 | `refresh_tokens` | Auth tokens | `token_hash`, `is_revoked`, `expires_at` | Long-lived, revocable |
 | `merchant_users` | Staff mapping | `merchant_id`, `user_id`, `role` | RBAC for merchant staff |
@@ -676,6 +679,11 @@ All paths except health start with `/v1`. The running API has full request and r
 | `POST` | `/payments/cancel/{id}` | Yes | Cancel an unpaid order |
 | `GET` | `/payments/receipt/{id}` | Yes | Machine-readable receipt |
 | `POST` | `/payments/simulate/{id}` | Yes | Choose the outcome of a simulated payment (demo only) |
+| `GET` | `/delivery/address` | Yes | The address of your latest order |
+| `GET` | `/delivery/{id}` | Yes | Delivery status of an order |
+| `PUT` | `/delivery/{id}/address` | Buyer | Set the address, until the order is sent |
+| `POST` | `/delivery/{id}/ship` | Store | Mark as sent, or correct the tracking details |
+| `POST` | `/delivery/{id}/delivered` | Yes | Confirm that an order arrived |
 | `POST` `GET` | `/refunds/` | Yes | Request or list refunds |
 | `POST` | `/refunds/{id}/approve`, `/refunds/{id}/reject` | Manager | Decide a refund |
 

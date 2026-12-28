@@ -13,6 +13,7 @@ import logging
 from collections.abc import Callable
 from typing import Any
 
+from pydantic import ValidationError
 from sqlmodel import Session, func, or_, select
 
 from arm.generator import get_or_generate_arm
@@ -21,7 +22,7 @@ from mcp.tools import PUBLIC_TOOLS, TOOLS_BY_NAME
 from models.merchant import Merchant, Product
 from models.transaction import Transaction
 from models.user import User, UserRole
-from services import purchase, settlement
+from services import delivery, purchase, settlement
 from services.access import load_transaction, merchant_ids_for
 from services.catalog import search_products
 
@@ -122,6 +123,21 @@ def _list_transactions(args: Args, session: Session, user: User) -> Args:
     return {"transactions": [purchase.transaction_summary(t) for t in txns], "total": len(txns)}
 
 
+def _get_transaction(args: Args, session: Session, user: User) -> Args:
+    txn = load_transaction(session, user, args["transaction_id"])
+    return {**purchase.transaction_detail(txn), "delivery": delivery.delivery_for(session, user, txn)}
+
+
+def _set_delivery_address(args: Args, session: Session, user: User) -> Args:
+    transaction_id = args.pop("transaction_id")
+    try:
+        address = delivery.Address(**args)
+    except ValidationError as e:
+        problems = "; ".join(f"{err['loc'][0]}: {err['msg'].removeprefix('Value error, ')}" for err in e.errors())
+        raise MCPError(problems, code="VALIDATION_ERROR") from None
+    return {"transaction_id": transaction_id, "delivery": delivery.set_address(session, user, transaction_id, address)}
+
+
 def _get_audit_timeline(args: Args, session: Session, user: User) -> Args:
     from routes.audit import find_timeline, serialize_event  # routes import this module
     events = find_timeline(session, user, args["correlation_id"])
@@ -146,7 +162,8 @@ _USER_HANDLERS: dict[str, Callable[[Args, Session, User], Args]] = {
     "create_payment_link": lambda a, s, u: purchase.create_payment_link(s, u, a["transaction_id"]),
     "verify_payment": lambda a, s, u: settlement.verify_payment(s, u, a["transaction_id"]),
     "get_receipt": lambda a, s, u: settlement.build_receipt(s, u, a["transaction_id"]),
-    "get_transaction": lambda a, s, u: purchase.transaction_detail(load_transaction(s, u, a["transaction_id"])),
+    "set_delivery_address": _set_delivery_address,
+    "get_transaction": _get_transaction,
     "list_transactions": _list_transactions,
     "get_audit_timeline": _get_audit_timeline,
 }

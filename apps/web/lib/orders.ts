@@ -22,6 +22,12 @@ export const REFUND_STATES: Record<string, { label: string; chip: string }> = {
   FAILED: { label: 'Refund failed', chip: 'chip chip-danger' },
 }
 
+export const DELIVERY_STATES: Record<string, { label: string; chip: string }> = {
+  PENDING: { label: 'Not sent yet', chip: 'chip chip-warning' },
+  SHIPPED: { label: 'On its way', chip: 'chip chip-info' },
+  DELIVERED: { label: 'Delivered', chip: 'chip chip-success' },
+}
+
 export const UNPAID_STATES = ['DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'PAYMENT_LINK_CREATED']
 export const REORDER_STATES = ['RECEIPT_ISSUED', 'RECOVERY_PROPOSED', 'CANCELLED', 'PAYMENT_FAILED']
 

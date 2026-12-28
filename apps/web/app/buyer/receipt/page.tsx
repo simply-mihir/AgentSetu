@@ -7,9 +7,10 @@ import { format } from 'date-fns'
 import { CheckCircle2, Printer, RotateCcw, ShieldCheck } from 'lucide-react'
 import AppShell from '@/components/ui/AppShell'
 import EventTimeline from '@/components/audit/EventTimeline'
+import DeliveryCard from '@/components/orders/DeliveryCard'
 import RefundDialog from '@/components/orders/RefundDialog'
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews'
-import { extractErrorMessage, paymentsApi, type AuditEvent, type Refund } from '@/lib/api'
+import { extractErrorMessage, paymentsApi, type AuditEvent, type Delivery, type Refund } from '@/lib/api'
 import { REFUND_STATES, deliveryText, inr, orderState, returnText } from '@/lib/orders'
 import { useAuth } from '@/lib/auth'
 
@@ -32,6 +33,7 @@ interface ReceiptData {
   }
   receipt_hash: string
   refund: Refund | null
+  delivery: Delivery | null
   audit_trail: AuditEvent[]
 }
 
@@ -55,7 +57,7 @@ function ReceiptContent() {
   if (error) return <ErrorState message={error} onRetry={() => { setError(null); load() }} />
   if (!data) return <LoadingState message="Loading receipt…" />
 
-  const { receipt, receipt_hash, refund, audit_trail } = data
+  const { receipt, receipt_hash, refund, delivery, audit_trail } = data
   const item = receipt.line_items[0]
   const paid = receipt.state === 'RECEIPT_ISSUED'
   const status = orderState(receipt.state)
@@ -67,7 +69,7 @@ function ReceiptContent() {
     ['Merchant', receipt.merchant.name],
     ['Product', item?.name],
     ['Quantity', item && `${item.quantity} × ${inr(item.unit_price_inr)}`],
-    ['Delivery', item?.delivery_sla_days && deliveryText(...item.delivery_sla_days)],
+    ['Expected delivery', item?.delivery_sla_days && deliveryText(...item.delivery_sla_days)],
     ['Returns', item?.return_policy && returnText(item.return_policy)],
     ['Authorized by', receipt.approval.approval_id ? `Your approval (${receipt.approval.approval_id})` : 'Automatic, within limits'],
     ['Payment ID', receipt.payment.payment_id || receipt.payment.payment_link_id],
@@ -94,6 +96,10 @@ function ReceiptContent() {
           </div>
         ))}
       </dl>
+
+      {paid && (delivery || refund?.status !== 'PROCESSED') && (
+        <DeliveryCard transactionId={receipt.transaction_id} delivery={delivery} isBuyer={isBuyer} onChange={load} />
+      )}
 
       {refund && (
         <div className="neo-card p-6 text-sm space-y-1">

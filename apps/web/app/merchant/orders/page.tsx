@@ -4,10 +4,11 @@ import { useCallback, useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import { format } from 'date-fns'
 import StorePage from '@/components/merchant/StorePage'
+import ShipDialog from '@/components/merchant/ShipDialog'
 import OrderList from '@/components/orders/OrderList'
 import Dialog from '@/components/ui/Dialog'
 import { ErrorState } from '@/components/ui/StateViews'
-import { extractErrorMessage, refundsApi, type Merchant, type Refund } from '@/lib/api'
+import { deliveryApi, extractErrorMessage, refundsApi, type Merchant, type Refund, type Transaction } from '@/lib/api'
 import { inr } from '@/lib/orders'
 
 export default function MerchantOrdersPage() {
@@ -23,6 +24,7 @@ function Orders({ store }: { store: Merchant }) {
   const [error, setError] = useState<string | null>(null)
   const [deciding, setDeciding] = useState<{ refund: Refund; accept: boolean } | null>(null)
   const [version, setVersion] = useState(0)
+  const [shipping, setShipping] = useState<Transaction | null>(null)
   const canManage = store.role !== 'OPERATOR'
 
   const load = useCallback(() => {
@@ -32,6 +34,15 @@ function Orders({ store }: { store: Merchant }) {
       .catch(err => setError(extractErrorMessage(err, 'Could not load refund requests.')))
   }, [store.merchant_id])
   useEffect(load, [load])
+
+  const markDelivered = async (txn: Transaction, reload: () => void) => {
+    try {
+      await deliveryApi.confirmDelivered(txn.transaction_id)
+      reload()
+    } catch (err) {
+      toast.error(extractErrorMessage(err, 'Could not save that.'))
+    }
+  }
 
   return (
     <>
@@ -63,7 +74,28 @@ function Orders({ store }: { store: Merchant }) {
       <OrderList
         key={version} scope="sales" merchantId={store.merchant_id}
         emptyMessage="No orders yet. They will appear here when an agent chooses your products."
+        actions={(txn, reload) => txn.state === 'RECEIPT_ISSUED' && (
+          <>
+            {!txn.delivery_status && <span className="text-xs text-[var(--text-muted)]">No address yet</span>}
+            {txn.delivery_status === 'PENDING' && txn.refund_status !== 'PROCESSED' && (
+              <button onClick={() => setShipping(txn)} className="btn-trust text-xs py-1.5 px-3">Send</button>
+            )}
+            {txn.delivery_status === 'SHIPPED' && (
+              <>
+                <button onClick={() => setShipping(txn)} className="btn-ghost text-xs py-1.5 px-3">Tracking</button>
+                <button onClick={() => markDelivered(txn, reload)} className="btn-ghost text-xs py-1.5 px-3">Mark delivered</button>
+              </>
+            )}
+          </>
+        )}
       />
+
+      {shipping && (
+        <ShipDialog
+          order={shipping} onClose={() => setShipping(null)}
+          onDone={() => { setShipping(null); setVersion(v => v + 1) }}
+        />
+      )}
 
       {deciding && (
         <DecisionDialog

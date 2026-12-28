@@ -14,11 +14,13 @@ from sqlmodel import Session, func, or_, select
 
 from auth.dependencies import get_current_user
 from database import get_session
+from models.delivery import Delivery
 from models.refund import Refund
 from models.transaction import Transaction, TransactionState
 from models.user import User, UserRole
 from services import purchase
 from services.access import load_transaction, merchant_ids_for
+from services.delivery import delivery_for
 from services.settlement import refund_dict
 from utils.rate_limit import limiter
 
@@ -160,7 +162,8 @@ def get_transaction(
 ):
     txn = load_transaction(session, user, transaction_id)
     refund = session.exec(select(Refund).where(Refund.transaction_id == transaction_id)).first()
-    return {**purchase.transaction_detail(txn), "refund": refund_dict(refund) if refund else None}
+    return {**purchase.transaction_detail(txn), "refund": refund_dict(refund) if refund else None,
+            "delivery": delivery_for(session, user, txn)}
 
 
 @router.get("/", summary="List transactions, newest first")
@@ -182,8 +185,15 @@ def list_transactions(
     txns = session.exec(
         query.order_by(Transaction.created_at.desc(), Transaction.id.desc()).offset(offset).limit(limit)
     ).all()
-    refunds = dict(session.exec(
-        select(Refund.transaction_id, Refund.status)
-        .where(Refund.transaction_id.in_([t.transaction_id for t in txns]))
-    ).all())
-    return [{**purchase.transaction_summary(t), "refund_status": refunds.get(t.transaction_id)} for t in txns]
+    refunds, deliveries = (
+        dict(session.exec(
+            select(table.transaction_id, table.status)
+            .where(table.transaction_id.in_([t.transaction_id for t in txns]))
+        ).all())
+        for table in (Refund, Delivery)
+    )
+    return [{
+        **purchase.transaction_summary(t),
+        "refund_status": refunds.get(t.transaction_id),
+        "delivery_status": deliveries.get(t.transaction_id),
+    } for t in txns]
