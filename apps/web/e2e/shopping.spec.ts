@@ -67,3 +67,23 @@ test('refund part of an order', async ({ page, browser }) => {
   await page.reload()
   await expect(page.getByText('Partly refunded: ₹120')).toBeVisible()
 })
+
+test('editing a product does not undo a sale made in the meantime', async ({ page, browser }) => {
+  failOnPageError(page)
+  const store = await createStore()
+  const seller = await newPage(browser)
+  await signIn(seller, store.email)
+  await seller.goto('/merchant/products')
+  await seller.getByRole('button', { name: `Edit ${store.word} Lamp` }).click()
+
+  await signUp(page)
+  await choose(page, `${store.word} lamp`)
+  await fillAddress(page)
+  await pay(page)
+
+  await seller.getByLabel('Price (₹)').fill('310')
+  await seller.getByRole('button', { name: 'Save product' }).click()
+  const lamp = seller.getByRole('listitem').filter({ hasText: `${store.word} Lamp` })
+  await expect(lamp).toContainText('₹310')
+  await expect(lamp).toContainText('19 in stock')
+})

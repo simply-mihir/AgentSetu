@@ -359,7 +359,7 @@ function BuyerContent() {
               <History size={13} /> Orders
             </Link>
             {hasMessages && (
-              <button onClick={handleReset} className="btn-ghost text-xs py-2 px-3 rounded-xl">
+              <button onClick={handleReset} disabled={isLoading} className="btn-ghost text-xs py-2 px-3 rounded-xl disabled:opacity-40">
                 New
               </button>
             )}

@@ -28,6 +28,7 @@ from auth.jwt import (
     create_access_token,
     generate_refresh_token,
     hash_refresh_token,
+    password_mark,
 )
 from auth.revocation import revoke_jti, revoke_user
 from config import settings
@@ -135,9 +136,15 @@ def _issue_refresh_token(session: Session, user: User, device_info: str = "") ->
     return raw_token
 
 
+def _access_token(user: User) -> str:
+    return create_access_token(subject=user.user_id, role=user.role, extra={
+        "jti": uuid.uuid4().hex, "pwd": password_mark(user.hashed_password),
+    })
+
+
 def _start_session(request: Request, session: Session, user: User) -> TokenResponse:
     """Issue an access token and a refresh token for a verified user, and commit."""
-    token = create_access_token(subject=user.user_id, role=user.role, extra={"jti": uuid.uuid4().hex})
+    token = _access_token(user)
     raw_refresh = _issue_refresh_token(session, user, device_info=request.headers.get("User-Agent", "")[:200])
     session.commit()
     return TokenResponse(
@@ -384,8 +391,7 @@ def refresh_token_endpoint(
     session.add(new_rt)
 
     # New access token
-    jti = uuid.uuid4().hex
-    access = create_access_token(subject=user.user_id, role=user.role, extra={"jti": jti})
+    access = _access_token(user)
 
     session.commit()
     logger.info(f"Refresh token rotated for user {user.user_id} (family={stored.family_id})")

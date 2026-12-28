@@ -10,12 +10,13 @@ import json
 import logging
 import uuid
 
-from sqlmodel import Session, func, select
+from sqlmodel import Session, func, or_, select
 
 from ai.orchestrator import buyer_orchestrator
 from audit.service import audit_service
 from capability.service import capability_service
 from errors import APIError, ErrorCode
+from models.audit import AuditEvent
 from models.merchant import Merchant, Product
 from models.transaction import Transaction, TransactionState
 from models.user import BuyerProfile, User
@@ -74,9 +75,14 @@ def get_buyer_profile(session: Session, user_id: str, lock: bool = False) -> Buy
 
 
 def spent_today(session: Session, user_id: str, exclude: str | None = None) -> int:
+    today = start_of_day_utc()
+    # An order can be started on one day and paid on another. What counts is when its link was made.
+    link_made_today = select(AuditEvent.transaction_id).where(
+        AuditEvent.event_type == "payment.created", AuditEvent.decision == "SUCCESS", AuditEvent.timestamp >= today,
+    )
     query = select(func.coalesce(func.sum(Transaction.amount_inr), 0)).where(
         Transaction.buyer_id == user_id,
-        Transaction.created_at >= start_of_day_utc(),
+        or_(Transaction.created_at >= today, Transaction.transaction_id.in_(link_made_today)),
         Transaction.state.in_(COMMITTED_STATES),
     )
     if exclude:

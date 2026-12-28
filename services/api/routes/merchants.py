@@ -6,9 +6,11 @@ SECURITY:
 - GET / , GET /{merchant_id} and GET /{merchant_id}/arm are the public catalog.
 """
 import json
+from contextlib import contextmanager
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import ValidationError
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, func, select
 
 from arm.generator import get_or_generate_arm
@@ -24,6 +26,7 @@ from errors import APIError, ErrorCode
 from models.merchant import Merchant, Product
 from models.merchant_user import MerchantUser, MerchantUserRole
 from models.user import User, UserRole
+from utils.numbers import MAX_NUMBER
 from utils.time import iso_utc, utc_now
 
 router = APIRouter()
@@ -80,6 +83,16 @@ def _merchant_out(m: Merchant) -> dict:
     }
 
 
+@contextmanager
+def _one_at_a_time(session: Session):
+    """Two people adding the same new store or product: the second is told to try again, which then updates it."""
+    try:
+        yield
+    except IntegrityError:
+        session.rollback()
+        raise APIError(ErrorCode.CONFLICT, "Someone saved the same item at the same moment. Try again.", 409) from None
+
+
 def _save_product(session: Session, merchant_id: str, data: ProductInput, user: User) -> Product:
     """Create or update. On an update, fields left out keep their current value."""
     product = _get_product(session, merchant_id, data.product_id)
@@ -117,7 +130,8 @@ def import_merchant(
     else:
         merchant = Merchant(merchant_id=request.merchant_id, name=request.merchant_name)
         session.add(merchant)
-        session.flush()
+        with _one_at_a_time(session):
+            session.flush()
         if user.role != UserRole.PLATFORM_ADMIN:
             session.add(MerchantUser(
                 merchant_id=merchant.merchant_id, user_id=user.user_id, role=MerchantUserRole.OWNER,
@@ -144,7 +158,8 @@ def import_merchant(
     for row in request.products:
         try:
             _save_product(session, merchant.merchant_id, ProductInput.model_validate(row), user)
-            session.flush()
+            with _one_at_a_time(session):
+                session.flush()
             imported += 1
         except ValidationError as e:
             errors.append({
@@ -194,7 +209,7 @@ def list_merchants(
     category: str | None = Query(default=None, description="Filter by merchant category"),
     active_only: bool = Query(default=True, description="Only show active merchants"),
     limit: int = Query(default=20, ge=1, le=100, description="Max results"),
-    offset: int = Query(default=0, ge=0, description="Pagination offset"),
+    offset: int = Query(default=0, ge=0, le=MAX_NUMBER, description="Pagination offset"),
 ):
     """Public catalog. Spending policies are left out of the list (Phase 10)."""
     query = select(Merchant)
@@ -288,7 +303,8 @@ def save_product(
         raise APIError(ErrorCode.VALIDATION, "product_id does not match the address.", 422)
     _get_managed_merchant(session, merchant_id, user)
     product = _save_product(session, merchant_id, request, user)
-    session.commit()
+    with _one_at_a_time(session):
+        session.commit()
     get_or_generate_arm(merchant_id, session, force_refresh=True)
     return _product_out(product)
 

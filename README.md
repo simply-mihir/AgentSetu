@@ -325,6 +325,7 @@ stateDiagram-v2
     PAYMENT_FAILED --> RECOVERY_PROPOSED : Recovery flow starts
     PAYMENT_UNKNOWN --> PAYMENT_SUCCESS : Resolved via webhook
     PAYMENT_UNKNOWN --> PAYMENT_FAILED : Resolved as failed
+    PAYMENT_UNKNOWN --> PAYMENT_LINK_CREATED : Link is still open
     PAYMENT_UNKNOWN --> RECOVERY_PROPOSED : Unresolvable
 
     RECEIPT_ISSUED --> [*] : Terminal

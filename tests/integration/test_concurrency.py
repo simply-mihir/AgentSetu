@@ -20,6 +20,7 @@ from models.refund import Refund
 from models.transaction import Transaction, TransactionState
 from models.user import BuyerProfile, User, UserRole
 from payments.razorpay_adapter import PaymentStatus, RefundResult, razorpay_adapter
+from routes.merchants import MerchantImportRequest, ProductInput, import_merchant, save_product
 from services import purchase, settlement
 from services.access import load_transaction
 
@@ -128,3 +129,36 @@ def test_refund_is_paid_once(db, monkeypatch):
     results = together(db, "owner", [lambda s, u: settlement.decide_refund(s, u, "r", accept=True)] * 5)
     assert len(calls) == 1
     assert results.count("REFUND_EXISTS") == 4
+
+
+def test_two_people_importing_the_same_new_store_get_one_owner(db):
+    with Session(db) as s:
+        s.add(User(user_id="rival", email="r@x.com", role=UserRole.MERCHANT_OWNER))
+        s.commit()
+    request = MerchantImportRequest(merchant_id="new", merchant_name="New", products=[])
+    barrier = threading.Barrier(2)
+
+    def run(user_id):
+        with Session(db) as s:
+            user = s.exec(select(User).where(User.user_id == user_id)).one()
+            barrier.wait()
+            try:
+                return import_merchant(request, s, user)["success"]
+            except APIError as e:
+                return e.status_code
+
+    with ThreadPoolExecutor(2) as pool:
+        results = list(pool.map(run, ["owner", "rival"]))
+    assert True in results
+    assert set(results) <= {True, 403, 409}
+    with Session(db) as s:
+        assert len(s.exec(select(MerchantUser).where(MerchantUser.merchant_id == "new")).all()) == 1
+
+
+def test_adding_the_same_new_product_twice_saves_it_once(db):
+    product = ProductInput(product_id="new", name="New", category="c", price_inr=10)
+    results = together(db, "owner", [lambda s, u: save_product("shop", "new", product, s, u)] * 4)
+    assert any(isinstance(r, dict) for r in results)
+    assert all(isinstance(r, dict) or r == "CONFLICT" for r in results)
+    with Session(db) as s:
+        assert len(s.exec(select(Product).where(Product.product_id == "new")).all()) == 1
