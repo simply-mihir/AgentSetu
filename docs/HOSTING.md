@@ -28,10 +28,10 @@ You need no payment method. Without one, Render stops the service instead of cha
 
 ## 3. Web app (Vercel)
 
-1. Choose **Add New → Project** and import this repository.
+1. Choose **Add New → Project**, connect GitHub, and import this repository. If the folder list in the next step stays empty, GitHub is not connected yet.
 2. Set **Root Directory** to `apps/web`.
 3. Add the environment variable `NEXT_PUBLIC_API_URL` with the address from step 2, without a slash at the end.
-4. Deploy and copy the address, for example `https://agentsetu.vercel.app`.
+4. Deploy, choose **Continue to Project**, and copy the address under **Domains**. Vercel adds letters when a name is taken, as in `https://agentsetu-mu.vercel.app`, so do not guess it.
 
 ## 4. Connect the two
 
