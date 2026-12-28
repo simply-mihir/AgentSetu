@@ -22,7 +22,7 @@ from models.transaction import Transaction, TransactionState
 from models.user import BuyerProfile, User, UserRole
 from payments.razorpay_adapter import PaymentStatus, RefundResult, razorpay_adapter
 from routes.merchants import MerchantImportRequest, ProductInput, import_merchant, save_product
-from services import purchase, settlement
+from services import account, purchase, settlement, team
 from services.access import load_transaction
 
 
@@ -163,3 +163,29 @@ def test_adding_the_same_new_product_twice_saves_it_once(db):
     assert all(isinstance(r, dict) or r == "CONFLICT" for r in results)
     with Session(db) as s:
         assert len(s.exec(select(Product).where(Product.product_id == "new")).all()) == 1
+
+
+@pytest.mark.parametrize("attempt", range(3))
+def test_an_account_is_not_deleted_while_it_buys(db, attempt):
+    """Either the purchase is refused, or the deletion is. A deleted account never has an open link."""
+    txn = new_order(db)
+    results = together(db, "buyer", [
+        lambda s, u: purchase.create_payment_link(s, u, txn),
+        lambda s, u: account.delete_account(s, u, "x") or "deleted",
+    ])
+    with Session(db) as s:
+        paying = s.exec(select(Transaction)).one().state == TransactionState.PAYMENT_LINK_CREATED
+        deleted = s.exec(select(User).where(User.user_id == "buyer")).one().email != "b@x.com"
+    assert paying != deleted, results
+
+
+def test_a_store_keeps_exactly_one_owner(db):
+    with Session(db) as s:
+        s.add_all([User(user_id=name, email=f"{name}@x.com") for name in ("ann", "bob")])
+        s.flush()
+        s.add_all([MerchantUser(merchant_id="shop", user_id=name, role=MerchantUserRole.ADMIN) for name in ("ann", "bob")])
+        s.commit()
+    together(db, "owner", [lambda s, u, name=name: team.make_owner(s, u, "shop", name) for name in ("ann", "bob")])
+    with Session(db) as s:
+        roles = s.exec(select(MerchantUser.role)).all()
+    assert sorted(roles) == ["ADMIN", "ADMIN", "OWNER"]

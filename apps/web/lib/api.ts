@@ -339,6 +339,7 @@ export const teamApi = {
   cancelInvite: (merchantId: string, inviteId: number) => api.delete(`/merchants/${id(merchantId)}/team/invites/${inviteId}`),
   changeRole: (merchantId: string, userId: string, role: TeamRole) =>
     api.patch(`/merchants/${id(merchantId)}/team/${id(userId)}`, { role }),
+  makeOwner: (merchantId: string, userId: string) => api.post(`/merchants/${id(merchantId)}/team/${id(userId)}/make-owner`),
   remove: (merchantId: string, userId: string) => api.delete(`/merchants/${id(merchantId)}/team/${id(userId)}`),
   preview: (token: string) => api.post<InvitePreview>('/team/preview', { token }).then(r => r.data),
   join: (token: string) => api.post<InvitePreview & { account_role: string }>('/team/join', { token }).then(r => r.data),
@@ -451,6 +452,7 @@ export const authApi = {
   resetPassword: (token: string, new_password: string) => api.post('/auth/reset-password', { token, new_password }),
   verifyEmail: (token: string) => api.post('/auth/verify-email', { token }),
   resendVerification: () => api.post<{ message: string }>('/auth/resend-verification').then(r => r.data.message),
+  deleteAccount: (password: string) => api.post('/auth/delete-account', { password }),
   changePassword: (current_password: string, new_password: string) =>
     api.post<TokenResponse>('/auth/change-password', { current_password, new_password }).then(r => r.data),
 }

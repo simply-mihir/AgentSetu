@@ -22,6 +22,8 @@ interface AuthContextType {
   /** Accepts an invitation. A buyer's account becomes a merchant account. */
   joinStore: (token: string) => Promise<InvitePreview>
   changePassword: (current: string, next: string) => Promise<void>
+  /** Deletes the account for good and signs out. */
+  deleteAccount: (password: string) => Promise<void>
   /** Sets a new password with an emailed link. Every device is signed out, this one too. */
   resetPassword: (token: string, next: string) => Promise<void>
 }
@@ -107,14 +109,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setDemoAvailable(false)
   }, [start])
 
-  const logout = useCallback(async () => {
-    // Revoke on the server first; sign out here even if that fails.
-    try { await authApi.logout() } catch {}
+  const signOutHere = useCallback(() => {
     clearSession()
     leaving.current = true
     setSession(null)
     router.push('/')
   }, [router])
+
+  const logout = useCallback(async () => {
+    // Revoke on the server first; sign out here even if that fails.
+    try { await authApi.logout() } catch {}
+    signOutHere()
+  }, [signOutHere])
+
+  const deleteAccount = useCallback(async (password: string) => {
+    await authApi.deleteAccount(password)
+    signOutHere()
+  }, [signOutHere])
 
   const updateUser = useCallback((changes: Partial<AuthUser>) => {
     const current = loadSession()
@@ -152,7 +163,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isAuthenticated: !!session,
       isDemoMode: !!session?.demo,
       demoAvailable,
-      login, signup, startDemo, logout, updateName, joinStore, changePassword, resetPassword,
+      login, signup, startDemo, logout, updateName, joinStore, changePassword, deleteAccount, resetPassword,
     }}>
       {children}
     </AuthContext.Provider>

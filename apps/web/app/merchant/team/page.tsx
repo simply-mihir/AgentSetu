@@ -25,6 +25,7 @@ function TeamList({ store }: { store: Merchant }) {
   const [error, setError] = useState<string | null>(null)
   const [inviting, setInviting] = useState(false)
   const [removing, setRemoving] = useState<Team['members'][number] | null>(null)
+  const [promoting, setPromoting] = useState<Team['members'][number] | null>(null)
   const [busy, setBusy] = useState(false)
 
   const load = useCallback(() => {
@@ -82,6 +83,9 @@ function TeamList({ store }: { store: Merchant }) {
                 {(['ADMIN', 'OPERATOR'] as const).map(role => <option key={role} value={role}>{TEAM_ROLES[role].label}</option>)}
               </select>
             ) : <span className="chip chip-neutral">{TEAM_ROLES[member.role].label}</span>}
+            {member.role !== 'OWNER' && team.can_change && (
+              <button onClick={() => setPromoting(member)} disabled={busy} className="btn-ghost text-sm py-2 px-4">Make owner</button>
+            )}
             {member.role !== 'OWNER' && (team.can_change || member.is_you) && (
               <button onClick={() => setRemoving(member)} disabled={busy} className="btn-ghost text-sm py-2 px-4">
                 {member.is_you ? 'Leave store' : 'Remove'}
@@ -118,6 +122,22 @@ function TeamList({ store }: { store: Merchant }) {
         : <p className="text-sm text-[var(--text-muted)]">Only the store owner can change the team.</p>}
 
       {inviting && <InviteDialog store={store} onClose={() => { setInviting(false); load() }} />}
+      {promoting && (
+        <Dialog title={`Make ${promoting.display_name} the owner?`} onClose={() => setPromoting(null)}>
+          <p className="text-sm text-[var(--text-secondary)] mb-4">
+            They will control {store.name} and its team. You stay as a manager, and only they can change that.
+          </p>
+          <button
+            onClick={async () => {
+              if (await run(() => teamApi.makeOwner(store.merchant_id, promoting.user_id), 'The store has a new owner.')) setPromoting(null)
+              load()
+            }}
+            disabled={busy} className="btn-primary w-full"
+          >
+            Make owner
+          </button>
+        </Dialog>
+      )}
       {removing && (
         <Dialog title={removing.is_you ? 'Leave this store?' : `Remove ${removing.display_name}?`} onClose={() => setRemoving(null)}>
           <p className="text-sm text-[var(--text-secondary)] mb-4">

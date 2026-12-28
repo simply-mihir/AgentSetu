@@ -71,6 +71,15 @@ def change_role(
     return {"success": True}
 
 
+@router.post("/merchants/{merchant_id}/team/{user_id}/make-owner", summary="Hand the store to someone in the team")
+def make_owner(
+    merchant_id: str, user_id: str,
+    session: Session = Depends(get_session), user: User = Depends(get_current_user),
+):
+    team.make_owner(session, user, merchant_id, user_id)
+    return {"success": True}
+
+
 @router.delete("/merchants/{merchant_id}/team/{user_id}", summary="Remove someone, or leave the store yourself")
 def remove(
     merchant_id: str, user_id: str,

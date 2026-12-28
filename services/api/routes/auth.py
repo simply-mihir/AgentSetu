@@ -38,7 +38,7 @@ from models.email_token import EmailTokenPurpose
 from models.merchant_user import MerchantUser
 from models.refresh_token import RefreshToken
 from models.user import BuyerProfile, User, UserRole, UserStatus
-from services import account_email
+from services import account, account_email
 from utils.rate_limit import limiter
 from utils.time import utc_now
 
@@ -74,6 +74,10 @@ class ProfileUpdate(BaseModel):
 class PasswordChange(BaseModel):
     current_password: Password
     new_password: Password
+
+
+class AccountDeletion(BaseModel):
+    password: Password
 
 
 class ForgotPassword(BaseModel):
@@ -448,6 +452,21 @@ def change_password(
     _change_password(session, user, body.new_password)
     logger.info(f"Password changed for user {user.user_id}")
     return _start_session(request, session, user)
+
+
+@router.post("/delete-account", summary="Delete your account and personal data")
+@limiter.limit("5/minute")
+def delete_account(
+    request: Request,
+    body: AccountDeletion,
+    user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    """Refused while an order is unpaid, on its way or being refunded, and for the owner of a store."""
+    if not pwd_context.verify(body.password, user.hashed_password):
+        raise APIError("INVALID_CREDENTIALS", "Your password is not correct.", 400)
+    account.delete_account(session, user, pwd_context.hash(uuid.uuid4().hex))
+    return {"success": True}
 
 
 def _require_email() -> None:

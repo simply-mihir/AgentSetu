@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { PASSWORD, emailedLink, failOnPageError, newPage, signIn, signUp } from './helpers'
+import { PASSWORD, choose, createStore, emailedLink, failOnPageError, fillAddress, newPage, signIn, signUp } from './helpers'
 
 test('confirm an email address', async ({ page }) => {
   failOnPageError(page)
@@ -43,4 +43,38 @@ test('pages that need an account ask for sign-in, then return', async ({ page, b
   await other.getByLabel('Password').fill(PASSWORD)
   await other.getByRole('button', { name: 'Sign in', exact: true }).click()
   await other.waitForURL('**/buyer/orders')
+})
+
+test('delete an account, but not while an order is unpaid', async ({ page }) => {
+  failOnPageError(page)
+  const store = await createStore()
+  const email = await signUp(page)
+  await choose(page, `${store.word} Lamp`)
+  await fillAddress(page)
+  await expect(page.getByRole('link', { name: /^Pay ₹/ })).toBeVisible()
+
+  const remove = async (password: string) => {
+    const dialog = page.getByRole('dialog')
+    if (!await dialog.isVisible()) await page.getByRole('button', { name: 'Delete account' }).click()
+    await dialog.getByLabel('Your password').fill(password)
+    await dialog.getByRole('button', { name: 'Delete for good' }).click()
+    return dialog
+  }
+  await page.goto('/settings')
+  await expect((await remove('Wrong123!')).getByRole('alert')).toHaveText(/password is not correct/)
+  await expect((await remove(PASSWORD)).getByRole('alert')).toHaveText(/still have an open order/)
+
+  await page.goto('/buyer/orders')
+  await page.getByRole('link', { name: 'Continue' }).click()
+  await page.getByRole('button', { name: /^Cancel/ }).first().click()
+  await expect(page.getByRole('link', { name: /^Pay ₹/ })).toHaveCount(0)
+  await page.goto('/settings')
+  await remove(PASSWORD)
+  await page.waitForURL(url => url.pathname === '/')
+
+  await page.goto('/auth')
+  await page.getByLabel('Email').fill(email)
+  await page.getByLabel('Password').fill(PASSWORD)
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await expect(page.getByText('Invalid email or password.').first()).toBeVisible()
 })
