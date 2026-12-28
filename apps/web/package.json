@@ -29,7 +29,7 @@
     "react-hot-toast": "^2.6.1",
     "tailwindcss": "^4.3.5",
     "three": "^0.188.0",
-    "typescript": "^5.6.3",
+    "typescript": "^7.1.2",
     "zustand": "^5.1.1"
   },
   "devDependencies": {
