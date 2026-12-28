@@ -22,6 +22,7 @@ from services import purchase
 from services.access import load_transaction, merchant_ids_for
 from services.delivery import delivery_for
 from services.settlement import refund_dict
+from utils.numbers import MAX_NUMBER
 from utils.rate_limit import limiter
 
 router = APIRouter()
@@ -174,7 +175,7 @@ def list_transactions(
     merchant_id: str | None = None,
     q: str | None = Query(None, max_length=100),
     limit: int = Query(50, ge=1, le=200),
-    offset: int = Query(0, ge=0),
+    offset: int = Query(0, ge=0, le=MAX_NUMBER),
     session: Session = Depends(get_session),
     user: User = Depends(get_current_user),
 ):

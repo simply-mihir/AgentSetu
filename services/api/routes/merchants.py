@@ -24,6 +24,7 @@ from errors import APIError, ErrorCode
 from models.merchant import Merchant, Product
 from models.merchant_user import MerchantUser, MerchantUserRole
 from models.user import User, UserRole
+from utils.numbers import MAX_NUMBER
 from utils.time import iso_utc, utc_now
 
 router = APIRouter()
@@ -194,7 +195,7 @@ def list_merchants(
     category: str | None = Query(default=None, description="Filter by merchant category"),
     active_only: bool = Query(default=True, description="Only show active merchants"),
     limit: int = Query(default=20, ge=1, le=100, description="Max results"),
-    offset: int = Query(default=0, ge=0, description="Pagination offset"),
+    offset: int = Query(default=0, ge=0, le=MAX_NUMBER, description="Pagination offset"),
 ):
     """Public catalog. Spending policies are left out of the list (Phase 10)."""
     query = select(Merchant)
