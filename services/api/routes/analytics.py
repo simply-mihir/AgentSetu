@@ -112,6 +112,8 @@ def analytics_overview(
     refunded_30d = session.exec(
         select(func.coalesce(func.sum(Refund.amount_inr), 0)).where(
             Refund.merchant_id == merchant_id,
+            # Money for a closed order was never counted as revenue.
+            Refund.transaction_id == Transaction.transaction_id, Transaction.state.in_(SUCCESS_STATES),
             Refund.updated_at >= cutoff_30d,
             Refund.status == RefundStatus.PROCESSED,
         )

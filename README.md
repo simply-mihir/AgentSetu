@@ -92,7 +92,7 @@ The LLM **never** directly authorizes money movement. The deterministic policy e
 | **Store controls** | Edit store details, pause and reopen the store, set agent limits and restricted categories. |
 | **Shipping** | See the address of a paid order, mark it as sent with tracking details, then as delivered. |
 | **Team** | Invite people with a single-use link, as a manager or for orders only. The owner changes roles and removes people. |
-| **Refund decisions** | Decide each refund, pay less than the buyer asked for, or let refunds inside the return period go through automatically. |
+| **Refund decisions** | Decide each refund, pay less than the buyer asked for, or let refunds inside the return period, counted from delivery, go through automatically. Unsent items go back into stock. |
 | **Dashboard** | Revenue per day, best sellers, net revenue after refunds, and a visibility score with tips. |
 
 ### For AI agents
@@ -109,6 +109,7 @@ The LLM **never** directly authorizes money movement. The deterministic policy e
 | **Deterministic gate** | The LLM never authorizes money. `policy/engine.py` decides, and runs again when the payment link is created. |
 | **State machine** | Explicit allowed transitions; illegal ones are rejected. |
 | **No double charges** | Row locks, a request fingerprint and `Idempotency-Key` support on payment links. |
+| **Late payments** | Links expire after 24 hours. If money still arrives for a closed order, the store is asked to refund it. |
 | **Webhooks** | HMAC-SHA256 verified and deduplicated by provider event ID. |
 | **Sessions** | Access tokens (24 h by default) with rotating refresh tokens, both revocable. |
 | **RBAC** | `BUYER`, `MERCHANT_OWNER`, `MERCHANT_ADMIN`, `MERCHANT_OPERATOR`, `PLATFORM_ADMIN`. |
