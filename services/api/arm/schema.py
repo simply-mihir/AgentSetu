@@ -31,7 +31,8 @@ class ARMProduct(BaseModel):
 
 class ARMPolicies(BaseModel):
     max_autonomous_spend_inr: int = 500
-    approval_required_above_inr: int = 500
+    approval_required_above_inr: int = 500  # the buyer must approve anything above this
+    max_order_inr: int = 1500               # refused above this, even with approval
     restricted_categories: list[str] = []
     refund_authority: str = "human_only"
 
