@@ -348,6 +348,7 @@ async def health():
         "mode": settings.app_mode,
         "payments": "simulated" if settings.payments_simulated else "razorpay",
         "demo_login": settings.is_demo,
+        "email": settings.email_configured,
     }
 
 

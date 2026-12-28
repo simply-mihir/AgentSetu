@@ -623,6 +623,7 @@ erDiagram
 | `idempotency_records` | Replay cache | `idempotency_key`, `response_body`, `status_code` | Expire after 24 h |
 | `deliveries` | Addresses and shipping | `status`, `carrier`, `tracking_number` | One per transaction. Merchants see the address once the order is paid |
 | `refunds` | Refund requests | `status`, `decided_by`, `provider_refund_id` | At most one per transaction |
+| `email_tokens` | Password reset and confirmation links | `token_hash`, `purpose`, `expires_at`, `used_at` | Single use, stored as hashes |
 | `refresh_tokens` | Auth tokens | `token_hash`, `is_revoked`, `expires_at` | Long-lived, revocable |
 | `merchant_users` | Staff mapping | `merchant_id`, `user_id`, `role` | RBAC for merchant staff |
 
@@ -642,6 +643,8 @@ All paths except health start with `/v1`. The running API has full request and r
 | `POST` | `/auth/refresh` | No | Swap a refresh token for new tokens |
 | `POST` | `/auth/logout` | Yes | Revoke this access token and all refresh tokens |
 | `GET` `PATCH` | `/auth/me` | Yes | Read or update your profile |
+| `POST` | `/auth/forgot-password`, `/auth/reset-password` | No | Email a link, then choose a new password with it |
+| `POST` | `/auth/verify-email`, `/auth/resend-verification` | No / Yes | Confirm your email address |
 | `POST` | `/auth/change-password` | Yes | Change password and sign out other devices |
 | `GET` `PUT` | `/buyers/me/policy` | Yes | Read or update your spending limits |
 
@@ -920,6 +923,9 @@ Copy `services/api/.env.example` to `.env`. Everything is optional in demo mode.
 | `REDIS_URL` | Shares rate limits and signed-out tokens between server processes. If it is unreachable, each process counts on its own | — |
 | `SENTRY_DSN` | Error tracking | — |
 | `LOG_FORMAT` | `text` or `json` | `text` |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` | Any email provider with SMTP. Without them the app sends no email and hides "Forgot password?" | Port `587` |
+| `EMAIL_FROM` | Sender, such as `AgentSetu <orders@example.com>`. Your provider must allow it | `SMTP_USERNAME` |
+| `EMAIL_FILE_DIR` | Development only: save emails in this folder instead of sending them | — |
 
 The web app reads `NEXT_PUBLIC_API_URL` when it is built (default `http://localhost:8000`).
 
