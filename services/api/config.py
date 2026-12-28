@@ -34,6 +34,7 @@ class Settings(BaseSettings):
     razorpay_webhook_secret: str = DEMO_WEBHOOK_SECRET
     razorpay_webhook_base_url: str = ""     # Phase 8: separate URL for webhooks (public-facing)
     razorpay_payment_callback_url: str = ""  # M9: browser redirect after payment (frontend URL)
+    payment_check_minutes: int = 5  # how often to ask about unpaid orders, in case a webhook was missed; 0 = never
     razorpay_oauth_client_id: str = ""
     razorpay_oauth_client_secret: str = ""
 
