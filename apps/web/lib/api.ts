@@ -63,7 +63,7 @@ api.interceptors.response.use(undefined, async (error: AxiosError) => {
   throw error
 })
 
-export { extractErrorMessage, extractApiError, isApiErrorCode } from './errors'
+export { errorStatus, extractErrorMessage, extractApiError, isApiErrorCode } from './errors'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -688,6 +688,9 @@ export const auditApi = {
     api.get<{ events: AuditEvent[]; integrity: AuditIntegrity | null }>(`/audit/${id(reference)}`).then(r => r.data),
 }
 
+/** A demo store has invented sales behind it and can also buy. */
+export type DemoRole = 'buyer' | 'store'
+
 export interface TokenResponse {
   access_token: string
   refresh_token: string
@@ -716,7 +719,7 @@ export const authApi = {
     api.post<TokenResponse>('/auth/login', { email, password, code }).then(r => r.data),
   signup: (data: { email: string; password: string; role: string; display_name: string }) =>
     api.post<TokenResponse>('/auth/signup', data).then(r => r.data),
-  demo: () => api.post<TokenResponse>('/auth/demo').then(r => r.data),
+  demo: (role: DemoRole) => api.post<TokenResponse>('/auth/demo', { role }).then(r => r.data),
   logout: () => api.post('/auth/logout'),
   updateProfile: (display_name: string) =>
     api.patch<{ display_name: string }>('/auth/me', { display_name }).then(r => r.data),

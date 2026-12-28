@@ -15,7 +15,7 @@ import toast from 'react-hot-toast'
 import AmbientBackground from '@/components/ui/AmbientBackground'
 import AgentComposer from '@/components/ui/AgentComposer'
 import { useAuth } from '@/lib/auth'
-import { extractErrorMessage } from '@/lib/api'
+import { errorStatus, extractErrorMessage, type DemoRole } from '@/lib/api'
 import { homeFor } from '@/lib/session'
 
 const AgentSetuOrb = dynamic(() => import('@/components/agent/AgentSetuOrb'), {
@@ -146,6 +146,7 @@ const STEPS = [
 const ROLES = [
   {
     title: 'Buyer',
+    demo: 'buyer' as const,
     desc: 'Tell the AI what you want. It discovers, compares, and purchases — bounded by your rules.',
     icon: ShoppingCart,
     href: '/buyer',
@@ -162,6 +163,7 @@ const ROLES = [
   },
   {
     title: 'Merchant',
+    demo: 'store' as const,
     desc: 'Import your catalog, set policies, and become discoverable to every AI agent on the network.',
     icon: Store,
     href: '/merchant',
@@ -178,6 +180,7 @@ const ROLES = [
   },
   {
     title: 'Auditor',
+    demo: 'store' as const,
     desc: 'Review the full transaction trail. Every decision, policy check, and payment — cryptographically sealed.',
     icon: Eye,
     href: '/audit',
@@ -200,24 +203,23 @@ const ROLES = [
 
 export default function Home() {
   const router = useRouter()
-  const { user, isDemoMode, startDemo, demoAvailable } = useAuth()
+  const { user, isDemoMode, startDemo } = useAuth()
   const [starting, setStarting] = useState(false)
 
-  /** Open the buyer agent, creating a demo account first if nobody is signed in. */
-  const openBuyer = async (intent?: string) => {
-    const target = intent ? `/buyer?intent=${encodeURIComponent(intent)}` : '/buyer'
-    if (!user) {
-      if (!demoAvailable) {
-        toast('Sign in or create a free account to continue.')
-        router.push(`/auth?redirect=${encodeURIComponent(target)}`)
-        return
-      }
+  /** Go to a page of the app, with a demo account if nobody is signed in. */
+  const open = async (target: string, role: DemoRole = 'buyer') => {
+    if (!user || isDemoMode) {
       setStarting(true)
       try {
-        await startDemo()
-        toast.success('Demo started. No real money is involved.')
+        await startDemo(role)
+        if (!user) toast.success('Demo started. No real money is involved.')
       } catch (err) {
-        toast.error(extractErrorMessage(err, 'The demo is not available right now.'))
+        if (errorStatus(err) !== 404) {
+          toast.error(extractErrorMessage(err, 'The demo is not available right now.'))
+          return
+        }
+        toast('Sign in or create a free account to continue.') // this server has no demo
+        router.push(`/auth?redirect=${encodeURIComponent(target)}`)
         return
       } finally {
         setStarting(false)
@@ -225,6 +227,7 @@ export default function Home() {
     }
     router.push(target)
   }
+  const openBuyer = (intent?: string) => open(intent ? `/buyer?intent=${encodeURIComponent(intent)}` : '/buyer')
   const demoLabel = user ? (isDemoMode ? 'Continue the demo' : 'Open the buyer agent') : 'Try the demo without an account'
 
   return (
@@ -323,11 +326,11 @@ export default function Home() {
           transition={{ delay: 0.7, duration: 0.5 }}
           className="flex flex-col sm:flex-row items-center gap-4 text-sm font-medium"
         >
-          {(user || demoAvailable) && <><button onClick={() => openBuyer()} disabled={starting} className="text-[var(--text-secondary)] hover:text-[var(--accent)] transition-colors flex items-center gap-2">
+          <button onClick={() => openBuyer()} disabled={starting} className="text-[var(--text-secondary)] hover:text-[var(--accent)] transition-colors flex items-center gap-2">
             <Play size={14} />
             {demoLabel}
           </button>
-          <span className="hidden sm:block text-[var(--border-strong)]">|</span></>}
+          <span className="hidden sm:block text-[var(--border-strong)]">|</span>
           <Link href="/auth" className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors">
             Sign In for Full Access
           </Link>
@@ -694,13 +697,13 @@ export default function Home() {
                         })}
                       </div>
 
-                      <Link
-                        href={role.href}
+                      <button
+                        type="button" onClick={() => open(role.href, role.demo)} disabled={starting}
                         className="flex items-center justify-center gap-2 text-sm font-semibold py-2.5 w-full rounded-xl text-white transition-all duration-200 hover:opacity-90"
                         style={{ background: role.accent }}
                       >
-                        Enter as {role.title} <ArrowRight size={13} />
-                      </Link>
+                        {user && !isDemoMode ? `Open ${role.title.toLowerCase()} view` : `Try as ${role.title.toLowerCase()}`} <ArrowRight size={13} />
+                      </button>
                     </div>
                   </div>
                 </motion.div>
@@ -708,23 +711,6 @@ export default function Home() {
             })}
           </motion.div>
 
-          {/* Demo CTA */}
-          {(user || demoAvailable) && <motion.div
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true }}
-            variants={depthFadeUp}
-            className="mt-10 text-center"
-          >
-            <button
-              onClick={() => openBuyer()}
-              disabled={starting}
-              className="inline-flex items-center gap-2 text-sm text-[var(--text-muted)] hover:text-[var(--accent)] transition-colors"
-            >
-              <Play size={14} />
-              {demoLabel}
-            </button>
-          </motion.div>}
         </div>
       </section>
 

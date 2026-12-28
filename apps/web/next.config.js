@@ -1,6 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  output: process.env.NEXT_OUTPUT, // "standalone" in the Docker image
   // Keep `next dev` from writing an AGENTS.md into the project.
   agentRules: false,
   experimental: { agentUpgrade: false },

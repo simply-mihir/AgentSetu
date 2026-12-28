@@ -48,7 +48,7 @@ def _summary(session: Session, merchant_id: str, product_id: str) -> tuple[int, 
     return count, float(average or 0)
 
 
-def _refresh_rating(session: Session, merchant_id: str, product_id: str) -> None:
+def refresh_rating(session: Session, merchant_id: str, product_id: str) -> None:
     """After a review changed. The caller commits."""
     family = _family(session, merchant_id, product_id)
     for each in family:  # reviews saved at the same moment take turns, so each counts the other
@@ -137,7 +137,7 @@ def write(session: Session, user: User, merchant_id: str, product_id: str, stars
     session.add(review)
     with one_at_a_time(session):
         session.flush()
-        _refresh_rating(session, merchant_id, product_id)
+        refresh_rating(session, merchant_id, product_id)
         session.commit()
     return _review_dict(review, user)
 
@@ -166,5 +166,5 @@ def delete_review(session: Session, user: User, review_id: str) -> None:
         raise APIError(ErrorCode.FORBIDDEN, "You can only delete your own review.", 403)
     session.delete(review)
     session.flush()
-    _refresh_rating(session, review.merchant_id, review.product_id)
+    refresh_rating(session, review.merchant_id, review.product_id)
     session.commit()

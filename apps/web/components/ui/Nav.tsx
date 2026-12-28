@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { Landmark, ShoppingBag, Package, Store, FileText, LogOut, User } from 'lucide-react'
+import DemoBanner from './DemoBanner'
 import { useAuth } from '@/lib/auth'
 
 export type NavKey = 'buyer' | 'orders' | 'merchant' | 'payouts' | 'audit' | 'settings'
@@ -23,19 +24,13 @@ const ROLE_LABELS: Record<string, string> = {
 }
 
 export default function Nav({ active }: { active: NavKey }) {
-  const { user, isAuthenticated, isDemoMode, logout } = useAuth()
+  const { user, isAuthenticated, logout } = useAuth()
   const items = navItems.filter(item =>
     item.key === 'merchant' ? user?.role !== 'BUYER' : item.key !== 'payouts' || user?.role === 'PLATFORM_ADMIN')
 
   return (
     <>
-      {/* Demo mode banner */}
-      {isDemoMode && (
-        <div className="sticky top-0 z-[60] bg-linear-to-r from-[var(--sea-green)] to-[var(--mint)] text-white text-center text-xs py-1.5 px-4 flex items-center justify-center gap-3">
-          <span>🎮 Demo mode</span>
-          <Link href="/auth?mode=signup" className="underline font-semibold">Create a free account →</Link>
-        </div>
-      )}
+      <DemoBanner />
     <nav className="print:hidden sticky top-0 z-50 bg-[var(--bg)]/80 backdrop-blur-xl border-b border-[var(--border)] px-4 lg:px-6 py-3">
       <div className="max-w-7xl mx-auto flex items-center justify-between">
         {/* Logo */}

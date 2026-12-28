@@ -38,6 +38,11 @@ def record_fee(session: Session, txn: Transaction) -> None:
         session.add(OrderFee(transaction_id=txn.transaction_id, rate_bp=rate_bp))
 
 
+def after_fee(amount_inr: int) -> int:
+    """What is left of an order for the store, at today's rate."""
+    return amount_inr - (amount_inr * round(settings.platform_fee_percent * 100) + 5000) // 10000
+
+
 def balances(session: Session, merchant_ids: Iterable[str] | None = None) -> dict[str, dict[str, int]]:
     """
     Per store: `waiting_inr` is sold but not payable yet, `available_inr` can be paid
