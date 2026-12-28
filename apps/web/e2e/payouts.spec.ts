@@ -1,8 +1,7 @@
 import { expect, test } from '@playwright/test'
-import { choose, createStore, failOnPageError, fillAddress, makeAdmin, newPage, pay, signIn, signUp } from './helpers'
+import { choose, createStore, failOnPageError, fillAddress, newPage, pay, signIn, signUp } from './helpers'
 
 test('a store adds its bank account and is paid for a sent order', async ({ page, browser }) => {
-  test.slow() // three people sign in, one after the other
   failOnPageError(page)
   const store = await createStore()
   const buyer = await newPage(browser)
@@ -26,25 +25,11 @@ test('a store adds its bank account and is paid for a sent order', async ({ page
   await expect(page.getByRole('alert').filter({ hasText: 'different' })).toBeVisible()
   await page.getByLabel('Account number again').fill('000011112222')
   await page.getByRole('button', { name: 'Save account' }).click()
-  await expect(page.getByText('Olu Owner, TEST0000001, account ending 2222')).toBeVisible()
+  await expect(page.getByText('Olu Owner, TEST0000001, account ending 2222', { exact: true })).toBeVisible()
 
-  const admin = await newPage(browser)
-  const email = await signUp(admin)
-  makeAdmin(email)
-  await admin.goto('/settings')
-  await admin.getByRole('button', { name: 'Sign out' }).click()
-  await admin.waitForURL(url => !url.pathname.startsWith('/settings'))
-  await signIn(admin, email)
-  await admin.goto('/settings')
-  await admin.getByRole('link', { name: 'Payouts' }).click()
-  const row = admin.getByRole('region', { name: `${store.word} Home` })
-  await row.getByRole('button', { name: 'Pay out ₹300' }).click()
-  await expect(row.getByText('000011112222')).toBeVisible()
-  await row.getByLabel('Bank reference (UTR)').fill('UTR12345')
-  await row.getByRole('button', { name: 'Transfer made' }).click()
-  await expect(row).toBeHidden()
-
-  await page.reload()
-  await expect(page.getByText(/UTR12345/)).toBeVisible()
+  // 2% of ₹300 stays with the platform. The rest is paid at once, because the money was ready.
   await expect(page.getByText('Paid', { exact: true })).toBeVisible()
+  await expect(page.getByText('₹294', { exact: true })).toBeVisible()
+  await expect(page.getByText(/SIM[0-9A-F]{10}/)).toBeVisible()
+  await expect(page.getByText('AgentSetu keeps 2% of each order after refunds, ₹6 so far.', { exact: false })).toBeVisible()
 })

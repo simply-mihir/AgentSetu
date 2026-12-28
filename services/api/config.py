@@ -3,7 +3,7 @@ Application configuration — loaded from environment variables.
 Never hard-code secrets. Use .env for local dev, managed secrets in production.
 """
 
-from pydantic import field_validator
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEMO_RAZORPAY_KEY = "rzp_test_demo"
@@ -43,6 +43,8 @@ class Settings(BaseSettings):
     razorpay_payment_callback_url: str = ""  # M9: browser redirect after payment (frontend URL)
     payment_check_minutes: int = 5  # how often to ask about unpaid orders, in case a webhook was missed; 0 = never
     payout_hold_days: int = 7  # a store's money can be paid out this long after it sent the order
+    platform_fee_percent: float = Field(default=2, ge=0, le=50)  # kept from each order; a change affects new orders only
+    automatic_payouts: bool = True  # with test money only, see payouts_automatic
     razorpay_oauth_client_id: str = ""
     razorpay_oauth_client_secret: str = ""
 
@@ -110,6 +112,12 @@ class Settings(BaseSettings):
         """Demo mode without Razorpay keys uses a local stand-in for the provider.
         Never true outside demo mode, so real deployments cannot fake a payment."""
         return self.is_demo and not self.razorpay_configured
+
+    @property
+    def payouts_automatic(self) -> bool:
+        """With simulated or test payments there is no real money to transfer, so the bank is simulated too.
+        Otherwise a person makes each transfer."""
+        return self.automatic_payouts and self.is_demo and not self.razorpay_is_live
 
     @property
     def llm_configured(self) -> bool:

@@ -11,7 +11,7 @@ import { inr } from '@/lib/orders'
 export default function AdminPayoutsPage() {
   const { user } = useAuth()
   return (
-    <AppShell active="payouts" title="Payouts to stores" subtitle="Make each transfer at your bank, then enter its reference here">
+    <AppShell active="payouts" title="Payouts to stores" subtitle="With test money, stores are paid automatically. With real money, make each transfer at your bank and enter its reference here.">
       {!user ? <LoadingState /> : user.role === 'PLATFORM_ADMIN' ? <Stores /> : <EmptyState message="Only platform admins can see this." />}
     </AppShell>
   )

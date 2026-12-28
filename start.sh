@@ -54,6 +54,7 @@ fi
 
 # Links to the web app (payment page, callback) and browser requests need this address
 export FRONTEND_URL="${FRONTEND_URL:-http://localhost:$FRONTEND_PORT}"
+export BASE_URL="${BASE_URL:-http://localhost:$BACKEND_PORT}"
 export CORS_ORIGINS="${CORS_ORIGINS:-$FRONTEND_URL,http://localhost:3000}"
 
 # Stop everything on exit, also when a step below fails

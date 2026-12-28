@@ -475,7 +475,12 @@ export interface StorePayouts {
   waiting_inr: number
   /** Below zero if an order was refunded after its money was paid out. */
   available_inr: number
+  /** What the platform kept from all orders so far. */
+  fees_inr: number
   hold_days: number
+  fee_percent: number
+  /** Transfers are made without a person, by a simulated bank. */
+  automatic: boolean
   account: { holder_name: string; ifsc: string; last4: string } | null
   payouts: Payout[]
 }
