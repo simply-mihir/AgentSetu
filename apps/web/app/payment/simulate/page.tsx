@@ -6,7 +6,7 @@ import { FlaskConical } from 'lucide-react'
 import AppShell from '@/components/ui/AppShell'
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews'
 import { extractErrorMessage, paymentsApi, transactionsApi, type TransactionDetail } from '@/lib/api'
-import { inr } from '@/lib/orders'
+import { inr, itemsText } from '@/lib/orders'
 import { useAuth } from '@/lib/auth'
 
 /** Stands in for Razorpay's payment page when the API runs in demo mode without keys. */
@@ -53,7 +53,7 @@ function Checkout() {
       <p className="text-sm text-[var(--text-secondary)] mt-3">No real money moves. Choose what should happen.</p>
       <div className="text-4xl font-extrabold text-[var(--text-primary)] mt-6">{inr(order.amount_inr)}</div>
       <p className="text-sm text-[var(--text-muted)] mt-1 mb-6">
-        {order.quantity > 1 && `${order.quantity} × `}{order.product_name} · {order.merchant_name}
+        {itemsText(order)} · {order.merchant_name}
       </p>
       {message && <p role="alert" className="text-sm text-[var(--danger)] mb-4">{message}</p>}
       <button onClick={() => finish('paid')} disabled={busy} className="btn-primary w-full mb-3">Pay {inr(order.amount_inr)}</button>

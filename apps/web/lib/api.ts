@@ -217,6 +217,21 @@ export interface Delivery extends Shipment {
   delivered_at: string | null
 }
 
+export interface OrderLine { product_id: string; name: string; quantity: number; unit_price_inr: number }
+
+export interface Basket {
+  count: number
+  stores: {
+    merchant_id: string; merchant_name: string; total_inr: number
+    items: {
+      product_id: string; name: string; quantity: number; price_inr: number
+      image_url: string; inventory_count: number
+      /** Why this cannot be ordered now. */
+      problem: string | null
+    }[]
+  }[]
+}
+
 export interface Transaction {
   transaction_id: string
   correlation_id: string
@@ -226,6 +241,7 @@ export interface Transaction {
   merchant_name?: string | null
   product_name?: string | null
   quantity: number
+  items: OrderLine[]
   amount_inr?: number | null
   created_at: string
   refund_status?: Refund['status'] | null
@@ -392,6 +408,18 @@ export const transactionsApi = {
     link.click()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
   },
+}
+
+const basketItem = (merchantId: string, productId: string) => `/basket/${id(merchantId)}/${id(productId)}`
+
+export const basketApi = {
+  get: () => api.get<Basket>('/basket').then(r => r.data),
+  add: (merchantId: string, productId: string, quantity: number) =>
+    api.put<Basket>(basketItem(merchantId, productId), { quantity, add: true }).then(r => r.data),
+  setQuantity: (merchantId: string, productId: string, quantity: number) =>
+    api.put<Basket>(basketItem(merchantId, productId), { quantity }).then(r => r.data),
+  remove: (merchantId: string, productId: string) => api.delete<Basket>(basketItem(merchantId, productId)).then(r => r.data),
+  checkOut: (merchantId: string) => api.post<SelectResponse>(`/basket/${id(merchantId)}/checkout`).then(r => r.data),
 }
 
 export const paymentsApi = {

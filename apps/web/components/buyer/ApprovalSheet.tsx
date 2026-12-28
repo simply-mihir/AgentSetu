@@ -2,6 +2,7 @@
 
 import { motion } from 'framer-motion'
 import { ShieldAlert, CheckCircle, ArrowLeft } from 'lucide-react'
+import type { OrderLine } from '@/lib/api'
 import { inr } from '@/lib/orders'
 
 export interface PendingOrder {
@@ -9,6 +10,8 @@ export interface PendingOrder {
   merchant_name: string
   amount_inr: number
   quantity: number
+  /** Every product, if the order has several. */
+  items?: OrderLine[]
   delivery?: string
   returns?: string
   /** Why approval is needed. Missing when the buyer resumes an order. */
@@ -25,7 +28,9 @@ interface Props {
 
 export default function ApprovalSheet({ order, busy, onApprove, onBack, onCancel }: Props) {
   const rows = [
-    ['Product', order.quantity > 1 ? `${order.quantity} × ${order.product_name}` : order.product_name],
+    ...(order.items && order.items.length > 1
+      ? order.items.map(item => [`${item.quantity} × ${item.name}`, inr(item.unit_price_inr * item.quantity)])
+      : [['Product', order.quantity > 1 ? `${order.quantity} × ${order.product_name}` : order.product_name]]),
     ['Merchant', order.merchant_name],
     ['Delivery', order.delivery],
     ['Returns', order.returns],
@@ -60,7 +65,7 @@ export default function ApprovalSheet({ order, busy, onApprove, onBack, onCancel
       </dl>
 
       <p className="text-[var(--text-muted)] text-xs text-center mb-5 leading-relaxed">
-        This approval covers this exact amount, merchant and product. You still pay yourself in the next step.
+        This approval covers this exact amount, merchant and contents. You still pay yourself in the next step.
       </p>
 
       <div className="flex gap-3">

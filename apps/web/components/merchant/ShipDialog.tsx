@@ -57,7 +57,10 @@ export default function ShipDialog({ order, onClose, onDone }: Props) {
     <Dialog title={sent ? 'Tracking details' : 'Send this order'} onClose={onClose}>
       <form onSubmit={submit} className="space-y-4">
         <div className="rounded-2xl bg-[var(--surface-soft)] border border-[var(--border)] p-4 min-h-[112px]">
-          <p className="text-xs text-[var(--text-muted)] mb-2">{order.quantity} × {order.product_name}, to</p>
+          <ul className="text-sm text-[var(--text-primary)] mb-2">
+            {order.items.map(item => <li key={item.product_id}>{item.quantity} × {item.name}</li>)}
+          </ul>
+          <p className="text-xs text-[var(--text-muted)] mb-1">to</p>
           {error ? <p className="text-sm text-[var(--danger)]">{error}</p>
             : delivery?.address ? <AddressText address={delivery.address} />
             : <p className="text-sm text-[var(--text-muted)]">Loading address…</p>}

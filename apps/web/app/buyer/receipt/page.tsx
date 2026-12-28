@@ -58,7 +58,8 @@ function ReceiptContent() {
   if (!data) return <LoadingState message="Loading receipt…" />
 
   const { receipt, receipt_hash, refund, delivery, audit_trail } = data
-  const item = receipt.line_items[0]
+  const items = receipt.line_items
+  const item = items.length === 1 ? items[0] : undefined
   const paid = receipt.state === 'RECEIPT_ISSUED'
   const status = orderState(receipt.state)
   const isBuyer = receipt.buyer.buyer_id === user?.user_id
@@ -68,8 +69,8 @@ function ReceiptContent() {
   const rows = [
     ['You asked for', receipt.intent.raw],
     ['Merchant', receipt.merchant.name],
-    ['Product', item?.name],
-    ['Quantity', item && `${item.quantity} × ${inr(item.unit_price_inr)}`],
+    ...(item ? [['Product', item.name], ['Quantity', `${item.quantity} × ${inr(item.unit_price_inr)}`]]
+      : items.map(line => [`${line.quantity} × ${line.name}`, inr((line.unit_price_inr ?? 0) * line.quantity)])),
     ['Expected delivery', item?.delivery_sla_days && deliveryText(...item.delivery_sla_days)],
     ['Returns', item?.return_policy && returnText(item.return_policy)],
     ['Authorized by', receipt.approval.approval_id ? `Your approval (${receipt.approval.approval_id})` : 'Automatic, within limits'],

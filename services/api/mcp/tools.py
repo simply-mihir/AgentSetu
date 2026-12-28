@@ -6,7 +6,7 @@ Each tool is a dict conforming to the MCP tool schema:
 
 Tools are grouped by capability:
   - Discovery (public): discover_products, get_merchant_arm, list_merchants
-  - Transaction (auth required): process_purchase_intent, select_product,
+  - Transaction (auth required): process_purchase_intent, select_product, create_order,
     evaluate_policy, approve_transaction, set_delivery_address, cancel_order
   - Payment (auth required): create_payment_link, verify_payment, get_receipt, request_refund
   - Audit (auth required): get_transaction, list_transactions, get_audit_timeline
@@ -14,6 +14,7 @@ Tools are grouped by capability:
 
 from typing import Any
 
+from services.lines import MAX_LINES
 from utils.numbers import MAX_NUMBER
 
 # ── Tool definitions ────────────────────────────────────────────────────────
@@ -149,6 +150,39 @@ TOOLS: list[dict[str, Any]] = [
                 },
             },
             "required": ["transaction_id", "product_id", "merchant_id"],
+        },
+    },
+    {
+        "name": "create_order",
+        "description": (
+            "Order one or more known products of one store, without a search. Use the product IDs from "
+            "discover_products or get_merchant_arm. Spending limits apply to the total. "
+            "Returns a transaction_id for create_payment_link. "
+            "Authentication required."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "merchant_id": {
+                    "type": "string",
+                    "description": "The store that sells every product in the order",
+                },
+                "items": {
+                    "type": "array",
+                    "description": "Each product once, with the units to buy (1-100, 1 if left out)",
+                    "minItems": 1,
+                    "maxItems": MAX_LINES,
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "product_id": {"type": "string"},
+                            "quantity": {"type": "integer", "minimum": 1, "maximum": 100},
+                        },
+                        "required": ["product_id"],
+                    },
+                },
+            },
+            "required": ["merchant_id", "items"],
         },
     },
     {

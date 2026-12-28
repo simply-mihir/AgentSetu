@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { motion } from 'framer-motion'
-import { Star, Truck, Clock, ShieldCheck, ChevronRight, Minus, Plus } from 'lucide-react'
+import { Star, Truck, Clock, ShieldCheck, ChevronRight, Minus, Plus, ShoppingCart } from 'lucide-react'
 import type { BuyerPolicy, Product } from '@/lib/api'
 import { deliveryText, inr, optionText, returnText } from '@/lib/orders'
 import RemoteImage from '@/components/ui/RemoteImage'
@@ -16,9 +16,11 @@ interface Props {
   policy: BuyerPolicy | null
   initialQuantity: number
   onSelect: (product: Product, quantity: number) => void
+  /** Into the basket. */
+  onAdd: (product: Product, quantity: number) => void
 }
 
-export default function MerchantCard({ product: found, rank, isBest, disabled, policy, initialQuantity, onSelect }: Props) {
+export default function MerchantCard({ product: found, rank, isBest, disabled, policy, initialQuantity, onSelect, onAdd }: Props) {
   const [chosenId, setChosenId] = useState(found.product_id)
   const [wanted, setQuantity] = useState(initialQuantity)
   const product: Product = { ...found, ...found.variants?.find(v => v.product_id === chosenId) }
@@ -131,6 +133,12 @@ export default function MerchantCard({ product: found, rank, isBest, disabled, p
                 onClick={() => onSelect(product, quantity)}
               >
                 Select <ChevronRight size={12} />
+              </button>
+              <button
+                onClick={() => onAdd(product, quantity)} aria-label={`Add ${product.name} to basket`}
+                className="flex items-center gap-1 text-xs text-[var(--text-muted)] hover:text-[var(--accent)]"
+              >
+                <ShoppingCart size={12} /> Add to basket
               </button>
             </>
           )}

@@ -5,6 +5,7 @@ from routes import (
     analytics,
     audit,
     auth,
+    basket,
     buyers,
     delivery,
     discovery,
@@ -23,6 +24,7 @@ api_router.include_router(merchants.router, prefix="/merchants", tags=["Merchant
 api_router.include_router(team.router, tags=["Team"])
 api_router.include_router(discovery.router, prefix="/discover", tags=["Discovery"])
 api_router.include_router(transactions.router, prefix="/transactions", tags=["Transactions"])
+api_router.include_router(basket.router, prefix="/basket", tags=["Basket"])
 api_router.include_router(payments.router, prefix="/payments", tags=["Payments"])
 api_router.include_router(refunds.router, prefix="/refunds", tags=["Refunds"])
 api_router.include_router(delivery.router, prefix="/delivery", tags=["Delivery"])

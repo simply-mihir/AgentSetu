@@ -79,6 +79,7 @@ The LLM **never** directly authorizes money movement. The deterministic policy e
 | **Shop by asking** | "2 packs of turmeric under 500" becomes a budget, a quantity and keywords, then ranked products. |
 | **Spending rules** | Automatic limit, approval limit, daily limit, blocked merchants and blocked categories, all editable in Settings. |
 | **Approval** | Orders above the automatic limit wait for the buyer. Changing the product, price or quantity cancels the approval. |
+| **Basket** | Put products aside and order everything from one store together. Limits, approval, stock and refunds cover the whole order. |
 | **Orders** | Search, filter, CSV export, continue an unfinished order, order again, cancel. |
 | **Order emails** | Receipts, shipping and refund decisions for buyers, new orders and refund requests for stores. Sent to confirmed addresses only. |
 | **Delivery** | One address per order, asked for before paying and reused next time. Buyers see when it was sent and its tracking link. |
@@ -102,7 +103,7 @@ The LLM **never** directly authorizes money movement. The deterministic policy e
 | Feature | Description |
 | :--- | :--- |
 | **ARM manifest** | Public JSON per merchant: products, prices, stock and policies. |
-| **MCP** | 16 tools over JSON-RPC 2.0 at `POST /v1/mcp`, behind the same policy checks as the web app. |
+| **MCP** | 17 tools over JSON-RPC 2.0 at `POST /v1/mcp`, behind the same policy checks as the web app. |
 | **Own keys** | A key works only for MCP, reaches only the orders it started, and approves orders only if the buyer allowed it. |
 
 ### Engineering
@@ -492,6 +493,24 @@ erDiagram
         string options_json
     }
 
+    ORDER_LINES {
+        int id PK
+        string transaction_id FK
+        string product_id
+        string name
+        int quantity
+        int unit_price_inr
+    }
+
+    BASKET_ITEMS {
+        int id PK
+        string user_id FK
+        string merchant_id FK
+        string product_id
+        int quantity
+        datetime created_at
+    }
+
     TRANSACTIONS {
         int id PK
         string transaction_id UK
@@ -638,6 +657,8 @@ erDiagram
     MERCHANTS ||--o{ PRODUCT_OPTIONS : "groups products with"
     MERCHANTS ||--o{ TRANSACTIONS : "receives"
     MERCHANTS ||--o{ MERCHANT_USERS : "has staff"
+    TRANSACTIONS ||--o{ ORDER_LINES : "contains"
+    USERS ||--o{ BASKET_ITEMS : "puts aside"
     TRANSACTIONS ||--o{ AUTHORIZATION_CAPABILITIES : "backed by"
     USERS ||--o{ AGENT_KEYS : "gives access with"
     AGENT_KEYS ||--o{ AGENT_ORDERS : "started"
@@ -657,6 +678,8 @@ erDiagram
 | `products` | Catalog items | `price_inr`, `availability`, `delivery_sla_days_min/max` | Unique per `product_id + merchant_id` |
 | `product_options` | Sizes and colours | `group_id`, `options_json` | One per product. The same group means the same thing in another size or colour |
 | `transactions` | Purchase intents | `state`, `fingerprint`, `correlation_id` | 12-state FSM |
+| `order_lines` | Products of an order | `product_id`, `quantity`, `unit_price_inr` | Name and price as ordered. Older orders have none and use the product on the transaction |
+| `basket_items` | Products put aside | `merchant_id`, `product_id`, `quantity` | Prices are always read from the catalog |
 | `authorization_capabilities` | Payment gates | `payload_hash`, `nonce`, `status` | Cryptographically bound |
 | `audit_events` | Append-only log | `event_type`, `decision`, `reason_codes` | Never updated after insert |
 | `webhook_events` | Provider events | `signature_valid`, `processing_status` | Unique on `provider + provider_event_id` |
@@ -721,13 +744,17 @@ All paths except health start with `/v1`. The running API has full request and r
 | Method | Path | Auth | Description |
 | :--- | :--- | :---: | :--- |
 | `POST` | `/transactions/intent` | Yes | Parse a request and rank products |
+| `POST` | `/transactions/` | Yes | Order one or more known products of a store |
 | `POST` | `/transactions/select` | Yes | Choose a product and quantity |
 | `POST` | `/transactions/policy/evaluate` | Yes | Preview the policy decision |
 | `POST` | `/transactions/approve` | Yes | Approve a pending order |
-| `POST` | `/transactions/{id}/reorder` | Yes | Start a new order for the same item |
+| `POST` | `/transactions/{id}/reorder` | Yes | Start a new order for the same products |
 | `GET` | `/transactions/` | Yes | List, search and filter |
 | `GET` | `/transactions/{id}` | Yes | One transaction |
 | `GET` | `/transactions/export.csv` | Yes | Download as CSV |
+| `GET` | `/basket` | Yes | Your basket, grouped by store |
+| `PUT` `DELETE` | `/basket/{merchant_id}/{product_id}` | Yes | Put a product in, change its quantity, or take it out |
+| `POST` | `/basket/{merchant_id}/checkout` | Yes | Order everything from one store |
 | `POST` | `/payments/payment-link` | Yes | Create the payment link (supports `Idempotency-Key`) |
 | `POST` | `/payments/verify/{id}` | Yes | Ask the provider for the payment status |
 | `POST` | `/payments/cancel/{id}` | Yes | Cancel an unpaid order |

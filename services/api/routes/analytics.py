@@ -21,6 +21,7 @@ from models.merchant import Merchant
 from models.refund import Refund, RefundStatus
 from models.transaction import Transaction, TransactionState
 from models.user import User
+from services.lines import lines_for
 from services.visibility_score import compute_visibility_score
 from utils.time import start_of_day_utc, to_ist, utc_now
 
@@ -206,26 +207,27 @@ def timeseries(
     _verify_merchant_access(user, merchant_id, session)
     start = start_of_day_utc() - timedelta(days=days - 1)
     rows = session.exec(
-        select(Transaction.created_at, Transaction.state, Transaction.amount_inr, Transaction.product_name)
-        .where(Transaction.merchant_id == merchant_id, Transaction.created_at >= start)
+        select(Transaction).where(Transaction.merchant_id == merchant_id, Transaction.created_at >= start)
     ).all()
+    lines = lines_for(session, [t for t in rows if t.state in SUCCESS_STATES])
 
     series = {
         (to_ist(start) + timedelta(days=i)).date().isoformat(): {"orders": 0, "paid": 0, "revenue_inr": 0}
         for i in range(days)
     }
     products: dict[str, dict] = {}
-    for created_at, state, amount, product_name in rows:
-        day = series.get(to_ist(created_at).date().isoformat())
+    for txn in rows:
+        day = series.get(to_ist(txn.created_at).date().isoformat())
         if day is None:
             continue
         day["orders"] += 1
-        if state in SUCCESS_STATES:
+        if txn.state in SUCCESS_STATES:
             day["paid"] += 1
-            day["revenue_inr"] += amount or 0
-            product = products.setdefault(product_name or "Unknown", {"orders": 0, "revenue_inr": 0})
-            product["orders"] += 1
-            product["revenue_inr"] += amount or 0
+            day["revenue_inr"] += txn.amount_inr or 0
+            for line in lines[txn.transaction_id]:
+                product = products.setdefault(line.name or "Unknown", {"orders": 0, "revenue_inr": 0})
+                product["orders"] += 1
+                product["revenue_inr"] += line.unit_price_inr * line.quantity
     top = sorted(products.items(), key=lambda item: item[1]["revenue_inr"], reverse=True)[:5]
     return {
         "merchant_id": merchant_id,

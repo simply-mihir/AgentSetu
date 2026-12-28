@@ -18,12 +18,13 @@ from errors import APIError
 from models.capability import AuthorizationCapability
 from models.merchant import Merchant, Product
 from models.merchant_user import MerchantUser, MerchantUserRole
+from models.order_line import BasketItem, OrderLine
 from models.refund import Refund
 from models.transaction import Transaction, TransactionState
 from models.user import BuyerProfile, User, UserRole
 from payments.razorpay_adapter import PaymentStatus, RefundResult, razorpay_adapter
 from routes.merchants import MerchantImportRequest, ProductInput, import_merchant, save_product
-from services import account, purchase, settlement, team
+from services import account, basket, purchase, settlement, team
 from services.access import load_transaction
 
 
@@ -190,3 +191,38 @@ def test_a_store_keeps_exactly_one_owner(db):
     with Session(db) as s:
         roles = s.exec(select(MerchantUser.role)).all()
     assert sorted(roles) == ["ADMIN", "ADMIN", "OWNER"]
+
+
+def test_double_click_orders_a_basket_once(db):
+    with Session(db) as s:
+        s.add(BasketItem(user_id="buyer", merchant_id="shop", product_id="p", quantity=1))
+        s.commit()
+    results = together(db, "buyer", [lambda s, u: basket.check_out(s, u, "shop")] * 4)
+    assert sum(isinstance(r, dict) for r in results) == 1, results
+    with Session(db) as s:
+        assert s.exec(select(func.count(Transaction.id))).one() == 1
+
+
+def test_orders_that_share_products_do_not_block_each_other(db):
+    """Their products are listed in opposite sequence, which deadlocks unless stock changes in a fixed one."""
+    with Session(db) as s:
+        s.add(Product(product_id="q", merchant_id="shop", name="Q", category="c", price_inr=1, inventory_count=50))
+        s.commit()
+    orders = []
+    for i in range(8):
+        txn = new_order(db)
+        with Session(db) as s:
+            s.add_all([OrderLine(transaction_id=txn, product_id=p, name=p, quantity=1, unit_price_inr=1)
+                       for p in ("pq" if i % 2 else "qp")])
+            s.commit()
+        orders.append(txn)
+
+    def sell(txn):
+        def job(s, u):
+            settlement._change_stock(s, s.exec(select(Transaction).where(Transaction.transaction_id == txn)).one(), -1)
+            s.commit()
+            return "sold"
+        return job
+    assert together(db, "buyer", [sell(txn) for txn in orders]) == ["sold"] * 8
+    with Session(db) as s:
+        assert set(s.exec(select(Product.inventory_count)).all()) == {42}

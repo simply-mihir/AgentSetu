@@ -9,7 +9,7 @@ Rules, in order (the first DENY wins):
  3. Category not restricted by the merchant
  4. Merchant not blocked by the buyer
  5. Category not blocked by the buyer
- 6. Amount equals unit price × quantity
+ 6. Amount equals the sum of unit price × quantity
  7. Within the buyer's daily limit
  8. Within the approval threshold (the lower of merchant and buyer). Approval
     cannot override this.
@@ -64,71 +64,57 @@ class PolicyEngine:
         buyer_context: BuyerPolicyContext | None = None,
         quantity: int = 1,
     ) -> PolicyResult:
+        """One product. The amount must be its price × quantity."""
+        return self.evaluate_order(merchant, [(product, quantity)], amount_inr, buyer_limit_inr, is_approved, buyer_context)
+
+    def evaluate_order(
+        self,
+        merchant: Merchant,
+        items: list[tuple[Product, int]],
+        amount_inr: int,
+        buyer_limit_inr: int | None = None,
+        is_approved: bool = False,
+        buyer_context: BuyerPolicyContext | None = None,
+    ) -> PolicyResult:
+        """Every product must pass, and the limits apply to the whole order."""
+        def deny(code: str, message: str, product: Product | None = None) -> PolicyResult:
+            if product and len(items) > 1:
+                message = f"{product.name}: {message}"
+            return PolicyResult(decision=PolicyDecision.DENY, reason_codes=[code], message=message)
+
         # ── 1. Product availability ──────────────────────────────────────────
-        if not product.availability:
-            return PolicyResult(
-                decision=PolicyDecision.DENY,
-                reason_codes=["PRODUCT_UNAVAILABLE"],
-                message="Product is not available."
-            )
-
-        if product.inventory_count <= 0:
-            return PolicyResult(
-                decision=PolicyDecision.DENY,
-                reason_codes=["OUT_OF_STOCK"],
-                message="Product is out of stock."
-            )
-
-        if product.inventory_count < quantity:
-            return PolicyResult(
-                decision=PolicyDecision.DENY,
-                reason_codes=["INSUFFICIENT_STOCK"],
-                message=f"Only {product.inventory_count} left in stock."
-            )
+        for product, quantity in items:
+            if not product.availability:
+                return deny("PRODUCT_UNAVAILABLE", "Product is not available.", product)
+            if product.inventory_count <= 0:
+                return deny("OUT_OF_STOCK", "Product is out of stock.", product)
+            if product.inventory_count < quantity:
+                return deny("INSUFFICIENT_STOCK", f"Only {product.inventory_count} left in stock.", product)
 
         # ── 2. Merchant active ───────────────────────────────────────────────
         if not merchant.is_active:
-            return PolicyResult(
-                decision=PolicyDecision.DENY,
-                reason_codes=["MERCHANT_INACTIVE"],
-                message="Merchant is not currently accepting agent orders."
-            )
+            return deny("MERCHANT_INACTIVE", "Merchant is not currently accepting agent orders.")
 
         # ── 3. Merchant restricted category ──────────────────────────────────
-        restricted = merchant.get_restricted_categories()
-        if product.category.lower() in [r.lower() for r in restricted]:
-            return PolicyResult(
-                decision=PolicyDecision.DENY,
-                reason_codes=["RESTRICTED_CATEGORY"],
-                message=f"Category '{product.category}' is restricted for autonomous purchase."
-            )
+        restricted = [r.lower() for r in merchant.get_restricted_categories()]
+        for product, _ in items:
+            if product.category.lower() in restricted:
+                return deny("RESTRICTED_CATEGORY", f"Category '{product.category}' is restricted for autonomous purchase.", product)
 
         # ── 4. Buyer blocked merchant (Phase 3) ─────────────────────────────
-        if buyer_context and buyer_context.blocked_merchants:
-            if merchant.merchant_id in buyer_context.blocked_merchants:
-                return PolicyResult(
-                    decision=PolicyDecision.DENY,
-                    reason_codes=["BUYER_BLOCKED_MERCHANT"],
-                    message=f"You have blocked purchases from '{merchant.name}'."
-                )
+        if buyer_context and merchant.merchant_id in buyer_context.blocked_merchants:
+            return deny("BUYER_BLOCKED_MERCHANT", f"You have blocked purchases from '{merchant.name}'.")
 
         # ── 5. Buyer blocked category (Phase 3) ─────────────────────────────
-        if buyer_context and buyer_context.blocked_categories:
-            if product.category.lower() in [c.lower() for c in buyer_context.blocked_categories]:
-                return PolicyResult(
-                    decision=PolicyDecision.DENY,
-                    reason_codes=["BUYER_BLOCKED_CATEGORY"],
-                    message=f"You have blocked purchases in category '{product.category}'."
-                )
+        blocked = [c.lower() for c in buyer_context.blocked_categories] if buyer_context else []
+        for product, _ in items:
+            if product.category.lower() in blocked:
+                return deny("BUYER_BLOCKED_CATEGORY", f"You have blocked purchases in category '{product.category}'.", product)
 
-        # ── 6. Exact amount vs product price ─────────────────────────────────
-        expected = product.price_inr * quantity
+        # ── 6. Exact amount vs product prices ────────────────────────────────
+        expected = sum(product.price_inr * quantity for product, quantity in items)
         if amount_inr != expected:
-            return PolicyResult(
-                decision=PolicyDecision.DENY,
-                reason_codes=["AMOUNT_MISMATCH"],
-                message=f"Requested amount ₹{amount_inr} does not match product price ₹{expected}."
-            )
+            return deny("AMOUNT_MISMATCH", f"Requested amount ₹{amount_inr} does not match product price ₹{expected}.")
 
         # ── 7. Buyer daily limit (Phase 3) ───────────────────────────────────
         if buyer_context and buyer_context.daily_limit_inr is not None:

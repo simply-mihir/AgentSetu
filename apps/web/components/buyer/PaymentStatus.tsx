@@ -7,7 +7,7 @@ import toast from 'react-hot-toast'
 import { ArrowRight, CheckCircle2, ExternalLink, Lock, RefreshCw } from 'lucide-react'
 import AddressDialog from '@/components/orders/AddressDialog'
 import { extractErrorMessage, paymentsApi, transactionsApi, type TransactionDetail } from '@/lib/api'
-import { UNPAID_STATES, inr, orderState } from '@/lib/orders'
+import { UNPAID_STATES, inr, itemsText, orderState } from '@/lib/orders'
 
 interface Props {
   transactionId: string
@@ -85,7 +85,7 @@ export default function PaymentStatus({ transactionId, onSettled }: Props) {
       <div className="text-center py-5 mb-5 rounded-2xl bg-[var(--surface-soft)] border border-[var(--border)]">
         <div className="text-4xl font-extrabold text-[var(--text-primary)] tracking-tight">{inr(order.amount_inr)}</div>
         <p className="text-[var(--text-muted)] text-xs mt-2">
-          {order.quantity > 1 && `${order.quantity} × `}{order.product_name} · {order.merchant_name}
+          {itemsText(order)} · {order.merchant_name}
         </p>
       </div>
 
