@@ -89,7 +89,7 @@ export function ErrorState({ message, onRetry, inline }: ErrorProps) {
   if (inline) {
     return (
       <div className="flex items-center gap-2 bg-[var(--danger-bg)] border border-[var(--danger-border)] rounded-xl p-3">
-        <AlertTriangle size={14} className="text-[var(--danger)] flex-shrink-0" />
+        <AlertTriangle size={14} className="text-[var(--danger)] shrink-0" />
         <span className="text-xs text-[var(--danger)] flex-1">{message}</span>
         {onRetry && (
           <button

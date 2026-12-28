@@ -144,7 +144,7 @@ export default function ImportPage() {
         {/* Error */}
         {error && (
           <div className="flex items-start gap-2 p-3 bg-[var(--danger-bg)] border border-[var(--danger-border)] rounded-xl text-[var(--danger)] text-sm">
-            <AlertCircle size={16} className="mt-0.5 flex-shrink-0" />
+            <AlertCircle size={16} className="mt-0.5 shrink-0" />
             <span>{error}</span>
           </div>
         )}

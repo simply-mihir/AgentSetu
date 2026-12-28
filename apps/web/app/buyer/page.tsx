@@ -24,7 +24,7 @@ const AgentSetuOrb = dynamic(() => import('@/components/agent/AgentSetuOrb'), {
   ssr: false,
   loading: () => (
     <div className="w-[160px] h-[160px] flex items-center justify-center">
-      <div className="w-24 h-24 rounded-full bg-gradient-to-br from-[var(--green-200)] to-[var(--teal-200)] opacity-25 animate-pulse" />
+      <div className="w-24 h-24 rounded-full bg-linear-to-br from-[var(--green-200)] to-[var(--teal-200)] opacity-25 animate-pulse" />
     </div>
   ),
 })
@@ -284,7 +284,7 @@ function BuyerContent() {
     <div className="h-screen flex flex-col overflow-hidden relative">
       {/* Demo mode banner */}
       {isDemoMode && (
-        <div className="flex-shrink-0 bg-gradient-to-r from-[var(--sea-green)] to-[var(--mint)] text-white text-center text-xs py-1.5 px-4 flex items-center justify-center gap-3 relative z-50">
+        <div className="shrink-0 bg-linear-to-r from-[var(--sea-green)] to-[var(--mint)] text-white text-center text-xs py-1.5 px-4 flex items-center justify-center gap-3 relative z-50">
           <span>🎮 Demo mode</span>
           <Link href="/auth?mode=signup" className="underline font-semibold">Create a free account →</Link>
         </div>
@@ -295,7 +295,7 @@ function BuyerContent() {
       {/* ═══ LEFT RAIL ═══ */}
       <aside className="hidden lg:flex flex-col items-center py-6 px-3 gap-1 relative z-20 w-16">
         <Link href="/" className="mb-6">
-          <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[var(--mint)] to-[var(--sea-green)] flex items-center justify-center shadow-sm">
+          <div className="w-10 h-10 rounded-2xl bg-linear-to-br from-[var(--mint)] to-[var(--sea-green)] flex items-center justify-center shadow-sm">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
               <circle cx="12" cy="12" r="5" fill="white" opacity="0.9"/>
               <circle cx="12" cy="12" r="9" stroke="white" strokeWidth="1.5" opacity="0.5"/>
@@ -335,7 +335,7 @@ function BuyerContent() {
         <header className="flex items-center justify-between px-4 sm:px-6 lg:px-8 py-4 relative z-20">
           {/* Mobile logo */}
           <div className="flex items-center gap-2 lg:hidden">
-            <Link href="/" aria-label="AgentSetu home" className="w-8 h-8 rounded-xl bg-gradient-to-br from-[var(--mint)] to-[var(--sea-green)] flex items-center justify-center shadow-sm">
+            <Link href="/" aria-label="AgentSetu home" className="w-8 h-8 rounded-xl bg-linear-to-br from-[var(--mint)] to-[var(--sea-green)] flex items-center justify-center shadow-sm">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
                 <circle cx="12" cy="12" r="5" fill="white" opacity="0.9"/>
                 <circle cx="12" cy="12" r="9" stroke="white" strokeWidth="1.5" opacity="0.5"/>
@@ -421,7 +421,7 @@ function BuyerContent() {
               {hasMessages && (
                 <div className="py-6 space-y-5">
                   {/* Small orb status indicator when chatting */}
-                  <div className="flex justify-center mb-2">
+                  <div className="flex justify-center">
                     <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-[var(--surface-soft)] border border-[var(--border)]">
                       <div className={`w-2 h-2 rounded-full ${
                         isLoading ? 'bg-[var(--teal-400)] animate-pulse' :
@@ -446,7 +446,7 @@ function BuyerContent() {
                           {/* User message */}
                           {msg.role === 'user' && (
                             <div className="
-                              bg-gradient-to-r from-[var(--accent-soft)] to-[var(--green-50)]
+                              bg-linear-to-r from-[var(--accent-soft)] to-[var(--green-50)]
                               border border-[var(--accent)]/10
                               rounded-2xl rounded-br-md px-4 py-3
                               text-sm text-[var(--text-primary)]
@@ -460,8 +460,8 @@ function BuyerContent() {
                             <div className="space-y-3">
                               <div className="flex items-start gap-2.5">
                                 <div className="
-                                  w-7 h-7 rounded-full flex-shrink-0 mt-0.5
-                                  bg-gradient-to-br from-[var(--green-200)] to-[var(--teal-200)]
+                                  w-7 h-7 rounded-full shrink-0 mt-0.5
+                                  bg-linear-to-br from-[var(--green-200)] to-[var(--teal-200)]
                                   flex items-center justify-center shadow-sm
                                 ">
                                   <Sparkles size={11} className="text-[var(--accent)]" />
@@ -555,7 +555,7 @@ function BuyerContent() {
                       animate={{ opacity: 1 }}
                       className="flex items-center gap-3 ml-9"
                     >
-                      <div className="w-7 h-7 rounded-full bg-gradient-to-br from-[var(--green-200)] to-[var(--teal-200)] flex items-center justify-center shadow-sm">
+                      <div className="w-7 h-7 rounded-full bg-linear-to-br from-[var(--green-200)] to-[var(--teal-200)] flex items-center justify-center shadow-sm">
                         <Loader2 size={11} className="animate-spin text-[var(--accent)]" />
                       </div>
                       <span className="text-xs text-[var(--text-muted)]">

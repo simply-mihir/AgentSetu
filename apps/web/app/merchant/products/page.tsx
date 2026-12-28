@@ -104,7 +104,7 @@ function Products({ store }: { store: Merchant }) {
           </p>
           <div className="flex gap-3">
             <button onClick={() => setDeleting(null)} className="btn-ghost flex-1 justify-center">Keep it</button>
-            <button onClick={() => remove(deleting)} className="btn-ghost flex-1 justify-center !text-[var(--danger)]">Remove</button>
+            <button onClick={() => remove(deleting)} className="btn-ghost flex-1 justify-center text-[var(--danger)]!">Remove</button>
           </div>
         </Dialog>
       )}

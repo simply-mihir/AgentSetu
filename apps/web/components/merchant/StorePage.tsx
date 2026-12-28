@@ -72,7 +72,7 @@ function StoreContent({ children }: Props) {
       {stores.length > 1 && (
         <label className="flex items-center gap-3 text-sm text-[var(--text-secondary)]">
           Store
-          <select value={store.merchant_id} onChange={e => select(e.target.value)} className="neo-input text-sm !w-auto">
+          <select value={store.merchant_id} onChange={e => select(e.target.value)} className="neo-input text-sm w-auto!">
             {stores.map(s => <option key={s.merchant_id} value={s.merchant_id}>{s.name}</option>)}
           </select>
         </label>

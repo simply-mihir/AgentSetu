@@ -13,10 +13,11 @@ const database = join(tmpdir(), `agentsetu-e2e-${process.pid}.db`)
  */
 export default defineConfig({
   testDir: './e2e',
-  timeout: 45_000,
+  // CI has no graphics card, so the 3D orb takes most of its processor: one test at a time, with more time.
+  timeout: process.env.CI ? 90_000 : 45_000,
   expect: { timeout: 10_000 },
   fullyParallel: true,
-  workers: process.env.CI ? 2 : 4,
+  workers: process.env.CI ? 1 : 4,
   retries: process.env.CI ? 1 : 0, // a retry is reported as "flaky", not hidden
   forbidOnly: !!process.env.CI,
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',

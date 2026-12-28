@@ -34,7 +34,7 @@ function AuditContent() {
           {(['sales', 'purchases'] as const).map(option => (
             <button
               key={option} onClick={() => setScope(option)} aria-pressed={scope === option}
-              className={`chip ${scope === option ? 'chip-accent' : 'chip-neutral'} !py-1.5 !px-4 cursor-pointer`}
+              className={`chip ${scope === option ? 'chip-accent' : 'chip-neutral'} py-1.5! px-4! cursor-pointer`}
             >
               {option === 'sales' ? 'Store sales' : 'My purchases'}
             </button>
