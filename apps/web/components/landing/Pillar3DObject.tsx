@@ -247,7 +247,7 @@ function TokenMesh({ color, emissive }: { color: string; emissive: string }) {
   )
 }
 
-/* ── 4. Immutable Audit — Stacked ledger blocks (chain-like) ──────────── */
+/* ── 4. Sealed Audit Trail — Stacked ledger blocks (chain-like) ──────────── */
 
 function LedgerMesh({ color, emissive }: { color: string; emissive: string }) {
   const ref = useRef<THREE.Group>(null)

@@ -93,13 +93,13 @@ const FEATURES = [
   {
     shape: 'ledger' as const,
     color: '#99F6E0', emissive: '#0D9479',
-    title: 'Immutable Audit',
-    desc: 'SHA-256 fingerprinted, append-only event trail. Every intent, decision, and payment is evidence-grade.',
+    title: 'Sealed Audit Trail',
+    desc: 'Each event is sealed with a keyed SHA-256 hash of itself and the one before. Change one, and the trail shows it.',
     icon: BookOpen,
     bg: 'linear-gradient(145deg, #F5F0FF 0%, #ECE4FF 50%, #E2D8FF 100%)',
     bgDark: 'linear-gradient(145deg, #1C1430 0%, #221A3D 50%, #1C1430 100%)',
     accent: '#8B5CF6',
-    tagline: 'Evidence-grade',
+    tagline: 'Tamper-evident',
     dotPattern: false,
   },
 ]
@@ -186,7 +186,7 @@ const ROLES = [
     bgDark: 'linear-gradient(160deg, #1C1430 0%, #221A3D 40%, #1C1430 100%)',
     features: [
       { text: 'Event timeline', icon: Sparkles },
-      { text: 'SHA-256 fingerprints', icon: Fingerprint },
+      { text: 'SHA-256 seals', icon: Fingerprint },
       { text: 'Correlation tracking', icon: Search },
     ],
     illustration: '🔎',

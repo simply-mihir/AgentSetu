@@ -1,6 +1,7 @@
 import uuid
 
 from pydantic import NaiveDatetime
+from sqlalchemy import UniqueConstraint
 from sqlmodel import Field, SQLModel
 
 from utils.time import utc_now
@@ -31,3 +32,18 @@ class AuditEvent(SQLModel, table=True):
     result: str | None = None
     error_code: str | None = None
     metadata_json: str = "{}"   # additional context
+
+
+class AuditSeal(SQLModel, table=True):
+    """Proof that an event is as it was recorded. See audit/seals.py."""
+    __tablename__ = "audit_seals"
+    __table_args__ = (UniqueConstraint("transaction_id", "position", name="uq_audit_seal_position"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    event_id: str = Field(foreign_key="audit_events.event_id", unique=True)
+    transaction_id: str
+    position: int  # 1 for the first sealed event of an order
+    digest: str  # of the event as it was recorded
+    seal: str  # of the digest and the seal before it
+    key_id: str
+    redaction: str | None = None  # set if personal data was removed later

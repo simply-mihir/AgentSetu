@@ -112,6 +112,7 @@ export async function pay(page: Page) {
   await tab.waitForURL('**/payment/callback**')
   await page.getByRole('link', { name: /View receipt/ }).click()
   await expect(page.getByRole('heading', { name: 'Audit trail' })).toBeVisible()
+  await expect(page.getByText(/checked against their seals. Nothing was changed/)).toBeVisible()
 }
 
 /** What an authenticator app shows for a setup key, now or some steps of 30 seconds later. */

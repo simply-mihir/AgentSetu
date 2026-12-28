@@ -1,6 +1,6 @@
 # Import all models so SQLModel metadata registers them for migrations.
 from models.agent_key import AgentKey, AgentOrder  # noqa: F401
-from models.audit import AuditEvent  # noqa: F401
+from models.audit import AuditEvent, AuditSeal  # noqa: F401
 from models.capability import AuthorizationCapability, CapabilityStatus  # noqa: F401
 from models.charges import DiscountCode, OrderCharges, StoreCharges  # noqa: F401
 from models.closed_store import ClosedStore  # noqa: F401

@@ -7,11 +7,12 @@ import { format } from 'date-fns'
 import { CheckCircle2, FileText, Printer, RotateCcw, ShieldCheck } from 'lucide-react'
 import AppShell from '@/components/ui/AppShell'
 import EventTimeline from '@/components/audit/EventTimeline'
+import SealNote from '@/components/audit/SealNote'
 import DeliveryCard from '@/components/orders/DeliveryCard'
 import OrderReviews from '@/components/reviews/OrderReviews'
 import RefundDialog from '@/components/orders/RefundDialog'
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews'
-import { extractErrorMessage, paymentsApi, type AuditEvent, type Charges, type Delivery, type Refund, type TaxDocument } from '@/lib/api'
+import { extractErrorMessage, paymentsApi, type AuditEvent, type AuditIntegrity, type Charges, type Delivery, type Refund, type TaxDocument } from '@/lib/api'
 import { chargeRows, deliveryText, fullyRefunded, inr, orderState, refundState, returnText } from '@/lib/orders'
 import { useAuth } from '@/lib/auth'
 
@@ -38,6 +39,7 @@ interface ReceiptData {
   delivery: Delivery | null
   tax_documents: TaxDocument[]
   audit_trail: AuditEvent[]
+  integrity: AuditIntegrity
 }
 
 function ReceiptContent() {
@@ -60,7 +62,7 @@ function ReceiptContent() {
   if (error) return <ErrorState message={error} onRetry={() => { setError(null); load() }} />
   if (!data) return <LoadingState message="Loading receipt…" />
 
-  const { receipt, receipt_hash, refund, delivery, tax_documents, audit_trail } = data
+  const { receipt, receipt_hash, refund, delivery, tax_documents, audit_trail, integrity } = data
   const items = receipt.line_items
   const item = items.length === 1 ? items[0] : undefined
   const paid = receipt.state === 'RECEIPT_ISSUED'
@@ -138,6 +140,7 @@ function ReceiptContent() {
         <h2 className="flex items-center gap-2 font-semibold text-[var(--text-primary)] mb-4">
           <ShieldCheck size={16} className="text-[var(--success)]" /> Audit trail
         </h2>
+        <SealNote integrity={integrity} />
         <EventTimeline events={audit_trail} />
       </div>
 

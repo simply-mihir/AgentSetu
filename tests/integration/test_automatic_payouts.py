@@ -16,6 +16,8 @@ from tests.integration.test_features import (  # noqa: F401
 from tests.integration.test_payouts import ACCOUNT, STORE, sent
 from tests.integration.test_regressions import shop  # noqa: F401
 
+pytestmark = pytest.mark.usefixtures("shop")
+
 
 def overview(client, owner):  # noqa: F811
     return client.get(STORE, headers=owner).json()

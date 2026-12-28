@@ -674,9 +674,18 @@ export const analyticsApi = {
     api.get<Timeseries>(`/analytics/${id(merchantId)}/timeseries`, { params: { days } }).then(r => r.data),
 }
 
+export interface AuditIntegrity {
+  status: 'intact' | 'changed' | 'unsealed' | 'unknown_key'
+  sealed: number
+  unsealed: number
+  redacted: number
+  changed_event_id: string | null
+  seal: string | null
+}
+
 export const auditApi = {
   getTimeline: (reference: string) =>
-    api.get<{ events: AuditEvent[] }>(`/audit/${id(reference)}`).then(r => r.data.events),
+    api.get<{ events: AuditEvent[]; integrity: AuditIntegrity | null }>(`/audit/${id(reference)}`).then(r => r.data),
 }
 
 export interface TokenResponse {

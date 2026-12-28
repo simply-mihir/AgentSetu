@@ -7,7 +7,10 @@ import logging
 
 from sqlmodel import Session, select
 
+from audit.seals import add_seal
 from models.audit import AuditEvent
+from models.transaction import Transaction
+from services.access import hold
 
 logger = logging.getLogger(__name__)
 
@@ -54,9 +57,11 @@ class AuditService:
             metadata_json=json.dumps(metadata or {}),
         )
         session.add(event)
-        if flush_only:
-            session.flush()
-        else:
+        session.flush()
+        # One event of an order at a time, so that each seal builds on the one before it.
+        hold(session, Transaction.transaction_id == transaction_id)
+        add_seal(session, event)
+        if not flush_only:
             session.commit()
             session.refresh(event)
         logger.info(
