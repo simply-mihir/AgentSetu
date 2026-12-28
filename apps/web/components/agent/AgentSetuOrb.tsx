@@ -2,7 +2,7 @@
 
 import { useRef, useMemo, Suspense, useState, useEffect } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { MeshDistortMaterial, Float, Environment } from '@react-three/drei'
+import { MeshDistortMaterial, Float, Environment, Lightformer } from '@react-three/drei'
 import * as THREE from 'three'
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -327,7 +327,14 @@ export default function AgentSetuOrb({
           <directionalLight position={[-3, -2, 4]} intensity={0.4} color="#DDF8EF" />
           <pointLight position={[3, 2, 4]} intensity={0.2} color="#74DCC0" />
           <pointLight position={[-2, -1, 3]} intensity={0.15} color="#B4ECDD" />
-          <Environment preset="city" />
+          {/* Drawn here rather than loaded: the presets fetch an image from another server,
+              and the orb stays blank when that server does not answer. */}
+          <Environment resolution={128} frames={1}>
+            <color attach="background" args={['#CFE3DC']} />
+            <Lightformer form="circle" intensity={2} color="#FFFFFF" position={[-2, 5, 1]} target={[0, 0, 0]} scale={5} />
+            <Lightformer form="circle" intensity={1.2} color="#F2FBF8" position={[5, 2, 3]} target={[0, 0, 0]} scale={3} />
+            <Lightformer form="ring" intensity={0.9} color="#A9D8C8" position={[0, 0, -6]} target={[0, 0, 0]} scale={9} />
+          </Environment>
           <GlassOrb status={status} variant={variant} interactive={interactive} />
         </Suspense>
       </Canvas>

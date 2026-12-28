@@ -18,6 +18,7 @@ from models.transaction import Transaction
 from models.webhook import WebhookEvent
 from payments.razorpay_adapter import PaymentStatus, razorpay_adapter
 from services import settlement
+from services.access import lock_transaction
 from utils.time import utc_now
 
 logger = logging.getLogger(__name__)
@@ -152,19 +153,10 @@ def _find_transaction(session: Session, link: dict, payment: dict) -> Transactio
         candidates.append(notes.get("transaction_id") if isinstance(notes, dict) else None)
         candidates.append(str(entity.get("reference_id") or "").split("-")[0])
     for transaction_id in filter(None, candidates):
-        txn = _lock(session, Transaction.transaction_id == transaction_id)
+        txn = lock_transaction(session, Transaction.transaction_id == transaction_id)
         if txn:
             return txn
-    return _lock(session, Transaction.razorpay_payment_link_id == link["id"]) if link.get("id") else None
-
-
-def _lock(session: Session, condition) -> Transaction | None:
-    run_update(
-        session,
-        update(Transaction).where(condition).values(updated_at=Transaction.updated_at)
-        .execution_options(synchronize_session=False)
-    )
-    return session.exec(select(Transaction).where(condition).execution_options(populate_existing=True)).first()
+    return lock_transaction(session, Transaction.razorpay_payment_link_id == link["id"]) if link.get("id") else None
 
 
 def _record_invalid_attempt(session: Session, body: bytes) -> None:
