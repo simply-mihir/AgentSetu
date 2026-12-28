@@ -12,6 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 from sqlmodel import Session, SQLModel, create_engine, func, select
 
+from config import with_driver
 from errors import APIError
 from models.capability import AuthorizationCapability
 from models.merchant import Merchant, Product
@@ -27,7 +28,7 @@ from services.access import load_transaction
 
 @pytest.fixture
 def db(tmp_path):
-    url = os.environ.get("CONCURRENCY_DATABASE_URL") or f"sqlite:///{tmp_path}/c.db"
+    url = with_driver(os.environ.get("CONCURRENCY_DATABASE_URL") or f"sqlite:///{tmp_path}/c.db")
     args = {"check_same_thread": False, "timeout": 30} if url.startswith("sqlite") else {}
     engine = create_engine(url, connect_args=args, pool_size=10)
     SQLModel.metadata.drop_all(engine)
