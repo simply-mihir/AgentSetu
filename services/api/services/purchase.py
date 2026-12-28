@@ -9,9 +9,7 @@ import hashlib
 import json
 import logging
 import uuid
-from contextlib import contextmanager
 
-from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, func, or_, select
 
 from ai.orchestrator import buyer_orchestrator
@@ -90,16 +88,6 @@ def find_items(
     if missing:
         raise APIError(ErrorCode.PRODUCT_NOT_FOUND, "A product in this order is no longer sold.", 404, {"product_ids": missing})
     return merchant, [(products[product_id], quantity) for product_id, quantity in wanted]
-
-
-@contextmanager
-def one_at_a_time(session: Session):
-    """Two clicks adding the same row: the second is told to try again, which then updates it."""
-    try:
-        yield
-    except IntegrityError:
-        session.rollback()
-        raise APIError(ErrorCode.CONFLICT, "That was just changed. Please try again.", 409) from None
 
 
 def get_buyer_profile(session: Session, user_id: str, lock: bool = False) -> BuyerProfile:

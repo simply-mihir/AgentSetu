@@ -1,7 +1,7 @@
 """A buyer's basket: products put aside, grouped by store. Each store is a separate order."""
 from sqlmodel import Session, and_, delete, func, select
 
-from database import run_update
+from database import one_at_a_time, run_update
 from errors import APIError, ErrorCode
 from models.merchant import Merchant, Product
 from models.order_line import BasketItem
@@ -24,12 +24,12 @@ def _rows(session: Session, user: User, merchant_id: str | None = None):
     return session.exec(query.where(BasketItem.merchant_id == merchant_id) if merchant_id else query).all()
 
 
-def _problem(item: BasketItem, merchant: Merchant, product: Product | None) -> str | None:
+def unavailable(quantity: int, merchant: Merchant, product: Product | None) -> str | None:
     if not product or not product.availability or product.inventory_count <= 0:
         return "No longer on sale" if not product or not product.availability else "Out of stock"
     if not merchant.is_active:
         return "The store is closed at the moment"
-    return f"Only {product.inventory_count} left" if product.inventory_count < item.quantity else None
+    return f"Only {product.inventory_count} left" if product.inventory_count < quantity else None
 
 
 def basket(session: Session, user: User) -> dict:
@@ -42,7 +42,7 @@ def basket(session: Session, user: User) -> dict:
         store["items"].append({
             "product_id": item.product_id, "name": label(product.name, option) if product else item.product_id,
             "quantity": item.quantity, "price_inr": price, "image_url": product.image_url if product else "",
-            "inventory_count": product.inventory_count if product else 0, "problem": _problem(item, merchant, product),
+            "inventory_count": product.inventory_count if product else 0, "problem": unavailable(item.quantity, merchant, product),
         })
         store["items_inr"] += price * item.quantity
     for store in stores.values():
@@ -67,7 +67,7 @@ def put(session: Session, user: User, merchant_id: str, product_id: str, quantit
         item = BasketItem(user_id=user.user_id, merchant_id=merchant_id, product_id=product_id, quantity=0)
     item.quantity = min(item.quantity + quantity, MAX_QUANTITY) if add else quantity
     session.add(item)
-    with purchase.one_at_a_time(session):
+    with one_at_a_time(session):
         session.commit()
     return basket(session, user)
 
@@ -84,7 +84,7 @@ def check_out(session: Session, user: User, merchant_id: str, discount_code: str
     if not rows:
         raise APIError(ErrorCode.VALIDATION, "Your basket has nothing from this store.", 400)
     for item, merchant, product, option in rows:
-        if problem := _problem(item, merchant, product):
+        if problem := unavailable(item.quantity, merchant, product):
             name = label(product.name, option) if product else item.product_id
             raise APIError(ErrorCode.INVENTORY_CHANGED, f"{name}: {problem.lower()}. Change your basket first.", 409)
     # Removing the items first makes a double click order once.

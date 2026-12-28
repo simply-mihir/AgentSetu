@@ -9,12 +9,11 @@ from sqlmodel import Session, select
 
 from arm.schema import GstPercent
 from auth.dependencies import assert_merchant_owner_or_admin, get_current_user
-from database import get_session
+from database import get_session, one_at_a_time
 from errors import APIError, ErrorCode
 from models.tax import StoreTax, TaxDocument
 from models.user import User
 from services import tax
-from services.purchase import one_at_a_time
 from utils.csv import write_csv
 from utils.time import IST, to_ist, utc_now
 

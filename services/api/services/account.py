@@ -24,6 +24,7 @@ from models.merchant_user import MerchantUser, MerchantUserRole
 from models.order_line import BasketItem
 from models.refresh_token import RefreshToken
 from models.refund import Refund, RefundStatus
+from models.review import Review, WishlistItem
 from models.transaction import Transaction
 from models.transaction import TransactionState as S
 from models.user import BuyerProfile, User, UserRole, UserStatus
@@ -83,10 +84,11 @@ def delete_account(session: Session, user: User, unknown_password: str) -> None:
         tracking_number="", tracking_url="",  # a carrier's page may show the address
     ))
     run_update(session, update(Refund).where(Refund.buyer_id == user_id).values(reason=""))
+    run_update(session, update(Review).where(Review.user_id == user_id).values(comment=""))  # the stars still count
     tax.forget_recipients(session, own_orders, DELETED_NAME)
     own_keys = select(AgentKey.key_id).where(AgentKey.user_id == user_id)
     run_update(session, delete(AgentOrder).where(AgentOrder.key_id.in_(own_keys)))
-    for table in (AgentKey, BasketItem, RefreshToken, EmailToken, IdempotencyRecord):
+    for table in (AgentKey, BasketItem, WishlistItem, RefreshToken, EmailToken, IdempotencyRecord):
         run_update(session, delete(table).where(table.user_id == user_id))
 
     queue_email(session, user.email, "Your AgentSetu account was deleted", [

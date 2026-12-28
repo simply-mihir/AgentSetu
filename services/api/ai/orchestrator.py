@@ -240,8 +240,8 @@ Cite price, delivery time, rating, and any relevant quality aspects.
         if days:
             text += f", and arrives within {days} day{'s' if days != 1 else ''}"
         text += "."
-        if selected.get("merchant_rating"):
-            text += f" It is rated {selected['merchant_rating']}/5."
+        if count := selected.get("review_count"):
+            text += f" {count} buyer{'s rate' if count != 1 else ' rates'} it {selected['review_average']}/5."
         others = [c for c in candidates if c is not selected]
         if others and all(price <= (c.get("price_inr") or 0) for c in others):
             text += " It is the lowest priced of the options found."

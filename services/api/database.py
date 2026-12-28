@@ -8,10 +8,13 @@ Phase 11 hardening:
 - Session auto-rollback on exception
 """
 import logging
+from contextlib import contextmanager
 
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, SQLModel, create_engine, text
 
 from config import settings
+from errors import APIError, ErrorCode
 
 logger = logging.getLogger(__name__)
 
@@ -65,3 +68,13 @@ def get_session():
 def run_update(session: Session, statement) -> int:
     """Run an UPDATE inside the caller's transaction. Returns how many rows matched."""
     return session.execute(statement).rowcount
+
+
+@contextmanager
+def one_at_a_time(session: Session):
+    """Two clicks adding the same row: the second is told to try again, which then updates it."""
+    try:
+        yield
+    except IntegrityError:
+        session.rollback()
+        raise APIError(ErrorCode.CONFLICT, "That was just changed. Please try again.", 409) from None

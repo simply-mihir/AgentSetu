@@ -22,7 +22,9 @@ class ARMProduct(BaseModel):
     availability: bool
     delivery_sla_days: list[int]  # [min, max]
     return_policy: str
-    merchant_rating: float
+    merchant_rating: float  # used for ranking; starts at 4 and moves with reviews
+    review_count: int = 0
+    review_average: float | None = None
     description: str = ""
     # Products with the same group_id are sizes or colours of one thing; `options` says which.
     group_id: str | None = None

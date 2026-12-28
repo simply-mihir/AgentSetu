@@ -80,6 +80,8 @@ The LLM **never** directly authorizes money movement. The deterministic policy e
 | **Spending rules** | Automatic limit, approval limit, daily limit, blocked merchants and blocked categories, all editable in Settings. |
 | **Approval** | Orders above the automatic limit wait for the buyer. Changing the product, price or quantity cancels the approval. |
 | **Basket** | Put products aside and order everything from one store together. Limits, approval, stock and refunds cover the whole order. |
+| **Reviews** | Rate a product once it arrived. Search results show the average and what others wrote. |
+| **Saved products** | Keep products for later and see if they got cheaper. |
 | **Orders** | Search, filter, CSV export, continue an unfinished order, order again, cancel. |
 | **Order emails** | Receipts, shipping and refund decisions for buyers, new orders and refund requests for stores. Sent to confirmed addresses only. |
 | **Delivery** | One address per order, asked for before paying and reused next time. Buyers see when it was sent and its tracking link. |
@@ -95,6 +97,7 @@ The LLM **never** directly authorizes money movement. The deterministic policy e
 | **Store controls** | Edit store details, pause and reopen the store, set agent limits and restricted categories. |
 | **Delivery fee and discounts** | A fee per order, free from an amount you choose. Codes for a percentage or amount off, with a minimum order, a last day and a number of uses. |
 | **GST invoices** | Enter your GSTIN and rates, and every paid order gets a numbered invoice with CGST and SGST, or IGST. Refunds get a credit note. Download each month as CSV. |
+| **Reviews** | Read what buyers say about your products and answer. Stores cannot remove reviews; the platform can. |
 | **Payouts** | See what you are owed and give a bank account. Money is ready some days after you send an order, less refunds. |
 | **Shipping** | See the address of a paid order, mark it as sent with tracking details, then as delivered. |
 | **Team** | Invite people with a single-use link, as a manager or for orders only. The owner changes roles, removes people and can hand the store over. |
@@ -596,6 +599,36 @@ erDiagram
         datetime settled_at
     }
 
+    REVIEWS {
+        int id PK
+        string review_id UK
+        string merchant_id FK
+        string product_id
+        string user_id FK
+        int rating
+        string comment
+        string reply
+        datetime created_at
+        datetime updated_at
+    }
+
+    PRODUCT_RATINGS {
+        int id PK
+        string merchant_id FK
+        string product_id
+        int review_count
+        float average
+    }
+
+    WISHLIST_ITEMS {
+        int id PK
+        string user_id FK
+        string merchant_id FK
+        string product_id
+        int price_inr
+        datetime created_at
+    }
+
     BASKET_ITEMS {
         int id PK
         string user_id FK
@@ -754,6 +787,10 @@ erDiagram
     TRANSACTIONS ||--o{ ORDER_LINES : "contains"
     TRANSACTIONS ||--o| ORDER_CHARGES : "adds up by"
     TRANSACTIONS ||--o{ TAX_DOCUMENTS : "invoiced by"
+    USERS ||--o{ REVIEWS : "writes"
+    USERS ||--o{ WISHLIST_ITEMS : "saves"
+    MERCHANTS ||--o{ REVIEWS : "is reviewed in"
+    MERCHANTS ||--o{ PRODUCT_RATINGS : "is rated by"
     MERCHANTS ||--o| PAYOUT_ACCOUNTS : "is paid to"
     MERCHANTS ||--o{ PAYOUTS : "receives"
     MERCHANTS ||--o| STORE_TAX : "registered with"
@@ -789,6 +826,9 @@ erDiagram
 | `tax_documents` | Invoices and credit notes | `number`, `serial`, `data_json` | Numbers have no gaps per store, kind and financial year. The content is kept as issued |
 | `payout_accounts` | Bank account of a store | `account_encrypted`, `last4` | The number is encrypted. Only the store's owner can change it |
 | `payouts` | Transfers to stores | `amount_inr`, `status`, `reference` | At most one `PENDING` per store |
+| `reviews` | What buyers think of products they received | `rating`, `comment`, `reply` | One per buyer and product |
+| `product_ratings` | Sum of a product's reviews | `review_count`, `average` | Sizes and colours share theirs. Ranking starts at 4 stars and moves with reviews |
+| `wishlist_items` | Products saved for later | `price_inr` | The price when it was saved |
 | `basket_items` | Products put aside | `merchant_id`, `product_id`, `quantity` | Prices are always read from the catalog |
 | `authorization_capabilities` | Payment gates | `payload_hash`, `nonce`, `status` | Cryptographically bound |
 | `audit_events` | Append-only log | `event_type`, `decision`, `reason_codes` | Never updated after insert |
@@ -844,6 +884,14 @@ All paths except health start with `/v1`. The running API has full request and r
 | `PUT` `DELETE` | `/merchants/{id}/pricing/discounts/{code}` | Manager | Save or remove a discount code |
 | `GET` `PUT` `DELETE` | `/merchants/{id}/tax` | Manager | GST details. With them, paid orders get invoices |
 | `GET` | `/merchants/{id}/tax/documents.csv` | Manager | Invoices and credit notes of one month |
+| `GET` | `/reviews/products/{merchant}/{product}` | — | Reviews of a product |
+| `PUT` | `/reviews/products/{merchant}/{product}` | Buyer | Review a product that arrived, or change the review |
+| `GET` | `/reviews/orders/{transaction}` | Buyer | What can be reviewed in an order |
+| `GET` | `/reviews/stores/{id}` | Store | All reviews of a store |
+| `PUT` | `/reviews/{id}/reply` | Store | Answer a review |
+| `DELETE` | `/reviews/{id}` | Author, platform admin | Delete a review |
+| `GET` | `/wishlist` | Yes | Saved products |
+| `PUT` `DELETE` | `/wishlist/{merchant}/{product}` | Yes | Save or remove a product |
 | `GET` | `/merchants/{id}/payouts` | Manager | Balance, bank account and payouts |
 | `PUT` | `/merchants/{id}/payouts/account` | Owner | Set the bank account |
 | `GET` `POST` | `/payouts/` | Platform admin | Stores that are owed money, and start a payout |
