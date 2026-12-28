@@ -788,7 +788,7 @@ The visibility score runs from 0 to 100. It uses only stored data, never the LLM
 | Catalog | 25 | Number of products, descriptions with images, share in stock |
 | Policy | 20 | Limits, restricted categories, refund rule, store description and category |
 | Orders | 25 | Volume and success rate over the last 30 days |
-| Manifest freshness | 15 | Age of the ARM manifest |
+| Manifest freshness | 15 | Time since the store or a product last changed |
 | Account | 15 | Store open, logo, time on the platform |
 
 `GET /v1/analytics/{merchant_id}/visibility` returns the breakdown and tips for improving it.

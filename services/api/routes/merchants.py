@@ -301,8 +301,10 @@ def save_product(
 ):
     if request.product_id != product_id:
         raise APIError(ErrorCode.VALIDATION, "product_id does not match the address.", 422)
-    _get_managed_merchant(session, merchant_id, user)
+    merchant = _get_managed_merchant(session, merchant_id, user)
     product = _save_product(session, merchant_id, request, user)
+    merchant.updated_at = utc_now()
+    session.add(merchant)
     with _one_at_a_time(session):
         session.commit()
     get_or_generate_arm(merchant_id, session, force_refresh=True)
@@ -317,11 +319,13 @@ def delete_product(
     user: User = Depends(get_current_user),
 ):
     """Past orders and receipts keep their own copy of the name and price."""
-    _get_managed_merchant(session, merchant_id, user)
+    merchant = _get_managed_merchant(session, merchant_id, user)
     product = _get_product(session, merchant_id, product_id)
     if not product:
         raise APIError(ErrorCode.PRODUCT_NOT_FOUND, "Product not found.", 404)
     session.delete(product)
+    merchant.updated_at = utc_now()
+    session.add(merchant)
     session.commit()
     get_or_generate_arm(merchant_id, session, force_refresh=True)
     return {"success": True, "product_id": product_id}
