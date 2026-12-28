@@ -16,6 +16,7 @@ export default function BasketPage() {
   const router = useRouter()
   const [basket, setBasket] = useState<Basket | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [codes, setCodes] = useState<Record<string, string>>({}) // by store
   const [busy, setBusy] = useState(false)
 
   const load = useCallback(() => {
@@ -39,7 +40,7 @@ export default function BasketPage() {
   const order = async (merchantId: string) => {
     setBusy(true)
     try {
-      const { transaction_id } = await basketApi.checkOut(merchantId)
+      const { transaction_id } = await basketApi.checkOut(merchantId, codes[merchantId] ?? '')
       router.push(`/buyer?txn=${transaction_id}`)
     } catch (err) {
       toast.error(extractErrorMessage(err, 'Could not place this order.'))
@@ -94,9 +95,17 @@ export default function BasketPage() {
                 )
               })}
             </ul>
+            <label className="flex items-center gap-3 text-sm text-[var(--text-secondary)] mt-4">
+              Discount code
+              <input
+                value={codes[store.merchant_id] ?? ''} onChange={event => setCodes({ ...codes, [store.merchant_id]: event.target.value })}
+                maxLength={20} autoComplete="off" className="neo-input text-sm py-1.5! w-40! uppercase"
+              />
+            </label>
             <div className="flex items-center justify-between gap-3 flex-wrap mt-4">
               <span className="text-sm text-[var(--text-secondary)]">
                 Total <strong className="text-lg text-[var(--text-primary)] ml-1">{inr(store.total_inr)}</strong>
+                {store.delivery_inr > 0 && <span className="block text-xs text-[var(--text-muted)]">with {inr(store.delivery_inr)} delivery</span>}
               </span>
               <button
                 onClick={() => order(store.merchant_id)} disabled={busy || store.items.some(item => item.problem)}

@@ -170,7 +170,7 @@ function BuyerContent() {
             && (c.product_id === order.product_id || c.variants?.some(v => v.product_id === order.product_id)))
           askApproval(txnId, {
             product_name: order.product_name || '', merchant_name: order.merchant_name || '',
-            amount_inr: order.amount_inr, quantity: order.quantity, items: order.items,
+            amount_inr: order.amount_inr, quantity: order.quantity, items: order.items, charges: order.charges,
             delivery: product && deliveryText(product.delivery_sla_days_min, product.delivery_sla_days_max),
             returns: product && returnText(product.return_policy),
           }, candidates.length > 0)
@@ -197,10 +197,10 @@ function BuyerContent() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user])
 
-  const handleSelect = async (txn: string, product: Product, quantity: number) => {
+  const handleSelect = async (txn: string, product: Product, quantity: number, code: string) => {
     setStep('checking')
     try {
-      const selection = await transactionsApi.select(txn, product, quantity)
+      const selection = await transactionsApi.select(txn, product, quantity, code)
       if (selection.policy.is_denied) {
         say('agent', `${selection.policy.message} You can choose another product or a smaller quantity.`,
           { type: 'blocked', reasons: selection.policy.reason_codes })
@@ -209,7 +209,7 @@ function BuyerContent() {
       }
       const order: PendingOrder = {
         product_name: selection.selected.name, merchant_name: product.merchant_name,
-        amount_inr: selection.amount_inr, quantity,
+        amount_inr: selection.amount_inr, quantity, charges: selection.charges,
         delivery: deliveryText(product.delivery_sla_days_min, product.delivery_sla_days_max),
         returns: returnText(product.return_policy),
         message: selection.policy.message,
@@ -254,7 +254,10 @@ function BuyerContent() {
       say('agent', extractErrorMessage(err, 'Could not create the payment link.'),
         error?.code === 'POLICY_BLOCKED'
           ? { type: 'blocked', reasons: (error.details?.reason_codes as string[]) || [] } : undefined)
-      if (error?.code === 'PRICE_CHANGED') askApproval(txn, { ...order, amount_inr: Number(error.details?.new_price_inr) })
+      if (error?.code === 'PRICE_CHANGED') {
+        const now = await transactionsApi.get(txn).catch(() => null)
+        askApproval(txn, { ...order, amount_inr: Number(error.details?.new_price_inr), items: now?.items, charges: now?.charges })
+      }
       else if (error?.code === 'INVENTORY_CHANGED') setStep('choosing')
       else if (error?.code === 'PAYMENT_FAILED') setStep('approving')
       else setStep('failed')
@@ -509,7 +512,7 @@ function BuyerContent() {
                                         initialQuantity={constraints.quantity || 1}
                                         disabled={txn !== currentTxn || step !== 'choosing'}
                                         onAdd={addToBasket}
-                                        onSelect={(product, quantity) => handleSelect(txn, product, quantity)}
+                                        onSelect={(product, quantity, code) => handleSelect(txn, product, quantity, code)}
                                       />
                                     )
                                   })}

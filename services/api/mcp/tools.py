@@ -148,6 +148,11 @@ TOOLS: list[dict[str, Any]] = [
                     "minimum": 1,
                     "maximum": 100,
                 },
+                "discount_code": {
+                    "type": "string",
+                    "description": "A code from the store or the buyer, if there is one",
+                    "maxLength": 40,
+                },
             },
             "required": ["transaction_id", "product_id", "merchant_id"],
         },
@@ -181,6 +186,11 @@ TOOLS: list[dict[str, Any]] = [
                         "required": ["product_id"],
                     },
                 },
+                "discount_code": {
+                    "type": "string",
+                    "description": "A code from the store or the buyer, if there is one",
+                    "maxLength": 40,
+                },
             },
             "required": ["merchant_id", "items"],
         },
@@ -206,7 +216,7 @@ TOOLS: list[dict[str, Any]] = [
                 },
                 "amount_inr": {
                     "type": "integer",
-                    "description": "Transaction amount in INR (unit price × quantity)",
+                    "description": "Unit price × quantity in INR. The store's delivery fee is added to it, because limits cover it too",
                 },
                 "quantity": {
                     "type": "integer",

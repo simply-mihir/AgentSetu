@@ -19,6 +19,7 @@ class OrderItem(BaseModel):
 
 class OrderRequest(BaseModel):
     merchant_id: str
+    discount_code: str | None = Field(default=None, max_length=40)
     items: list[OrderItem] = Field(min_length=1, max_length=MAX_LINES)
 
     @field_validator("items")

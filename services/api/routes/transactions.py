@@ -21,6 +21,7 @@ from models.transaction import Transaction, TransactionState
 from models.user import User, UserRole
 from services import agent_keys, purchase
 from services.access import load_transaction, merchant_ids_for
+from services.charges import charge_dict, charges_of
 from services.delivery import delivery_for
 from services.lines import OrderRequest, line_dicts, lines_for, lines_of, written
 from services.settlement import refund_dict
@@ -43,6 +44,7 @@ class SelectProductRequest(BaseModel):
     product_id: str
     merchant_id: str
     quantity: int | None = Field(default=None, ge=1, le=100)
+    discount_code: str | None = Field(default=None, max_length=40)
 
 
 class TransactionRequest(BaseModel):
@@ -72,7 +74,8 @@ def process_intent(
 def create_order(
     body: OrderRequest, session: Session = Depends(get_session), user: User = Depends(get_current_user),
 ):
-    return purchase.start_order(session, user, body.merchant_id, [(i.product_id, i.quantity) for i in body.items])
+    return purchase.start_order(session, user, body.merchant_id, [(i.product_id, i.quantity) for i in body.items],
+                                discount_code=body.discount_code)
 
 
 @router.post("/select", summary="Select a product (repeatable until a payment link exists)")
@@ -82,7 +85,7 @@ def select_product(
     user: User = Depends(get_current_user),
 ):
     return purchase.select_product(
-        session, user, body.transaction_id, body.merchant_id, body.product_id, body.quantity,
+        session, user, body.transaction_id, body.merchant_id, body.product_id, body.quantity, body.discount_code,
     )
 
 
@@ -191,7 +194,8 @@ def get_transaction(
 ):
     txn = load_transaction(session, user, transaction_id)
     refund = session.exec(select(Refund).where(Refund.transaction_id == transaction_id)).first()
-    return {**purchase.transaction_detail(txn), "items": line_dicts(lines_of(session, txn)), "refund": refund_dict(refund) if refund else None,
+    return {**purchase.transaction_detail(txn), "items": line_dicts(lines_of(session, txn)),
+            "charges": charge_dict(charges_of(session, txn)), "refund": refund_dict(refund) if refund else None,
             "delivery": delivery_for(session, user, txn), "agent_name": _agent_names(session, user, [txn]).get(transaction_id)}
 
 

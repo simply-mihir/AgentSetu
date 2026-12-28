@@ -17,6 +17,10 @@ class BasketChange(BaseModel):
     add: bool = Field(default=False, description="Add to the quantity that is there, instead of replacing it")
 
 
+class CheckOut(BaseModel):
+    discount_code: str | None = Field(default=None, max_length=40)
+
+
 @router.get("", summary="Your basket, grouped by store")
 def get_basket(session: Session = Depends(get_session), user: User = Depends(get_current_user)):
     return basket.basket(session, user)
@@ -39,5 +43,8 @@ def remove_item(
 
 
 @router.post("/{merchant_id}/checkout", summary="Order everything in the basket from one store")
-def check_out(merchant_id: str, session: Session = Depends(get_session), user: User = Depends(get_current_user)):
-    return basket.check_out(session, user, merchant_id)
+def check_out(
+    merchant_id: str, body: CheckOut | None = None,
+    session: Session = Depends(get_session), user: User = Depends(get_current_user),
+):
+    return basket.check_out(session, user, merchant_id, body.discount_code if body else None)

@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { motion } from 'framer-motion'
 import { Star, Truck, Clock, ShieldCheck, ChevronRight, Minus, Plus, ShoppingCart } from 'lucide-react'
 import type { BuyerPolicy, Product } from '@/lib/api'
-import { deliveryText, inr, optionText, returnText } from '@/lib/orders'
+import { deliveryCost, deliveryText, inr, optionText, returnText } from '@/lib/orders'
 import RemoteImage from '@/components/ui/RemoteImage'
 
 interface Props {
@@ -15,18 +15,21 @@ interface Props {
   /** The buyer's own limits, if loaded. The stricter of the two sides applies. */
   policy: BuyerPolicy | null
   initialQuantity: number
-  onSelect: (product: Product, quantity: number) => void
+  onSelect: (product: Product, quantity: number, discountCode: string) => void
   /** Into the basket. */
   onAdd: (product: Product, quantity: number) => void
 }
 
 export default function MerchantCard({ product: found, rank, isBest, disabled, policy, initialQuantity, onSelect, onAdd }: Props) {
   const [chosenId, setChosenId] = useState(found.product_id)
+  const [code, setCode] = useState<string | null>(null)
   const [wanted, setQuantity] = useState(initialQuantity)
   const product: Product = { ...found, ...found.variants?.find(v => v.product_id === chosenId) }
   const maxQuantity = Math.min(product.inventory_count, 100)
   const quantity = Math.min(wanted, maxQuantity) // another size can have less in stock
-  const total = product.price_inr * quantity
+  const items = product.price_inr * quantity
+  const delivery = deliveryCost(product, items)
+  const total = items + delivery
   const autoLimit = Math.min(product.max_autonomous_spend_inr, policy?.per_transaction_auto_limit_inr ?? Infinity)
   const approvalLimit = Math.min(product.approval_threshold_inr, policy?.approval_threshold_inr ?? Infinity)
   const overDaily = policy != null && total > policy.remaining_today_inr
@@ -95,6 +98,9 @@ export default function MerchantCard({ product: found, rank, isBest, disabled, p
           <div className="sm:text-right">
             <div className="text-2xl font-bold text-[var(--text-primary)]">{inr(total)}</div>
             {quantity > 1 && <div className="text-[10px] text-[var(--text-muted)]">{inr(product.price_inr)} each</div>}
+            {product.delivery_fee_inr > 0 && (
+              <div className="text-[10px] text-[var(--text-muted)]">{delivery ? `with ${inr(delivery)} delivery` : 'with free delivery'}</div>
+            )}
             {total > approvalLimit ? (
               <div className="text-[var(--danger)] text-xs mt-0.5">Over limit</div>
             ) : overDaily ? (
@@ -130,7 +136,7 @@ export default function MerchantCard({ product: found, rank, isBest, disabled, p
               <button
                 className={`${isBest ? 'btn-trust' : 'btn-ghost'} text-xs py-2 px-3`}
                 style={{ borderRadius: 'var(--radius-md)' }}
-                onClick={() => onSelect(product, quantity)}
+                onClick={() => onSelect(product, quantity, code ?? '')}
               >
                 Select <ChevronRight size={12} />
               </button>
@@ -140,6 +146,14 @@ export default function MerchantCard({ product: found, rank, isBest, disabled, p
               >
                 <ShoppingCart size={12} /> Add to basket
               </button>
+              {code === null ? (
+                <button onClick={() => setCode('')} className="text-xs text-[var(--text-muted)] hover:text-[var(--accent)]">Have a code?</button>
+              ) : (
+                <input
+                  value={code} onChange={event => setCode(event.target.value)} maxLength={20} autoFocus autoComplete="off"
+                  aria-label="Discount code" placeholder="Discount code" className="neo-input text-xs py-1.5! w-32! uppercase placeholder:normal-case"
+                />
+              )}
             </>
           )}
         </div>

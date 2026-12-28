@@ -10,8 +10,8 @@ import EventTimeline from '@/components/audit/EventTimeline'
 import DeliveryCard from '@/components/orders/DeliveryCard'
 import RefundDialog from '@/components/orders/RefundDialog'
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews'
-import { extractErrorMessage, paymentsApi, type AuditEvent, type Delivery, type Refund } from '@/lib/api'
-import { deliveryText, fullyRefunded, inr, orderState, refundState, returnText } from '@/lib/orders'
+import { extractErrorMessage, paymentsApi, type AuditEvent, type Charges, type Delivery, type Refund } from '@/lib/api'
+import { chargeRows, deliveryText, fullyRefunded, inr, orderState, refundState, returnText } from '@/lib/orders'
 import { useAuth } from '@/lib/auth'
 
 interface ReceiptData {
@@ -26,6 +26,7 @@ interface ReceiptData {
       name: string | null; quantity: number; unit_price_inr: number | null
       delivery_sla_days: [number, number] | null; return_policy: string | null
     }[]
+    charges: Charges
     intent: { raw: string | null }
     policy: { decision: string | null }
     approval: { approval_id: string | null }
@@ -71,6 +72,7 @@ function ReceiptContent() {
     ['Merchant', receipt.merchant.name],
     ...(item ? [['Product', item.name], ['Quantity', `${item.quantity} × ${inr(item.unit_price_inr)}`]]
       : items.map(line => [`${line.quantity} × ${line.name}`, inr((line.unit_price_inr ?? 0) * line.quantity)])),
+    ...chargeRows(receipt.charges),
     ['Expected delivery', item?.delivery_sla_days && deliveryText(...item.delivery_sla_days)],
     ['Returns', item?.return_policy && returnText(item.return_policy)],
     ['Authorized by', receipt.approval.approval_id ? `Your approval (${receipt.approval.approval_id})` : 'Automatic, within limits'],

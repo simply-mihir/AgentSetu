@@ -38,6 +38,8 @@ class ARMPolicies(BaseModel):
     max_order_inr: int = 1500               # refused above this, even with approval
     restricted_categories: list[str] = []
     refund_authority: str = "human_only"
+    delivery_fee_inr: int = 0               # added once per order
+    free_delivery_from_inr: int | None = None
 
 
 class ARMMerchant(BaseModel):

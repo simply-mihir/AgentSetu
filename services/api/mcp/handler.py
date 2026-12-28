@@ -27,6 +27,7 @@ from models.user import User, UserRole
 from services import agent_keys, delivery, purchase, settlement
 from services.access import load_transaction, merchant_ids_for
 from services.catalog import search_products
+from services.charges import charge_dict, charges_of
 from services.lines import OrderRequest, line_dicts, lines_of
 
 logger = logging.getLogger("agentsetu.mcp")
@@ -141,7 +142,8 @@ def _list_transactions(args: Args, session: Session, user: User, agent: AgentKey
 
 def _get_transaction(args: Args, session: Session, user: User) -> Args:
     txn = load_transaction(session, user, args["transaction_id"])
-    return {**purchase.transaction_detail(txn), "items": line_dicts(lines_of(session, txn)), "delivery": delivery.delivery_for(session, user, txn)}
+    return {**purchase.transaction_detail(txn), "items": line_dicts(lines_of(session, txn)),
+            "charges": charge_dict(charges_of(session, txn)), "delivery": delivery.delivery_for(session, user, txn)}
 
 
 def _problems(e: ValidationError) -> MCPError:
@@ -156,7 +158,7 @@ def _create_order(args: Args, session: Session, user: User, agent: AgentKey | No
     except ValidationError as e:
         raise _problems(e) from None
     return purchase.start_order(session, user, order.merchant_id, [(i.product_id, i.quantity) for i in order.items],
-                                channel="mcp", agent=agent)
+                                channel="mcp", agent=agent, discount_code=order.discount_code)
 
 
 def _set_delivery_address(args: Args, session: Session, user: User) -> Args:

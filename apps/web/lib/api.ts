@@ -104,7 +104,7 @@ export interface CatalogProduct {
 }
 
 /** A product as a buyer sees it in search results. */
-export interface Product {
+export interface Product extends DeliveryFee {
   product_id: string
   merchant_id: string
   merchant_name: string
@@ -167,6 +167,8 @@ export interface SelectResponse {
   state: string
   amount_inr: number
   selected: { product_id: string; name: string; merchant_name: string; quantity: number; price_inr: number }
+  items: OrderLine[]
+  charges: Charges
   policy: PolicyResult
 }
 
@@ -217,12 +219,39 @@ export interface Delivery extends Shipment {
   delivered_at: string | null
 }
 
+/** What a store adds for delivery, once per order. */
+export interface DeliveryFee {
+  delivery_fee_inr: number
+  /** Free from this value of products, before a discount. */
+  free_delivery_from_inr: number | null
+}
+
+/** How the amount of an order adds up. */
+export interface Charges { items_inr: number; delivery_inr: number; discount_inr: number; discount_code: string | null }
+
+export interface Discount {
+  code: string
+  /** Either a percentage or a fixed amount. */
+  percent: number | null
+  amount_inr: number | null
+  max_discount_inr: number | null
+  min_order_inr: number
+  max_uses: number | null
+  once_per_buyer: boolean
+  /** YYYY-MM-DD, included */
+  last_day: string | null
+  uses: number
+  problem: string | null
+}
+
+export interface Pricing extends DeliveryFee { discounts: Discount[] }
+
 export interface OrderLine { product_id: string; name: string; quantity: number; unit_price_inr: number }
 
 export interface Basket {
   count: number
   stores: {
-    merchant_id: string; merchant_name: string; total_inr: number
+    merchant_id: string; merchant_name: string; items_inr: number; delivery_inr: number; total_inr: number
     items: {
       product_id: string; name: string; quantity: number; price_inr: number
       image_url: string; inventory_count: number
@@ -262,6 +291,7 @@ export interface TransactionDetail extends Transaction {
   recovery_action?: string | null
   refund?: Refund | null
   delivery?: Delivery | null
+  charges: Charges
 }
 
 export interface TransactionQuery {
@@ -368,6 +398,17 @@ export const merchantsApi = {
     api.delete(`/merchants/${id(merchantId)}/products/${id(productId)}`).then(r => r.data),
 }
 
+const pricing = (merchantId: string) => `/merchants/${id(merchantId)}/pricing`
+
+export const pricingApi = {
+  get: (merchantId: string) => api.get<Pricing>(pricing(merchantId)).then(r => r.data),
+  setDelivery: (merchantId: string, fee: DeliveryFee) => api.put<Pricing>(`${pricing(merchantId)}/delivery`, fee).then(r => r.data),
+  saveDiscount: (merchantId: string, code: string, discount: Omit<Discount, 'code' | 'uses' | 'problem'>) =>
+    api.put<Pricing>(`${pricing(merchantId)}/discounts/${id(code)}`, discount).then(r => r.data),
+  deleteDiscount: (merchantId: string, code: string) =>
+    api.delete<Pricing>(`${pricing(merchantId)}/discounts/${id(code)}`).then(r => r.data),
+}
+
 export const teamApi = {
   get: (merchantId: string) => api.get<Team>(`/merchants/${id(merchantId)}/team`).then(r => r.data),
   invite: (merchantId: string, role: TeamRole) =>
@@ -388,9 +429,9 @@ export const discoveryApi = {
 export const transactionsApi = {
   processIntent: (message: string) =>
     api.post<IntentResponse>('/transactions/intent', { message }).then(r => r.data),
-  select: (transaction_id: string, product: Pick<Product, 'product_id' | 'merchant_id'>, quantity: number) =>
+  select: (transaction_id: string, product: Pick<Product, 'product_id' | 'merchant_id'>, quantity: number, discount_code = '') =>
     api.post<SelectResponse>('/transactions/select', {
-      transaction_id, product_id: product.product_id, merchant_id: product.merchant_id, quantity,
+      transaction_id, product_id: product.product_id, merchant_id: product.merchant_id, quantity, discount_code,
     }).then(r => r.data),
   approve: (transaction_id: string) => api.post('/transactions/approve', { transaction_id }).then(r => r.data),
   reorder: (transactionId: string) =>
@@ -419,7 +460,8 @@ export const basketApi = {
   setQuantity: (merchantId: string, productId: string, quantity: number) =>
     api.put<Basket>(basketItem(merchantId, productId), { quantity }).then(r => r.data),
   remove: (merchantId: string, productId: string) => api.delete<Basket>(basketItem(merchantId, productId)).then(r => r.data),
-  checkOut: (merchantId: string) => api.post<SelectResponse>(`/basket/${id(merchantId)}/checkout`).then(r => r.data),
+  checkOut: (merchantId: string, discount_code: string) =>
+    api.post<SelectResponse>(`/basket/${id(merchantId)}/checkout`, { discount_code }).then(r => r.data),
 }
 
 export const paymentsApi = {
