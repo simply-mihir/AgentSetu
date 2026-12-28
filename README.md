@@ -17,7 +17,7 @@
   </p>
   <p>
     <img src="https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white">
-    <img src="https://img.shields.io/badge/Python-3.12-3776AB?style=flat-square&logo=python&logoColor=white">
+    <img src="https://img.shields.io/badge/Python-3.12%20to%203.15-3776AB?style=flat-square&logo=python&logoColor=white">
     <img src="https://img.shields.io/badge/Next.js-16-000000?style=flat-square&logo=nextdotjs&logoColor=white">
     <img src="https://img.shields.io/badge/SQLModel-SQLAlchemy_2.x-red?style=flat-square">
     <img src="https://img.shields.io/badge/Alembic-Migrations-orange?style=flat-square">
