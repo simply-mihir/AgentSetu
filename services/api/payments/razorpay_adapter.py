@@ -8,6 +8,7 @@ POST /v1/payments/simulate/{transaction_id}.
 import hashlib
 import hmac
 import logging
+import time
 import uuid
 from dataclasses import dataclass
 from enum import Enum
@@ -20,6 +21,8 @@ logger = logging.getLogger(__name__)
 
 # Seconds. A buyer is waiting and a database row is locked meanwhile.
 REQUEST_TIMEOUT = 15
+# Seconds. An unpaid link holds a price, but no stock, so it must not stay payable for ever.
+LINK_LIFETIME = 24 * 60 * 60
 
 
 class PaymentStatus(str, Enum):
@@ -103,6 +106,7 @@ class RazorpayAdapter:
             "amount": amount_paise,
             "currency": "INR",
             "accept_partial": False,
+            "expire_by": int(time.time()) + LINK_LIFETIME,
             "description": description or f"AgentSetu: {product_name} from {merchant_name}",
             "reference_id": ref_id,
             "notify": {"sms": False, "email": False},

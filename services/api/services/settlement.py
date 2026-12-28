@@ -10,7 +10,7 @@ import logging
 import re
 from datetime import timedelta
 
-from sqlmodel import Session, case, select, update
+from sqlmodel import Session, select, update
 
 from audit.service import audit_service
 from auth.dependencies import assert_merchant_owner_or_admin
@@ -18,6 +18,7 @@ from capability.service import capability_service
 from database import run_update
 from errors import APIError, ErrorCode
 from models.audit import AuditEvent
+from models.delivery import DeliveryStatus
 from models.merchant import Merchant, Product
 from models.refund import Refund, RefundStatus
 from models.transaction import Transaction, TransactionState
@@ -25,7 +26,7 @@ from models.user import User
 from payments.razorpay_adapter import PaymentStatus, razorpay_adapter
 from services import order_email
 from services.access import load_transaction, lock_transaction
-from services.delivery import delivery_for
+from services.delivery import delivery_for, find_delivery
 from services.purchase import UNPAID_STATES, load_json, quantity_of
 from utils.time import iso_utc, utc_now
 
@@ -37,6 +38,7 @@ MESSAGE_UNKNOWN = (
     "Check again in a few minutes before paying a second time."
 )
 MESSAGE_CLOSED = "The payment link closed before it was paid. You have not been charged and can order again."
+REASON_CLOSED = "The payment arrived after the order was closed."
 NOTE_REFUND_FAILED = "The payment provider could not process the refund."
 MESSAGE_AMOUNT = "The amount paid does not match this order. Contact support with the transaction ID."
 
@@ -67,9 +69,10 @@ def apply_payment_status(
 
     if txn.state not in (S.PAYMENT_LINK_CREATED, S.PAYMENT_UNKNOWN):
         if status == PaymentStatus.PAID and txn.state not in (S.PAYMENT_SUCCESS, S.RECEIPT_ISSUED):
-            # Money arrived for a closed order. A person has to resolve this.
-            logger.error("Payment received for %s order %s", S(txn.state).value, txn.transaction_id)
-            record("payment.unexpected", "paid_after_order_closed")
+            if session.exec(select(Refund.id).where(Refund.transaction_id == txn.transaction_id)).first() is None:
+                logger.error("Payment received for %s order %s", S(txn.state).value, txn.transaction_id)
+                record("payment.unexpected", "paid_after_order_closed")
+                _ask_store_to_refund(session, txn, amount_inr, payment_id)
         return False
 
     session.add(txn)
@@ -77,6 +80,8 @@ def apply_payment_status(
     if status == PaymentStatus.PAID:
         txn.razorpay_payment_id = payment_id or txn.razorpay_payment_id
         if amount_inr is not None and txn.amount_inr is not None and amount_inr != txn.amount_inr:
+            if txn.recovery_action == MESSAGE_AMOUNT:
+                return False  # known already, and only a person can resolve it
             logger.error("Amount mismatch on %s: paid %s, expected %s", txn.transaction_id, amount_inr, txn.amount_inr)
             txn.state, txn.recovery_action = S.PAYMENT_UNKNOWN, MESSAGE_AMOUNT
             record("payment.amount_mismatch", f"paid_{amount_inr}_expected_{txn.amount_inr}", "PAYMENT_UNKNOWN")
@@ -85,8 +90,10 @@ def apply_payment_status(
         record("payment.status", "payment_captured", "PAYMENT_SUCCESS")
         txn.state = S.RECEIPT_ISSUED
         record("receipt.issued", "receipt_generated", "RECEIPT_ISSUED", by="agentsetu")
-        _reduce_stock(session, txn)
-        order_email.order_paid(session, txn, quantity_of(txn))
+        in_stock = _reduce_stock(session, txn)
+        if not in_stock:
+            record("stock.short", "sold_more_than_in_stock", by="agentsetu")
+        order_email.order_paid(session, txn, quantity_of(txn), in_stock)
     elif status in (PaymentStatus.CANCELLED, PaymentStatus.EXPIRED):
         record("payment.status", f"payment_link_{status.value}", "PAYMENT_FAILED")
         txn.state = S.RECOVERY_PROPOSED
@@ -106,19 +113,54 @@ def apply_payment_status(
     return True
 
 
-def _reduce_stock(session: Session, txn: Transaction) -> None:
-    if not (txn.merchant_id and txn.product_id):
+def _ask_store_to_refund(session: Session, txn: Transaction, amount_inr: int | None, payment_id: str | None) -> None:
+    """Money arrived for a closed order. Nothing will be sent for it, so the store finds a refund to decide."""
+    amount = amount_inr or txn.amount_inr
+    if not (txn.merchant_id and txn.buyer_id and amount):
         return
-    quantity = quantity_of(txn)
+    txn.razorpay_payment_id = payment_id or txn.razorpay_payment_id
+    refund = Refund(transaction_id=txn.transaction_id, merchant_id=txn.merchant_id, buyer_id=txn.buyer_id,
+                    amount_inr=amount, reason=REASON_CLOSED)
+    session.add_all([txn, refund])
+    session.flush()
+    _record_refund(session, txn, refund, "agentsetu", "refund.requested")
+    order_email.paid_after_closing(session, txn, refund)
+
+
+def _reduce_stock(session: Session, txn: Transaction) -> bool:
+    """False if the store had fewer than were sold."""
     # Computed in SQL so simultaneous sales cannot overwrite each other.
-    run_update(
+    if _change_stock(session, txn, -quantity_of(txn)):
+        return True
+    product = Product.merchant_id == txn.merchant_id, Product.product_id == txn.product_id
+    return not run_update(  # nothing to update: the product was deleted meanwhile
+        session, update(Product).where(*product).values(inventory_count=0).execution_options(synchronize_session=False),
+    )
+
+
+def _change_stock(session: Session, txn: Transaction, by: int) -> bool:
+    """False if the stock would drop below zero, or the product is gone. Then nothing changes."""
+    return run_update(
         session,
         update(Product)
-        .where(Product.merchant_id == txn.merchant_id, Product.product_id == txn.product_id)
-        .values(inventory_count=case(
-            (Product.inventory_count > quantity, Product.inventory_count - quantity), else_=0,
-        ))
+        .where(Product.merchant_id == txn.merchant_id, Product.product_id == txn.product_id,
+               Product.inventory_count + by >= 0)
+        .values(inventory_count=Product.inventory_count + by)
         .execution_options(synchronize_session=False)
+    ) > 0
+
+
+def _stock_was_returned(session: Session, txn: Transaction, refund: Refund) -> bool:
+    """True if this refund, once paid, means that the items never leave the store."""
+    delivery = find_delivery(session, txn.transaction_id)
+    short = select(AuditEvent.id).where(
+        AuditEvent.transaction_id == txn.transaction_id, AuditEvent.event_type == "stock.short",
+    )
+    return (
+        txn.state == S.RECEIPT_ISSUED
+        and refund.amount_inr >= (txn.amount_inr or 0)
+        and (delivery is None or delivery.status == DeliveryStatus.PENDING)
+        and session.exec(short).first() is None  # items the store never had cannot come back
     )
 
 
@@ -285,16 +327,27 @@ def refund_dict(r: Refund) -> dict:
 
 
 def _within_return_window(session: Session, txn: Transaction) -> bool:
-    """True if the product's policy ("7_days") still covers the order."""
+    """
+    True if the product's policy ("7_days") still covers the order. The days count
+    from the arrival, or the latest promised one if nobody confirmed it.
+    """
     product = session.exec(
         select(Product).where(Product.product_id == txn.product_id, Product.merchant_id == txn.merchant_id)
     ).first()
     match = re.match(r"(\d+)[_ -]?days?", product.return_policy) if product else None
-    paid_at = session.exec(
-        select(AuditEvent.timestamp)
-        .where(AuditEvent.transaction_id == txn.transaction_id, AuditEvent.event_type == "receipt.issued")
-    ).first() or txn.created_at
-    return match is not None and utc_now() <= paid_at + timedelta(days=int(match.group(1)))
+    if not product or not match:
+        return False
+    delivery = find_delivery(session, txn.transaction_id)
+    if delivery and delivery.status == DeliveryStatus.PENDING:
+        return True  # not even sent
+    start = delivery and (delivery.delivered_at or (
+        delivery.shipped_at and delivery.shipped_at + timedelta(days=product.delivery_sla_days_max)))
+    if not start:  # an order from before deliveries were recorded
+        start = session.exec(
+            select(AuditEvent.timestamp)
+            .where(AuditEvent.transaction_id == txn.transaction_id, AuditEvent.event_type == "receipt.issued")
+        ).first() or txn.created_at
+    return utc_now() <= start + timedelta(days=int(match.group(1)))
 
 
 def _record_refund(session: Session, txn: Transaction, refund: Refund, actor: str, event_type: str) -> None:
@@ -322,6 +375,8 @@ def _pay_refund(session: Session, txn: Transaction, refund: Refund, decided_by: 
     if not result.success:
         logger.error("Refund %s failed: %s", refund.refund_id, result.error)
         refund.decision_note = NOTE_REFUND_FAILED
+    elif _stock_was_returned(session, txn, refund):
+        _change_stock(session, txn, quantity_of(txn))
     session.add_all([txn, refund])
     _record_refund(session, txn, refund, decided_by, "refund.processed" if result.success else "refund.failed")
 
@@ -419,12 +474,16 @@ def apply_refund_webhook(session: Session, entity: dict, processed: bool) -> boo
         return bool(txn)  # news about an earlier attempt
     status = RefundStatus.PROCESSED if processed else RefundStatus.FAILED
     if refund.status != status:
+        if refund.status == RefundStatus.PROCESSED and _stock_was_returned(session, txn, refund):
+            _reduce_stock(session, txn)  # the refund did not work after all, so the order stands
         refund.status, refund.updated_at = status, utc_now()
         refund.provider_refund_id = str(theirs) if theirs else refund.provider_refund_id
         if processed:
             refund.decision_note = "" if refund.decision_note == NOTE_REFUND_FAILED else refund.decision_note
             if isinstance(entity.get("amount"), int):
                 refund.amount_inr = entity["amount"] // 100
+            if _stock_was_returned(session, txn, refund):
+                _change_stock(session, txn, quantity_of(txn))
         session.add(refund)
         _record_refund(session, txn, refund, "razorpay", "refund.processed" if processed else "refund.failed")
         if not processed:  # it was accepted before, so nobody would notice
