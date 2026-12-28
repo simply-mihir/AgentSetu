@@ -291,6 +291,20 @@ export interface Timeseries {
   top_products: { name: string; orders: number; revenue_inr: number }[]
 }
 
+export type TeamRole = 'ADMIN' | 'OPERATOR'
+
+export interface Team {
+  /** Only the owner may invite, change roles and remove people. */
+  can_change: boolean
+  members: {
+    user_id: string; display_name: string; email: string | null
+    role: 'OWNER' | TeamRole; joined_at: string; is_you: boolean
+  }[]
+  invites: { id: number; role: TeamRole; expires_at: string }[]
+}
+
+export interface InvitePreview { merchant_id: string; merchant_name: string; role: TeamRole }
+
 export interface Health { mode: string; payments: 'simulated' | 'razorpay'; demo_login: boolean; email: boolean }
 
 // ── Endpoints ─────────────────────────────────────────────────────────────────
@@ -316,6 +330,18 @@ export const merchantsApi = {
     api.put<CatalogProduct>(`/merchants/${id(merchantId)}/products/${id(product.product_id)}`, product).then(r => r.data),
   deleteProduct: (merchantId: string, productId: string) =>
     api.delete(`/merchants/${id(merchantId)}/products/${id(productId)}`).then(r => r.data),
+}
+
+export const teamApi = {
+  get: (merchantId: string) => api.get<Team>(`/merchants/${id(merchantId)}/team`).then(r => r.data),
+  invite: (merchantId: string, role: TeamRole) =>
+    api.post<{ url: string }>(`/merchants/${id(merchantId)}/team/invites`, { role }).then(r => r.data),
+  cancelInvite: (merchantId: string, inviteId: number) => api.delete(`/merchants/${id(merchantId)}/team/invites/${inviteId}`),
+  changeRole: (merchantId: string, userId: string, role: TeamRole) =>
+    api.patch(`/merchants/${id(merchantId)}/team/${id(userId)}`, { role }),
+  remove: (merchantId: string, userId: string) => api.delete(`/merchants/${id(merchantId)}/team/${id(userId)}`),
+  preview: (token: string) => api.post<InvitePreview>('/team/preview', { token }).then(r => r.data),
+  join: (token: string) => api.post<InvitePreview & { account_role: string }>('/team/join', { token }).then(r => r.data),
 }
 
 export const discoveryApi = {

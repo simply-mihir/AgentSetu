@@ -1,0 +1,40 @@
+import { expect, test } from '@playwright/test'
+import { PASSWORD, createStore, failOnPageError, newEmail, newPage, signIn } from './helpers'
+
+test('invite a colleague, who joins with a new account and is removed again', async ({ page, browser }) => {
+  failOnPageError(page)
+  const store = await createStore()
+  await signIn(page, store.email)
+  await page.goto('/merchant/team')
+  await page.getByRole('button', { name: 'Invite someone' }).click()
+  await page.getByRole('button', { name: 'Create link' }).click()
+  const link = await page.getByLabel('Send this link to one person').inputValue()
+  await page.getByRole('button', { name: 'Close' }).click()
+  await expect(page.getByText(/Orders only, works until/)).toBeVisible()
+
+  const colleague = await newPage(browser)
+  await colleague.goto(link)
+  await expect(colleague.getByRole('heading', { name: `Join ${store.word} Home` })).toBeVisible()
+  await colleague.getByRole('link', { name: 'Create an account' }).click()
+  await colleague.getByLabel('Display Name').fill('Cato Clerk')
+  await colleague.getByLabel('Email').fill(newEmail('clerk'))
+  await colleague.getByLabel('Password').fill(PASSWORD)
+  await colleague.getByRole('button', { name: 'Create account', exact: true }).click()
+  await colleague.getByRole('button', { name: 'Join the store' }).click()
+  await expect(colleague.getByRole('heading', { name: `${store.word} Home` })).toBeVisible()
+  await expect(colleague.getByRole('link', { name: /Orders and refunds/ })).toBeVisible()
+  await expect(colleague.getByRole('button', { name: 'Edit details' })).toHaveCount(0)
+
+  await page.reload()
+  const row = page.getByRole('listitem').filter({ hasText: 'Cato Clerk' })
+  await row.getByLabel('Role of Cato Clerk').selectOption('ADMIN')
+  await expect(page.getByText('Role changed.')).toBeVisible()
+  await colleague.reload()
+  await expect(colleague.getByRole('button', { name: 'Edit details' })).toBeVisible()
+
+  await row.getByRole('button', { name: 'Remove' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click()
+  await expect(page.getByText('Cato Clerk')).toHaveCount(0)
+  await colleague.reload()
+  await expect(colleague.getByRole('heading', { name: 'No store yet' })).toBeVisible()
+})
