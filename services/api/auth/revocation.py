@@ -48,10 +48,16 @@ def _get_redis():
         logger.info("Redis JTI revocation store connected")
         return _redis_client
     except Exception as e:
-        logger.warning(f"Redis unavailable for JTI revocation — falling back to in-memory: {e}")
-        _redis_client = None
-        _redis_retry_at = time.monotonic() + _RETRY_SECONDS
+        _redis_failed(e)
         return None
+
+
+def _redis_failed(error: Exception) -> None:
+    """Use memory for a while. Otherwise every request would wait for the same timeout."""
+    global _redis_client, _redis_retry_at
+    logger.warning(f"Redis unavailable for JTI revocation — using in-memory: {type(error).__name__}")
+    _redis_client = None
+    _redis_retry_at = time.monotonic() + _RETRY_SECONDS
 
 
 def revoke_jti(jti: str, ttl_seconds: int = 86400) -> None:
@@ -63,18 +69,17 @@ def revoke_jti(jti: str, ttl_seconds: int = 86400) -> None:
         ttl_seconds: How long to keep the revocation (should match token's remaining TTL).
                      Defaults to 24 hours (the default token expiry).
     """
-    r = _get_redis()
-    if r:
-        try:
-            r.setex(f"{_JTI_PREFIX}{jti}", ttl_seconds, "1")
-            return
-        except Exception as e:
-            logger.warning(f"Redis revoke failed, falling back to in-memory: {e}")
-
+    # Always keep it in memory too, in case Redis becomes unavailable later.
     now = time.time()
     for expired in [j for j, expires in _fallback_jtis.items() if expires < now]:
         del _fallback_jtis[expired]
     _fallback_jtis[jti] = now + ttl_seconds
+    r = _get_redis()
+    if r:
+        try:
+            r.setex(f"{_JTI_PREFIX}{jti}", ttl_seconds, "1")
+        except Exception as e:
+            _redis_failed(e)
 
 
 def revoke_user(user_id: str, ttl_seconds: int) -> None:
@@ -86,7 +91,7 @@ def revoke_user(user_id: str, ttl_seconds: int) -> None:
         try:
             r.setex(f"{_USER_PREFIX}{user_id}", ttl_seconds, now)
         except Exception as e:
-            logger.warning(f"Redis revoke failed, using in-memory only: {e}")
+            _redis_failed(e)
 
 
 def is_revoked(jti: str, user_id: str = "", issued_at: int = 0) -> bool:
@@ -100,5 +105,5 @@ def is_revoked(jti: str, user_id: str = "", issued_at: int = 0) -> bool:
             token, before = r.mget(f"{_JTI_PREFIX}{jti}", f"{_USER_PREFIX}{user_id}")
             return token is not None or issued_at < int(before or 0)
         except Exception as e:
-            logger.warning(f"Redis check failed, falling back to in-memory: {e}")
+            _redis_failed(e)
     return False

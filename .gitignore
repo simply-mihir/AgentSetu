@@ -63,3 +63,6 @@ apps/web/playwright-report/
 
 # Emails saved by EMAIL_FILE_DIR
 services/api/emails/
+
+# TypeScript build cache
+*.tsbuildinfo

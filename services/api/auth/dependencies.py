@@ -8,7 +8,7 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlmodel import Session, select
 
-from auth.jwt import decode_access_token
+from auth.jwt import decode_access_token, password_mark
 from auth.revocation import is_revoked
 from database import get_session
 from models.merchant_user import MerchantUser
@@ -33,6 +33,9 @@ def _get_optional_user(
         return None
     user = session.exec(select(User).where(User.user_id == user_id)).first()
     if not user or user.status != UserStatus.ACTIVE:
+        return None
+    # Tokens from before this check have no mark. They expire within a day.
+    if payload.get("pwd", password_mark(user.hashed_password)) != password_mark(user.hashed_password):
         return None
     return user
 

@@ -7,6 +7,7 @@ from sqlmodel import Session, func, or_, select
 from ai.intent_parser import content_words, normalize_word, tokenize
 from ai.synonyms import Term, alternatives
 from models.merchant import Merchant, Product
+from utils.numbers import clamp
 
 
 def product_dict(p: Product, merchant: Merchant) -> dict:
@@ -68,9 +69,9 @@ def search_products(
         .order_by(Product.id)
     )
     if max_price is not None:
-        query = query.where(Product.price_inr <= max_price)
+        query = query.where(Product.price_inr <= clamp(max_price))
     if delivery_sla is not None:
-        query = query.where(Product.delivery_sla_days_max <= delivery_sla)
+        query = query.where(Product.delivery_sla_days_max <= clamp(delivery_sla))
     if merchant_id:
         query = query.where(Product.merchant_id == merchant_id)
     if category:

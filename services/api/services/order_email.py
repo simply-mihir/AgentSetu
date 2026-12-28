@@ -88,6 +88,12 @@ def refund_changed(session: Session, txn: Transaction, refund: Refund, event: st
             f"Their reason: {refund.reason}" if refund.reason else "They gave no reason.",
             order,
         ], "Decide", "/merchant/orders")
+    elif event == "refund.failed":
+        _send(session, _managers(session, txn), f"Refund failed: {txn.product_name}", [
+            f"The payment provider could not refund {amount} for {txn.product_name}, so the buyer has not been paid.",
+            "You can try again on your orders page.",
+            order,
+        ], "Try again", "/merchant/orders")
     elif event == "refund.processed":
         _send(session, _buyer(session, txn), f"Refunded: {txn.product_name}", [
             f"{txn.merchant_name} refunded {amount} for {txn.product_name}.",
