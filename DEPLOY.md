@@ -37,7 +37,8 @@ python3 -c "import secrets; print(secrets.token_hex(64))"   # → ENCRYPTION_KEY
 | `BASE_URL` | `https://api.yourdomain.com` |
 | `SENTRY_DSN` | From sentry.io project settings |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | `1440` (24 h) or `480` (8 h) |
-| `REDIS_URL` | `redis://…` (optional, for distributed rate limiting) |
+| `REDIS_URL` | `redis://…` (optional, shares rate limits and signed-out tokens between processes) |
+| `FORWARDED_ALLOW_IPS` | `*` if the API is reachable only through your host's proxy. Without it, every visitor appears to come from the proxy and they share one rate limit |
 
 ---
 

@@ -909,7 +909,7 @@ Copy `services/api/.env.example` to `.env`. Everything is optional in demo mode.
 | `RAZORPAY_WEBHOOK_SECRET` | Verifies webhooks | Demo value |
 | `PAYMENT_CHECK_MINUTES` | How often to ask Razorpay about unpaid orders, in case a webhook was missed. `0` turns it off | `5` |
 | `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL` | Any OpenAI-compatible provider. Without a key, built-in rules parse requests | `gpt-4o-mini` |
-| `REDIS_URL` | Keeps signed-out tokens blocked across restarts and workers | — |
+| `REDIS_URL` | Shares rate limits and signed-out tokens between server processes. If it is unreachable, each process counts on its own | — |
 | `SENTRY_DSN` | Error tracking | — |
 | `LOG_FORMAT` | `text` or `json` | `text` |
 
