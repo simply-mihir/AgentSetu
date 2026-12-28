@@ -105,7 +105,7 @@ function ReceiptContent() {
       {refund && refunded && (
         <div className="neo-card p-6 text-sm space-y-1">
           <h2 className="font-semibold text-[var(--text-primary)]">{refunded.label}: {inr(refund.amount_inr)}</h2>
-          {refund.reason && <p className="text-[var(--text-secondary)]">Your reason: {refund.reason}</p>}
+          {refund.reason && <p className="text-[var(--text-secondary)]">Reason: {refund.reason}</p>}
           {refund.decision_note && <p className="text-[var(--text-secondary)]">Note: {refund.decision_note}</p>}
         </div>
       )}

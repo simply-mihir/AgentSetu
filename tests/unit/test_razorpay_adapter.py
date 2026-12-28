@@ -4,6 +4,7 @@ Replacing the adapter or its client with a mock hides changes in the SDK's
 method signatures, so these tests must keep using the real client.
 """
 import json
+import time
 
 import pytest
 import requests
@@ -40,6 +41,7 @@ def test_create_payment_link(calls):
     method, path, body, timeout = calls[0]
     assert (method, path, body["amount"], bool(timeout)) == ("POST", "payment_links", 12000, True)
     assert body["notify"] == {"sms": False, "email": False}
+    assert 23 * 3600 < body["expire_by"] - time.time() <= 24 * 3600
 
 
 def test_fetch_paid_link(calls):
