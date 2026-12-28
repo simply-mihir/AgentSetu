@@ -13,7 +13,8 @@ interface AuthContextType {
   isDemoMode: boolean
   /** Whether this device can still start a demo. */
   demoAvailable: boolean
-  login: (email: string, password: string) => Promise<void>
+  /** `code` is for accounts with two-step sign-in. The server asks for it with TWO_STEP_REQUIRED. */
+  login: (email: string, password: string, code?: string) => Promise<void>
   signup: (email: string, password: string, role: string, displayName?: string) => Promise<void>
   /** Creates a demo account and signs in. Throws if the server refuses. */
   startDemo: () => Promise<void>
@@ -92,8 +93,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSession(next)
   }, [])
 
-  const login = useCallback(async (email: string, password: string) => {
-    start(await authApi.login(email, password), email)
+  const login = useCallback(async (email: string, password: string, code?: string) => {
+    start(await authApi.login(email, password, code), email)
   }, [start])
 
   const signup = useCallback(async (email: string, password: string, role: string, displayName?: string) => {

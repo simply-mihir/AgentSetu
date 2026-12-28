@@ -85,6 +85,7 @@ The LLM **never** directly authorizes money movement. The deterministic policy e
 | **Orders** | Search, filter, CSV export, continue an unfinished order, order again, cancel. |
 | **Order emails** | Receipts, shipping and refund decisions for buyers, new orders and refund requests for stores. Sent to confirmed addresses only. |
 | **Delivery** | One address per order, asked for before paying and reused next time. Buyers see when it was sent and its tracking link. |
+| **Two-step sign-in** | Ask for a code from an authenticator app besides the password. Recovery codes help when the phone is lost. |
 | **Agent keys** | Give each AI agent its own key with a limit per order and per day. Revoke it at any time. |
 | **Receipts and refunds** | A receipt with its audit trail, and one refund request per paid order, for all or part of the amount. |
 
@@ -118,6 +119,7 @@ The LLM **never** directly authorizes money movement. The deterministic policy e
 | :--- | :--- |
 | **Paying stores** | See what each store is owed, make the transfer at your bank and enter its reference. The app keeps the books; it never moves this money itself. |
 | **Admins** | `python make_admin.py you@example.com` in `services/api` makes an account a platform admin. The API cannot. |
+| **Lost phones** | `python reset_two_step.py someone@example.com` turns off two-step sign-in for someone who also lost their recovery codes. |
 
 ### Engineering
 
@@ -599,6 +601,23 @@ erDiagram
         datetime settled_at
     }
 
+    TWO_STEP {
+        int id PK
+        string user_id FK
+        string secret
+        datetime enabled_at
+        int last_step
+        int failures
+        datetime locked_until
+        datetime created_at
+    }
+
+    RECOVERY_CODES {
+        int id PK
+        string user_id FK
+        string code_hash UK
+    }
+
     REVIEWS {
         int id PK
         string review_id UK
@@ -787,6 +806,8 @@ erDiagram
     TRANSACTIONS ||--o{ ORDER_LINES : "contains"
     TRANSACTIONS ||--o| ORDER_CHARGES : "adds up by"
     TRANSACTIONS ||--o{ TAX_DOCUMENTS : "invoiced by"
+    USERS ||--o| TWO_STEP : "protects sign-in with"
+    USERS ||--o{ RECOVERY_CODES : "keeps"
     USERS ||--o{ REVIEWS : "writes"
     USERS ||--o{ WISHLIST_ITEMS : "saves"
     MERCHANTS ||--o{ REVIEWS : "is reviewed in"
@@ -836,6 +857,8 @@ erDiagram
 | `idempotency_records` | Replay cache | `idempotency_key`, `response_body`, `status_code` | Expire after 24 h |
 | `deliveries` | Addresses and shipping | `status`, `carrier`, `tracking_number` | One per transaction. Merchants see the address once the order is paid |
 | `refunds` | Refund requests | `status`, `decided_by`, `provider_refund_id` | At most one per transaction |
+| `two_step` | Two-step sign-in of an account | `secret`, `enabled_at`, `last_step`, `locked_until` | The secret is encrypted. A code works once, and 10 wrong ones lock it for 15 minutes |
+| `recovery_codes` | Sign in once without the app | `code_hash` | Stored as hashes, deleted when used |
 | `email_tokens` | Password reset and confirmation links | `token_hash`, `purpose`, `expires_at`, `used_at` | Single use, stored as hashes |
 | `refresh_tokens` | Auth tokens | `token_hash`, `is_revoked`, `expires_at` | Long-lived, revocable |
 | `merchant_users` | Staff mapping | `merchant_id`, `user_id`, `role` | RBAC for merchant staff |
@@ -854,7 +877,7 @@ All paths except health start with `/v1`. The running API has full request and r
 | Method | Path | Auth | Description |
 | :--- | :--- | :---: | :--- |
 | `POST` | `/auth/signup` | No | Create a buyer or merchant account |
-| `POST` | `/auth/login` | No | Get access and refresh tokens |
+| `POST` | `/auth/login` | No | Get access and refresh tokens. `code` is needed with two-step sign-in |
 | `POST` | `/auth/demo` | No | Start a throwaway buyer session (demo mode only) |
 | `POST` | `/auth/refresh` | No | Swap a refresh token for new tokens |
 | `POST` | `/auth/logout` | Yes | Revoke this access token and all refresh tokens |
@@ -863,6 +886,9 @@ All paths except health start with `/v1`. The running API has full request and r
 | `POST` | `/auth/forgot-password`, `/auth/reset-password` | No | Email a link, then choose a new password with it |
 | `POST` | `/auth/verify-email`, `/auth/resend-verification` | No / Yes | Confirm your email address |
 | `POST` | `/auth/change-password` | Yes | Change password, sign out other devices and revoke agent keys |
+| `GET` | `/auth/two-step` | Yes | Whether two-step sign-in is on |
+| `POST` | `/auth/two-step/start`, `/confirm` | Yes | Set it up with your password, then with the first code |
+| `POST` | `/auth/two-step/recovery-codes`, `/disable` | Yes | Get new recovery codes, or turn it off, with password and code |
 | `GET` `POST` | `/agents/keys` | Yes | List agent keys, or create one after checking the password |
 | `DELETE` | `/agents/keys/{key_id}` | Yes | Revoke an agent key |
 | `GET` `PUT` | `/buyers/me/policy` | Yes | Read or update your spending limits |
@@ -1113,7 +1139,7 @@ Web app checks, from `apps/web`: `npx next typegen && npx tsc --noEmit`, `npm ru
 
 ### Browser tests
 
-Playwright signs up, shops, pays, ships, refunds and resets a password in a real browser. It starts its own API and web app with an empty database and simulated payments, and never uses the services in your `.env`.
+Playwright signs up, shops, pays, ships, refunds, resets a password and uses two-step sign-in in a real browser. It starts its own API and web app with an empty database and simulated payments, and never uses the services in your `.env`.
 
 ```bash
 cd services/api && source .venv/bin/activate && cd ../../apps/web
@@ -1167,7 +1193,7 @@ Copy `services/api/.env.example` to `.env`. Everything is optional in demo mode.
 | `APP_MODE` | `demo`, `sandbox` or `production` | `demo` |
 | `DATABASE_URL` | SQLite or PostgreSQL URL | `sqlite:///./agentsetu.db` |
 | `SECRET_KEY` | Signs tokens. Required outside demo mode | — |
-| `ENCRYPTION_KEY` | Encrypts bank account numbers. If it changes, stores have to enter them again | Derived from `SECRET_KEY` |
+| `ENCRYPTION_KEY` | Encrypts bank account numbers and two-step sign-in. If it changes, stores enter their account again, and people with two-step sign-in need a recovery code | Derived from `SECRET_KEY` |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | Access token lifetime | `1440` |
 | `BASE_URL` | Public address of the API | `http://localhost:8000` |
 | `FRONTEND_URL` | Where buyers return after paying | First CORS origin |

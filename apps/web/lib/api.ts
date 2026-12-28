@@ -671,9 +671,24 @@ export interface TokenResponse {
   display_name: string
 }
 
+export interface TwoStepStatus {
+  enabled: boolean
+  recovery_codes_left: number
+}
+
+export const twoStepApi = {
+  status: () => api.get<TwoStepStatus>('/auth/two-step').then(r => r.data),
+  start: (password: string) => api.post<{ secret: string; uri: string }>('/auth/two-step/start', { password }).then(r => r.data),
+  confirm: (code: string) =>
+    api.post<{ recovery_codes: string[] }>('/auth/two-step/confirm', { code }).then(r => r.data.recovery_codes),
+  renewCodes: (password: string, code: string) =>
+    api.post<{ recovery_codes: string[] }>('/auth/two-step/recovery-codes', { password, code }).then(r => r.data.recovery_codes),
+  disable: (password: string, code: string) => api.post('/auth/two-step/disable', { password, code }),
+}
+
 export const authApi = {
-  login: (email: string, password: string) =>
-    api.post<TokenResponse>('/auth/login', { email, password }).then(r => r.data),
+  login: (email: string, password: string, code = '') =>
+    api.post<TokenResponse>('/auth/login', { email, password, code }).then(r => r.data),
   signup: (data: { email: string; password: string; role: string; display_name: string }) =>
     api.post<TokenResponse>('/auth/signup', data).then(r => r.data),
   demo: () => api.post<TokenResponse>('/auth/demo').then(r => r.data),

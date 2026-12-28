@@ -27,6 +27,7 @@ from models.refund import Refund, RefundStatus
 from models.review import Review, WishlistItem
 from models.transaction import Transaction
 from models.transaction import TransactionState as S
+from models.two_step import RecoveryCode, TwoStep
 from models.user import BuyerProfile, User, UserRole, UserStatus
 from services import tax
 from services.lines import quantity_of
@@ -88,7 +89,7 @@ def delete_account(session: Session, user: User, unknown_password: str) -> None:
     tax.forget_recipients(session, own_orders, DELETED_NAME)
     own_keys = select(AgentKey.key_id).where(AgentKey.user_id == user_id)
     run_update(session, delete(AgentOrder).where(AgentOrder.key_id.in_(own_keys)))
-    for table in (AgentKey, BasketItem, WishlistItem, RefreshToken, EmailToken, IdempotencyRecord):
+    for table in (AgentKey, BasketItem, WishlistItem, RefreshToken, EmailToken, TwoStep, RecoveryCode, IdempotencyRecord):
         run_update(session, delete(table).where(table.user_id == user_id))
 
     queue_email(session, user.email, "Your AgentSetu account was deleted", [

@@ -19,12 +19,14 @@ from routes import (
     tax,
     team,
     transactions,
+    two_step,
     webhooks,
     wishlist,
 )
 
 api_router = APIRouter()
 api_router.include_router(auth.router, prefix="/auth", tags=["Auth"])
+api_router.include_router(two_step.router, prefix="/auth/two-step", tags=["Auth"])
 api_router.include_router(merchants.router, prefix="/merchants", tags=["Merchants"])
 api_router.include_router(pricing.router, prefix="/merchants", tags=["Merchants"])
 api_router.include_router(tax.router, prefix="/merchants", tags=["Merchants"])

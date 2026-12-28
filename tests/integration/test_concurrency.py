@@ -9,6 +9,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
+from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
@@ -29,8 +30,22 @@ from models.tax import StoreTax, TaxDocument
 from models.transaction import Transaction, TransactionState
 from models.user import BuyerProfile, User, UserRole
 from payments.razorpay_adapter import PaymentStatus, RefundResult, razorpay_adapter
-from routes.merchants import MerchantImportRequest, ProductInput, import_merchant, save_product
-from services import account, basket, payouts, purchase, reviews, settlement, team
+from routes.merchants import (
+    MerchantImportRequest,
+    ProductInput,
+    import_merchant,
+    save_product,
+)
+from services import (
+    account,
+    basket,
+    payouts,
+    purchase,
+    reviews,
+    settlement,
+    team,
+    two_step,
+)
 from services.access import load_transaction
 from utils.crypto import encrypt
 from utils.time import utc_now
@@ -313,3 +328,18 @@ def test_reviews_at_the_same_moment_all_count(db):
     with Session(db) as s:
         rating = s.exec(select(ProductRating)).one()
         assert (rating.review_count, rating.average) == (5, 3.0)
+
+
+def test_a_sign_in_code_works_once_at_the_same_moment(db, monkeypatch):
+    monkeypatch.setattr(two_step, "time", SimpleNamespace(time=lambda: 1_900_000_000))
+    with Session(db) as s:
+        user = s.exec(select(User).where(User.user_id == "buyer")).one()
+        secret = two_step.start(s, user)["secret"]
+        code = two_step.totp(secret, 1_900_000_000 // 30)
+        recovery = two_step.confirm(s, user, two_step.totp(secret, 1_900_000_000 // 30 - 1))[0]
+
+    def sign_in(typed):
+        return lambda s, u: two_step.check_sign_in(s, u, typed) or s.commit() or "in"
+
+    for typed in (code, recovery):
+        assert sorted(together(db, "buyer", [sign_in(typed)] * 5)) == ["INVALID_CODE"] * 4 + ["in"]
