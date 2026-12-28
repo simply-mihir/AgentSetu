@@ -35,6 +35,8 @@ python3 -c "import secrets; print(secrets.token_hex(64))"   # → ENCRYPTION_KEY
 | `OPENAI_MODEL` | `gpt-4o-mini` (or `gpt-4o`) |
 | `CORS_ORIGINS` | `https://yourdomain.com,https://www.yourdomain.com` |
 | `BASE_URL` | `https://api.yourdomain.com` |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` | From your email provider (optional, needed for password reset) |
+| `EMAIL_FROM` | `AgentSetu <no-reply@yourdomain.com>`, an address your provider has verified |
 | `SENTRY_DSN` | From sentry.io project settings |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | `1440` (24 h) or `480` (8 h) |
 | `REDIS_URL` | `redis://…` (optional, shares rate limits and signed-out tokens between processes) |

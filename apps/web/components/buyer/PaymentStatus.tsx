@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { motion } from 'framer-motion'
 import toast from 'react-hot-toast'
 import { ArrowRight, CheckCircle2, ExternalLink, Lock, RefreshCw } from 'lucide-react'
+import AddressDialog from '@/components/orders/AddressDialog'
 import { extractErrorMessage, paymentsApi, transactionsApi, type TransactionDetail } from '@/lib/api'
 import { UNPAID_STATES, inr, orderState } from '@/lib/orders'
 
@@ -20,6 +21,7 @@ const POLL_MS = 4000
 export default function PaymentStatus({ transactionId, onSettled }: Props) {
   const [order, setOrder] = useState<TransactionDetail | null>(null)
   const [busy, setBusy] = useState(false)
+  const [editing, setEditing] = useState(false)
   const settled = useRef(false)
   const notify = useRef(onSettled)
   useEffect(() => { notify.current = onSettled }, [onSettled])
@@ -87,6 +89,22 @@ export default function PaymentStatus({ transactionId, onSettled }: Props) {
         </p>
       </div>
 
+      {(open || paid) && order.delivery?.address && (
+        <p className="text-sm text-[var(--text-secondary)] mb-4">
+          Deliver to {order.delivery.address.recipient_name}, {order.delivery.address.line1}, {order.delivery.address.city}{' '}
+          {order.delivery.address.postal_code}.{' '}
+          {order.delivery.status === 'PENDING' && (
+            <button onClick={() => setEditing(true)} className="text-[var(--accent)] font-medium">Change</button>
+          )}
+        </p>
+      )}
+      {editing && (
+        <AddressDialog
+          transactionId={transactionId} initial={order.delivery?.address}
+          onClose={() => setEditing(false)}
+          onSaved={() => { setEditing(false); load().catch(() => {}) }}
+        />
+      )}
       {paid && (
         <Link href={`/buyer/receipt?txn=${transactionId}`} className="btn-primary w-full mb-3">
           View receipt <ArrowRight size={14} />

@@ -20,6 +20,8 @@ interface AuthContextType {
   logout: () => Promise<void>
   updateName: (displayName: string) => Promise<void>
   changePassword: (current: string, next: string) => Promise<void>
+  /** Sets a new password with an emailed link. Every device is signed out, this one too. */
+  resetPassword: (token: string, next: string) => Promise<void>
 }
 
 const AuthContext = createContext<AuthContextType | null>(null)
@@ -31,7 +33,7 @@ export function useAuth(): AuthContextType {
 }
 
 const DEMO_USED_KEY = 'agentsetu_demo_used'
-const PUBLIC_ROUTES = ['/', '/auth']
+const PUBLIC_ROUTES = ['/', '/auth', '/auth/forgot', '/auth/reset', '/auth/verify']
 
 function demoUnused(): boolean {
   try { return typeof window === 'undefined' || !localStorage.getItem(DEMO_USED_KEY) } catch { return true }
@@ -125,6 +127,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     start(await authApi.changePassword(current, next), loadSession()?.user.email || '')
   }, [start])
 
+  const resetPassword = useCallback(async (token: string, next: string) => {
+    await authApi.resetPassword(token, next)
+    clearSession()
+    setSession(null)
+  }, [])
+
   return (
     <AuthContext.Provider value={{
       user: session?.user ?? null,
@@ -132,7 +140,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isAuthenticated: !!session,
       isDemoMode: !!session?.demo,
       demoAvailable,
-      login, signup, startDemo, logout, updateName, changePassword,
+      login, signup, startDemo, logout, updateName, changePassword, resetPassword,
     }}>
       {children}
     </AuthContext.Provider>

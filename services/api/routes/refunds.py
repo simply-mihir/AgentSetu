@@ -17,19 +17,24 @@ router = APIRouter()
 class RefundRequest(BaseModel):
     transaction_id: str
     reason: str = Field(default="", max_length=500)
+    amount_inr: int | None = Field(default=None, gt=0, description="Leave out to ask for everything that was paid")
 
 
 class RefundDecision(BaseModel):
     note: str = Field(default="", max_length=500)
 
 
-@router.post("/", summary="Request a full refund for a paid order")
+class RefundApproval(RefundDecision):
+    amount_inr: int | None = Field(default=None, gt=0, description="Leave out to pay what the buyer asked for")
+
+
+@router.post("/", summary="Request a refund for a paid order, in full or in part")
 def request_refund(
     body: RefundRequest,
     session: Session = Depends(get_session),
     user: User = Depends(get_current_user),
 ):
-    return settlement.request_refund(session, user, body.transaction_id, body.reason)
+    return settlement.request_refund(session, user, body.transaction_id, body.reason, body.amount_inr)
 
 
 @router.get("/", summary="List refunds for your orders or your stores")
@@ -55,19 +60,20 @@ def list_refunds(
     if merchant_id:
         query = query.where(Refund.merchant_id == merchant_id)
     return {"refunds": [
-        {**settlement.refund_dict(r), "product_name": t.product_name, "merchant_name": t.merchant_name}
+        {**settlement.refund_dict(r), "product_name": t.product_name, "merchant_name": t.merchant_name,
+         "order_amount_inr": t.amount_inr}
         for r, t in session.exec(query).all()
     ]}
 
 
-@router.post("/{refund_id}/approve", summary="Merchant approves and pays a refund")
+@router.post("/{refund_id}/approve", summary="Merchant pays a refund, in full or in part")
 def approve_refund(
     refund_id: str,
-    body: RefundDecision,
+    body: RefundApproval,
     session: Session = Depends(get_session),
     user: User = Depends(get_current_user),
 ):
-    return settlement.decide_refund(session, user, refund_id, accept=True, note=body.note)
+    return settlement.decide_refund(session, user, refund_id, accept=True, note=body.note, amount_inr=body.amount_inr)
 
 
 @router.post("/{refund_id}/reject", summary="Merchant declines a refund")

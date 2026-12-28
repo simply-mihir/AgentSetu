@@ -80,7 +80,9 @@ The LLM **never** directly authorizes money movement. The deterministic policy e
 | **Spending rules** | Automatic limit, approval limit, daily limit, blocked merchants and blocked categories, all editable in Settings. |
 | **Approval** | Orders above the automatic limit wait for the buyer. Changing the product, price or quantity cancels the approval. |
 | **Orders** | Search, filter, CSV export, continue an unfinished order, order again, cancel. |
-| **Receipts and refunds** | A receipt with its audit trail, and one full refund request per paid order. |
+| **Order emails** | Receipts, shipping and refund decisions for buyers, new orders and refund requests for stores. Sent to confirmed addresses only. |
+| **Delivery** | One address per order, asked for before paying and reused next time. Buyers see when it was sent and its tracking link. |
+| **Receipts and refunds** | A receipt with its audit trail, and one refund request per paid order, for all or part of the amount. |
 
 ### For merchants
 
@@ -88,7 +90,8 @@ The LLM **never** directly authorizes money movement. The deterministic policy e
 | :--- | :--- |
 | **Catalog** | Import JSON, or add, edit, hide and remove single products. Bad rows are listed; good rows are saved. |
 | **Store controls** | Edit store details, pause and reopen the store, set agent limits and restricted categories. |
-| **Refund decisions** | Decide each refund, or let refunds inside the return period go through automatically. |
+| **Shipping** | See the address of a paid order, mark it as sent with tracking details, then as delivered. |
+| **Refund decisions** | Decide each refund, pay less than the buyer asked for, or let refunds inside the return period go through automatically. |
 | **Dashboard** | Revenue per day, best sellers, net revenue after refunds, and a visibility score with tips. |
 
 ### For AI agents
@@ -96,7 +99,7 @@ The LLM **never** directly authorizes money movement. The deterministic policy e
 | Feature | Description |
 | :--- | :--- |
 | **ARM manifest** | Public JSON per merchant: products, prices, stock and policies. |
-| **MCP** | 13 tools over JSON-RPC 2.0 at `POST /v1/mcp`, behind the same policy checks as the web app. |
+| **MCP** | 14 tools over JSON-RPC 2.0 at `POST /v1/mcp`, behind the same policy checks as the web app. |
 
 ### Engineering
 
@@ -322,6 +325,7 @@ stateDiagram-v2
     PAYMENT_FAILED --> RECOVERY_PROPOSED : Recovery flow starts
     PAYMENT_UNKNOWN --> PAYMENT_SUCCESS : Resolved via webhook
     PAYMENT_UNKNOWN --> PAYMENT_FAILED : Resolved as failed
+    PAYMENT_UNKNOWN --> PAYMENT_LINK_CREATED : Link is still open
     PAYMENT_UNKNOWN --> RECOVERY_PROPOSED : Unresolvable
 
     RECEIPT_ISSUED --> [*] : Terminal
@@ -619,7 +623,9 @@ erDiagram
 | `audit_events` | Append-only log | `event_type`, `decision`, `reason_codes` | Never updated after insert |
 | `webhook_events` | Provider events | `signature_valid`, `processing_status` | Unique on `provider + provider_event_id` |
 | `idempotency_records` | Replay cache | `idempotency_key`, `response_body`, `status_code` | Expire after 24 h |
+| `deliveries` | Addresses and shipping | `status`, `carrier`, `tracking_number` | One per transaction. Merchants see the address once the order is paid |
 | `refunds` | Refund requests | `status`, `decided_by`, `provider_refund_id` | At most one per transaction |
+| `email_tokens` | Password reset and confirmation links | `token_hash`, `purpose`, `expires_at`, `used_at` | Single use, stored as hashes |
 | `refresh_tokens` | Auth tokens | `token_hash`, `is_revoked`, `expires_at` | Long-lived, revocable |
 | `merchant_users` | Staff mapping | `merchant_id`, `user_id`, `role` | RBAC for merchant staff |
 
@@ -639,6 +645,8 @@ All paths except health start with `/v1`. The running API has full request and r
 | `POST` | `/auth/refresh` | No | Swap a refresh token for new tokens |
 | `POST` | `/auth/logout` | Yes | Revoke this access token and all refresh tokens |
 | `GET` `PATCH` | `/auth/me` | Yes | Read or update your profile |
+| `POST` | `/auth/forgot-password`, `/auth/reset-password` | No | Email a link, then choose a new password with it |
+| `POST` | `/auth/verify-email`, `/auth/resend-verification` | No / Yes | Confirm your email address |
 | `POST` | `/auth/change-password` | Yes | Change password and sign out other devices |
 | `GET` `PUT` | `/buyers/me/policy` | Yes | Read or update your spending limits |
 
@@ -676,6 +684,11 @@ All paths except health start with `/v1`. The running API has full request and r
 | `POST` | `/payments/cancel/{id}` | Yes | Cancel an unpaid order |
 | `GET` | `/payments/receipt/{id}` | Yes | Machine-readable receipt |
 | `POST` | `/payments/simulate/{id}` | Yes | Choose the outcome of a simulated payment (demo only) |
+| `GET` | `/delivery/address` | Yes | The address of your latest order |
+| `GET` | `/delivery/{id}` | Yes | Delivery status of an order |
+| `PUT` | `/delivery/{id}/address` | Buyer | Set the address, until the order is sent |
+| `POST` | `/delivery/{id}/ship` | Store | Mark as sent, or correct the tracking details |
+| `POST` | `/delivery/{id}/delivered` | Yes | Confirm that an order arrived |
 | `POST` `GET` | `/refunds/` | Yes | Request or list refunds |
 | `POST` | `/refunds/{id}/approve`, `/refunds/{id}/reject` | Manager | Decide a refund |
 
@@ -855,6 +868,16 @@ CONCURRENCY_DATABASE_URL=postgresql://user:pass@localhost:5432/scratch pytest ..
 
 Web app checks, from `apps/web`: `npx next typegen && npx tsc --noEmit`, `npm run lint`, `npm run build`.
 
+### Browser tests
+
+Playwright signs up, shops, pays, ships, refunds and resets a password in a real browser. It starts its own API and web app with an empty database and simulated payments, and never uses the services in your `.env`.
+
+```bash
+cd services/api && source .venv/bin/activate && cd ../../apps/web
+npx playwright install chromium   # once, or set PLAYWRIGHT_CHANNEL=chrome to use your own Chrome
+npm run test:browser
+```
+
 ---
 
 ## 11. Project Structure
@@ -912,6 +935,9 @@ Copy `services/api/.env.example` to `.env`. Everything is optional in demo mode.
 | `REDIS_URL` | Shares rate limits and signed-out tokens between server processes. If it is unreachable, each process counts on its own | — |
 | `SENTRY_DSN` | Error tracking | — |
 | `LOG_FORMAT` | `text` or `json` | `text` |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` | Any email provider with SMTP. Without them the app sends no email and hides "Forgot password?" | Port `587` |
+| `EMAIL_FROM` | Sender, such as `AgentSetu <orders@example.com>`. Your provider must allow it | `SMTP_USERNAME` |
+| `EMAIL_FILE_DIR` | Development only: save emails in this folder instead of sending them | — |
 
 The web app reads `NEXT_PUBLIC_API_URL` when it is built (default `http://localhost:8000`).
 

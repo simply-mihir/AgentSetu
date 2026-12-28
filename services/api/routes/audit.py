@@ -16,6 +16,7 @@ from models.transaction import Transaction
 from models.user import User, UserRole
 from services.access import merchant_ids_for
 from services.purchase import load_json
+from utils.numbers import MAX_NUMBER
 from utils.time import iso_utc
 
 router = APIRouter()
@@ -78,7 +79,7 @@ def get_audit_timeline(
 @router.get("/", summary="List recent audit events")
 def list_audit_events(
     limit: int = Query(50, ge=1, le=200),
-    offset: int = Query(0, ge=0),
+    offset: int = Query(0, ge=0, le=MAX_NUMBER),
     event_type: str | None = Query(None, max_length=60),
     decision: str | None = Query(None, max_length=30),
     session: Session = Depends(get_session),

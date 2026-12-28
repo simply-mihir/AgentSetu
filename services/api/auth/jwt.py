@@ -5,6 +5,7 @@ Uses PyJWT with HS256. Never expose the secret_key.
 L8: Added refresh token helpers — generate raw token, hash for storage.
 """
 import hashlib
+import hmac
 import secrets
 from datetime import timedelta
 
@@ -16,6 +17,11 @@ from utils.time import utc_now
 ALGORITHM = "HS256"
 REFRESH_TOKEN_BYTES = 32  # 256-bit random token
 REFRESH_TOKEN_EXPIRY_DAYS = 7
+
+
+def password_mark(hashed_password: str) -> str:
+    """Goes into each token. It changes with the password, so older tokens stop working in every server process."""
+    return hmac.new(settings.effective_secret_key.encode(), hashed_password.encode(), hashlib.sha256).hexdigest()[:16]
 
 
 def create_access_token(subject: str, role: str, extra: dict = None) -> str:
