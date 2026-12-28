@@ -65,7 +65,16 @@ if settings.sentry_dsn:
         sentry_sdk.init(
             dsn=settings.sentry_dsn,
             environment=settings.environment,
-            send_default_pii=False,
+            # Everything not named here is collected by default, so new versions need a look at this list.
+            data_collection={
+                "user_info": False,
+                "cookies": {"mode": "off"},
+                "http_headers": {"request": {"mode": "allowlist", "terms": ["content-type", "content-length", "user-agent"]}},
+                "http_bodies": [],
+                "gen_ai": {"inputs": False, "outputs": False},
+                "database_query_data": False,
+                "stack_frame_variables": False,  # they hold addresses and passwords
+            },
             traces_sample_rate=0.1 if settings.is_production else 1.0,
             integrations=[FastApiIntegration(), SqlalchemyIntegration()],
         )

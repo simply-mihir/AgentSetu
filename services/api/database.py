@@ -20,6 +20,7 @@ _connect_args: dict = {}
 _engine_kwargs: dict = {
     "echo": False,
     "pool_pre_ping": True,
+    "hide_parameters": True,  # error messages go to the logs and to Sentry
 }
 
 if settings.is_sqlite:
