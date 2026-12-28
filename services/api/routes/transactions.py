@@ -14,12 +14,15 @@ from sqlmodel import Session, func, or_, select
 
 from auth.dependencies import get_current_user
 from database import get_session
+from models.delivery import Delivery
 from models.refund import Refund
 from models.transaction import Transaction, TransactionState
 from models.user import User, UserRole
 from services import purchase
 from services.access import load_transaction, merchant_ids_for
+from services.delivery import delivery_for
 from services.settlement import refund_dict
+from utils.numbers import MAX_NUMBER
 from utils.rate_limit import limiter
 
 router = APIRouter()
@@ -160,7 +163,8 @@ def get_transaction(
 ):
     txn = load_transaction(session, user, transaction_id)
     refund = session.exec(select(Refund).where(Refund.transaction_id == transaction_id)).first()
-    return {**purchase.transaction_detail(txn), "refund": refund_dict(refund) if refund else None}
+    return {**purchase.transaction_detail(txn), "refund": refund_dict(refund) if refund else None,
+            "delivery": delivery_for(session, user, txn)}
 
 
 @router.get("/", summary="List transactions, newest first")
@@ -171,7 +175,7 @@ def list_transactions(
     merchant_id: str | None = None,
     q: str | None = Query(None, max_length=100),
     limit: int = Query(50, ge=1, le=200),
-    offset: int = Query(0, ge=0),
+    offset: int = Query(0, ge=0, le=MAX_NUMBER),
     session: Session = Depends(get_session),
     user: User = Depends(get_current_user),
 ):
@@ -182,8 +186,15 @@ def list_transactions(
     txns = session.exec(
         query.order_by(Transaction.created_at.desc(), Transaction.id.desc()).offset(offset).limit(limit)
     ).all()
-    refunds = dict(session.exec(
-        select(Refund.transaction_id, Refund.status)
-        .where(Refund.transaction_id.in_([t.transaction_id for t in txns]))
-    ).all())
-    return [{**purchase.transaction_summary(t), "refund_status": refunds.get(t.transaction_id)} for t in txns]
+    refunds, deliveries = (
+        {row.transaction_id: row for row in session.exec(
+            select(table).where(table.transaction_id.in_([t.transaction_id for t in txns]))
+        ).all()}
+        for table in (Refund, Delivery)
+    )
+    return [{
+        **purchase.transaction_summary(t),
+        "refund_status": getattr(refunds.get(t.transaction_id), "status", None),
+        "refund_amount_inr": getattr(refunds.get(t.transaction_id), "amount_inr", None),
+        "delivery_status": getattr(deliveries.get(t.transaction_id), "status", None),
+    } for t in txns]

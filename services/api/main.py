@@ -272,9 +272,77 @@ app.add_exception_handler(StarletteHTTPException, _http_exception_handler)  # ty
 app.add_exception_handler(RequestValidationError, _validation_exception_handler)  # type: ignore[arg-type]
 
 
+# ── Request bodies ───────────────────────────────────────────────────────────
+MAX_BODY_BYTES = 1_048_576
+
+
+def _unstorable(value: object) -> bool:
+    """True if parsed JSON holds text no database column can store: a NUL, or half of an emoji."""
+    waiting = [value]
+    while waiting:
+        item = waiting.pop()
+        if isinstance(item, str):
+            if re.search("[\x00\ud800-\udfff]", item):
+                return True
+        elif isinstance(item, dict):
+            waiting += [*item.keys(), *item.values()]
+        elif isinstance(item, list):
+            waiting += item
+    return False
+
+
+class RequestGuard:
+    """
+    Reads the whole body before anything else does. It refuses one that is too
+    large, also when no Content-Length announced it, and text that cannot be stored.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        request, body, more = Request(scope), bytearray(), True
+        while more:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                async def gone(message=message):
+                    return message
+                return await self.app(scope, gone, send)
+            body += message.get("body", b"")
+            more = message.get("more_body", False)
+            if len(body) > MAX_BODY_BYTES:
+                response = _error_response(request, 413, "PAYLOAD_TOO_LARGE", "Request body exceeds 1 MB limit.")
+                return await response(scope, receive, send)
+
+        bad = "\x00" in scope["path"] or b"%00" in scope["query_string"]
+        if re.search(rb"\\u(0000|d[89a-f])", body, re.I):  # rare, so other bodies are not parsed twice
+            try:
+                bad = bad or _unstorable(json.loads(body))
+            except (ValueError, RecursionError):
+                pass  # not JSON: the route says so
+        if bad:
+            response = _error_response(request, 422, "VALIDATION_ERROR", "The text contains characters that cannot be used.")
+            return await response(scope, receive, send)
+
+        replayed = False
+
+        async def replay():
+            nonlocal replayed
+            if replayed:
+                return await receive()
+            replayed = True
+            return {"type": "http.request", "body": bytes(body), "more_body": False}
+
+        await self.app(scope, replay, send)
+
+
+app.add_middleware(RequestGuard)  # added first, so its answers still get the headers below
+
+
 # ── Request ID + Security Headers + Logging middleware ────────────────────────
 _access_logger = logging.getLogger("agentsetu.access")
-MAX_BODY_BYTES = 1_048_576
 
 
 @app.middleware("http")
@@ -348,6 +416,7 @@ async def health():
         "mode": settings.app_mode,
         "payments": "simulated" if settings.payments_simulated else "razorpay",
         "demo_login": settings.is_demo,
+        "email": settings.email_configured,
     }
 
 

@@ -7,7 +7,8 @@ import { Mail, Lock, User, ArrowRight, Loader2, AlertCircle, ShieldCheck } from 
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
 import { useAuth } from '@/lib/auth'
-import { extractErrorMessage } from '@/lib/api'
+import { extractErrorMessage, healthApi } from '@/lib/api'
+import { PASSWORD_RULES } from '@/lib/password'
 import { homeFor, safeRedirect } from '@/lib/session'
 import AmbientBackground from '@/components/ui/AmbientBackground'
 
@@ -36,17 +37,17 @@ function AuthForm() {
   const [role, setRole] = useState(redirect?.startsWith('/merchant') ? 'MERCHANT_OWNER' : 'BUYER')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [canReset, setCanReset] = useState(false)
 
   // Runs after signing in here, or when already signed in. Demo users may stay to sign up.
   useEffect(() => {
     if (user && !isDemoMode) router.replace(safeRedirect(redirect) || homeFor(user.role))
   }, [user, isDemoMode, redirect, router])
 
-  const passwordRules = [
-    { label: '8 characters', ok: password.length >= 8 },
-    { label: 'an uppercase letter', ok: /[A-Z]/.test(password) },
-    { label: 'a number', ok: /\d/.test(password) },
-  ]
+  // Without email settings the server cannot send a reset link.
+  useEffect(() => { healthApi.get().then(health => setCanReset(health.email)).catch(() => {}) }, [])
+
+  const passwordRules = PASSWORD_RULES.map(rule => ({ label: rule.label, ok: rule.test(password) }))
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -222,6 +223,11 @@ function AuthForm() {
                   autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                 />
               </div>
+              {mode === 'login' && canReset && (
+                <Link href="/auth/forgot" className="text-xs text-[var(--text-muted)] hover:text-[var(--accent)] mt-1.5 inline-block">
+                  Forgot password?
+                </Link>
+              )}
               {mode === 'signup' && (
                 <p className="flex flex-wrap gap-x-3 text-[11px] mt-1.5 text-[var(--text-muted)]">
                   {passwordRules.map(rule => (

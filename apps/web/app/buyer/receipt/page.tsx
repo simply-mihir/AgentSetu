@@ -7,10 +7,11 @@ import { format } from 'date-fns'
 import { CheckCircle2, Printer, RotateCcw, ShieldCheck } from 'lucide-react'
 import AppShell from '@/components/ui/AppShell'
 import EventTimeline from '@/components/audit/EventTimeline'
+import DeliveryCard from '@/components/orders/DeliveryCard'
 import RefundDialog from '@/components/orders/RefundDialog'
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews'
-import { extractErrorMessage, paymentsApi, type AuditEvent, type Refund } from '@/lib/api'
-import { REFUND_STATES, deliveryText, inr, orderState, returnText } from '@/lib/orders'
+import { extractErrorMessage, paymentsApi, type AuditEvent, type Delivery, type Refund } from '@/lib/api'
+import { deliveryText, fullyRefunded, inr, orderState, refundState, returnText } from '@/lib/orders'
 import { useAuth } from '@/lib/auth'
 
 interface ReceiptData {
@@ -32,6 +33,7 @@ interface ReceiptData {
   }
   receipt_hash: string
   refund: Refund | null
+  delivery: Delivery | null
   audit_trail: AuditEvent[]
 }
 
@@ -55,11 +57,12 @@ function ReceiptContent() {
   if (error) return <ErrorState message={error} onRetry={() => { setError(null); load() }} />
   if (!data) return <LoadingState message="Loading receipt…" />
 
-  const { receipt, receipt_hash, refund, audit_trail } = data
+  const { receipt, receipt_hash, refund, delivery, audit_trail } = data
   const item = receipt.line_items[0]
   const paid = receipt.state === 'RECEIPT_ISSUED'
   const status = orderState(receipt.state)
   const isBuyer = receipt.buyer.buyer_id === user?.user_id
+  const refunded = refund && refundState(refund.status, refund.amount_inr, receipt.total_amount_inr)
   const canRefund = paid && isBuyer && (!refund || refund.status === 'FAILED')
 
   const rows = [
@@ -67,7 +70,7 @@ function ReceiptContent() {
     ['Merchant', receipt.merchant.name],
     ['Product', item?.name],
     ['Quantity', item && `${item.quantity} × ${inr(item.unit_price_inr)}`],
-    ['Delivery', item?.delivery_sla_days && deliveryText(...item.delivery_sla_days)],
+    ['Expected delivery', item?.delivery_sla_days && deliveryText(...item.delivery_sla_days)],
     ['Returns', item?.return_policy && returnText(item.return_policy)],
     ['Authorized by', receipt.approval.approval_id ? `Your approval (${receipt.approval.approval_id})` : 'Automatic, within limits'],
     ['Payment ID', receipt.payment.payment_id || receipt.payment.payment_link_id],
@@ -81,7 +84,7 @@ function ReceiptContent() {
         <div className="text-3xl font-extrabold text-[var(--text-primary)]">{inr(receipt.total_amount_inr)}</div>
         <div className="flex justify-center gap-2 mt-3 flex-wrap">
           <span className={status.chip}>{status.label}</span>
-          {refund && <span className={REFUND_STATES[refund.status].chip}>{REFUND_STATES[refund.status].label}</span>}
+          {refunded && <span className={refunded.chip}>{refunded.label}</span>}
         </div>
         <p className="text-[var(--text-muted)] text-xs font-mono mt-3 break-all">{receipt.transaction_id}</p>
       </div>
@@ -95,9 +98,13 @@ function ReceiptContent() {
         ))}
       </dl>
 
-      {refund && (
+      {paid && (delivery || !fullyRefunded(refund?.status, refund?.amount_inr, receipt.total_amount_inr)) && (
+        <DeliveryCard transactionId={receipt.transaction_id} delivery={delivery} isBuyer={isBuyer} onChange={load} />
+      )}
+
+      {refund && refunded && (
         <div className="neo-card p-6 text-sm space-y-1">
-          <h2 className="font-semibold text-[var(--text-primary)]">{REFUND_STATES[refund.status].label}: {inr(refund.amount_inr)}</h2>
+          <h2 className="font-semibold text-[var(--text-primary)]">{refunded.label}: {inr(refund.amount_inr)}</h2>
           {refund.reason && <p className="text-[var(--text-secondary)]">Your reason: {refund.reason}</p>}
           {refund.decision_note && <p className="text-[var(--text-secondary)]">Note: {refund.decision_note}</p>}
         </div>
