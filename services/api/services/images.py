@@ -9,11 +9,11 @@ from database import run_update
 from errors import APIError, ErrorCode
 from models.image import Image
 from models.merchant import Merchant, Product
+from utils.pictures import PATH
 from utils.time import utc_now
 
 MAX_IMAGES = 2000  # per store
 UNUSED_AFTER = timedelta(days=1)  # until then, the form it was uploaded in may still be open
-_PATH = "/v1/images/"
 
 
 def _content_type(data: bytes) -> str:
@@ -37,7 +37,7 @@ def save(session: Session, merchant: Merchant, data: bytes) -> str:
     image = Image(merchant_id=merchant.merchant_id, content_type=content_type, data=data)
     session.add(image)
     session.commit()
-    return f"{settings.base_url.rstrip('/')}{_PATH}{image.image_id}"
+    return f"{settings.base_url.rstrip('/')}{PATH}{image.image_id}"
 
 
 def _delete_unused(session: Session, merchant: Merchant) -> None:
@@ -47,7 +47,7 @@ def _delete_unused(session: Session, merchant: Merchant) -> None:
     if not old:
         return
     links = session.exec(select(Product.image_url).where(
-        Product.merchant_id == merchant.merchant_id, col(Product.image_url).contains(_PATH))).all()
+        Product.merchant_id == merchant.merchant_id, col(Product.image_url).contains(PATH))).all()
     used = {link.rsplit("/", 1)[-1] for link in (*links, merchant.logo_url)}
     if unused := old - used:
         run_update(session, delete(Image).where(col(Image.image_id).in_(unused)))

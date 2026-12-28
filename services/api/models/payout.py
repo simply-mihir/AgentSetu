@@ -22,6 +22,15 @@ class PayoutAccount(SQLModel, table=True):
     updated_at: NaiveDatetime = Field(default_factory=utc_now)
 
 
+class OrderFee(SQLModel, table=True):
+    """The platform's share of an order, as it was when the buyer paid. Orders without a row are free of it."""
+    __tablename__ = "order_fees"
+
+    id: int | None = Field(default=None, primary_key=True)
+    transaction_id: str = Field(foreign_key="transactions.transaction_id", unique=True)
+    rate_bp: int  # hundredths of a percent, of what is left after refunds
+
+
 class PayoutStatus:
     PENDING = "PENDING"      # reserved; the transfer is being made
     PAID = "PAID"
@@ -43,6 +52,6 @@ class Payout(SQLModel, table=True):
     status: str = PayoutStatus.PENDING
     destination: str  # without the full account number
     reference: str = ""  # the bank's number for the transfer (UTR)
-    created_by: str
+    created_by: str  # a user, or "agentsetu" for an automatic payout
     created_at: NaiveDatetime = Field(default_factory=utc_now)
     settled_at: NaiveDatetime | None = None

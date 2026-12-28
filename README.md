@@ -102,7 +102,7 @@ The LLM **never** directly authorizes money movement. The deterministic policy e
 | **Pictures** | Upload product pictures and a logo from your device, or link to them. Photos are made smaller first. |
 | **Stock emails** | Get an email when a product runs low or sells out. Choose the number, or turn it off. |
 | **Closing** | Close a store for good once every order, return and payout is settled. Orders and invoices are kept. |
-| **Payouts** | See what you are owed and give a bank account. Money is ready some days after you send an order, less refunds. |
+| **Payouts** | Give a bank account and get paid some days after you send an order, less refunds and the platform's fee. |
 | **Shipping** | See the address of a paid order, mark it as sent with tracking details, then as delivered. |
 | **Team** | Invite people with a single-use link, as a manager or for orders only. The owner changes roles, removes people and can hand the store over. |
 | **Refund decisions** | Decide each refund, pay less than the buyer asked for, or let refunds inside the return period, counted from delivery, go through automatically. Unsent items go back into stock. |
@@ -120,7 +120,8 @@ The LLM **never** directly authorizes money movement. The deterministic policy e
 
 | Feature | Description |
 | :--- | :--- |
-| **Paying stores** | See what each store is owed, make the transfer at your bank and enter its reference. The app keeps the books; it never moves this money itself. |
+| **Paying stores** | With test money, stores are paid automatically through a simulated bank. With live keys, make each transfer at your bank and enter its reference. |
+| **Fee** | Keep a percentage of each order (2% unless you change it). It is fixed when the buyer pays, and a refund gives its share back. |
 | **Admins** | `python make_admin.py you@example.com` in `services/api` makes an account a platform admin. The API cannot. |
 | **Lost phones** | `python reset_two_step.py someone@example.com` turns off two-step sign-in for someone who also lost their recovery codes. |
 
@@ -591,6 +592,12 @@ erDiagram
         datetime updated_at
     }
 
+    ORDER_FEES {
+        int id PK
+        string transaction_id FK
+        int rate_bp
+    }
+
     PAYOUTS {
         int id PK
         string payout_id UK
@@ -842,6 +849,7 @@ erDiagram
     MERCHANTS ||--o{ PRODUCT_RATINGS : "is rated by"
     MERCHANTS ||--o| PAYOUT_ACCOUNTS : "is paid to"
     MERCHANTS ||--o{ PAYOUTS : "receives"
+    TRANSACTIONS ||--o| ORDER_FEES : "is charged"
     MERCHANTS ||--o| STORE_TAX : "registered with"
     MERCHANTS ||--o{ PRODUCT_TAX : "taxes products with"
     MERCHANTS ||--o| STORE_CHARGES : "charges"
@@ -874,6 +882,7 @@ erDiagram
 | `product_tax` | GST rate and HSN code of a product | `rate_bp`, `hsn_code` | Rates are hundredths of a percent. No rate means the store's default |
 | `tax_documents` | Invoices and credit notes | `number`, `serial`, `data_json` | Numbers have no gaps per store, kind and financial year. The content is kept as issued |
 | `payout_accounts` | Bank account of a store | `account_encrypted`, `last4` | The number is encrypted. Only the store's owner can change it |
+| `order_fees` | The platform's share of an order | `rate_bp` | Fixed when the buyer pays. Orders without a row are free of it |
 | `payouts` | Transfers to stores | `amount_inr`, `status`, `reference` | At most one `PENDING` per store |
 | `closed_stores` | Stores that were closed for good | `closed_by`, `closed_at` | The store's row stays, because orders point to it. Its catalog, bank account and team are deleted |
 | `images` | Pictures that stores upload | `content_type`, `data` | JPEG, PNG or WebP up to 1 MB. Unused ones are removed after a day |
@@ -1231,12 +1240,14 @@ Copy `services/api/.env.example` to `.env`. Everything is optional in demo mode.
 | `SECRET_KEY` | Signs tokens. Required outside demo mode | — |
 | `ENCRYPTION_KEY` | Encrypts bank account numbers and two-step sign-in. If it changes, stores enter their account again, and people with two-step sign-in need a recovery code | Derived from `SECRET_KEY` |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | Access token lifetime | `1440` |
-| `BASE_URL` | Public address of the API. Links to uploaded pictures start with it, so set it before stores upload any | `http://localhost:8000` |
+| `BASE_URL` | Public address of the API. Links to uploaded pictures follow it when it changes | `http://localhost:8000` |
 | `FRONTEND_URL` | Where buyers return after paying | First CORS origin |
 | `CORS_ORIGINS` | Allowed web origins, comma-separated | `http://localhost:3000,http://localhost:3001` |
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Without them, demo payments are simulated | Demo values |
 | `RAZORPAY_WEBHOOK_SECRET` | Verifies webhooks | Demo value |
 | `PAYMENT_CHECK_MINUTES` | How often to ask Razorpay about unpaid orders, in case a webhook was missed. `0` turns it off | `5` |
+| `PLATFORM_FEE_PERCENT` | Kept from each new order | `2` |
+| `AUTOMATIC_PAYOUTS` | Pay stores through a simulated bank. Only in demo mode and never with live keys | `true` |
 | `PAYOUT_HOLD_DAYS` | A store's money is ready this many days after it sent the order | `7` |
 | `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL` | Any OpenAI-compatible provider. Without a key, built-in rules parse requests | `gpt-4o-mini` |
 | `REDIS_URL` | Shares rate limits and signed-out tokens between server processes. If it is unreachable, each process counts on its own | — |

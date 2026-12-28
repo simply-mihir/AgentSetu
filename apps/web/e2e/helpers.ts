@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process'
 import { createHmac, randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -52,10 +51,6 @@ export async function createStore() {
   }, access_token, 'PUT')
   return { email, word }
 }
-
-/** What the person who runs the server does once for themself. */
-export const makeAdmin = (email: string) => execFileSync(
-  process.env.PYTHON || 'python', ['make_admin.py', email], { cwd: join(__dirname, '../../../services/api'), env: { ...process.env, ...API_ENV } })
 
 /** What an outside AI agent does: one MCP tool call. A refused call returns its error. */
 export async function callAgentTool(key: string, name: string, args: object): Promise<any> {

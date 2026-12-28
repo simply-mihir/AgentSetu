@@ -9,11 +9,11 @@ os.environ.setdefault("SECRET_KEY", "test-secret")
 
 import pytest
 from datetime import timedelta
+from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, create_engine, SQLModel, select
 from utils.time import utc_now
 
-TEST_DB = "sqlite:///./test_arm_cache.db"
-test_engine = create_engine(TEST_DB, connect_args={"check_same_thread": False})
+test_engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
 
 import models  # noqa — registers metadata
 

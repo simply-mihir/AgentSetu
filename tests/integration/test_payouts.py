@@ -21,6 +21,14 @@ from tests.integration.test_regressions import shop, signup  # noqa: F401
 from utils.crypto import decrypt
 from utils.time import utc_now
 
+
+@pytest.fixture(autouse=True)
+def by_hand(monkeypatch):
+    """Most tests here are about transfers a person makes. Fees and automatic payouts have their own."""
+    monkeypatch.setattr(settings, "automatic_payouts", False)
+    monkeypatch.setattr(settings, "platform_fee_percent", 0)
+
+
 STORE = "/v1/merchants/shop/payouts"
 ACCOUNT = {"holder_name": "Shop Foods", "ifsc": "test0000001", "account_number": "0000 1111 2222"}
 

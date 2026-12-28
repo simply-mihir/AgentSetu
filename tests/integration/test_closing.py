@@ -14,7 +14,7 @@ from models.user import User, UserRole
 from tests.integration.test_account_email import outbox, text  # noqa: F401
 from tests.integration.test_features import buyer, owner, paid_order  # noqa: F401
 from tests.integration.test_images import upload
-from tests.integration.test_payouts import ACCOUNT, admin  # noqa: F401
+from tests.integration.test_payouts import ACCOUNT, admin, by_hand  # noqa: F401
 from tests.integration.test_regressions import pay_link, shop, signup, start  # noqa: F401
 from utils.time import utc_now
 

@@ -5,6 +5,7 @@ from pydantic import NaiveDatetime
 from sqlalchemy import UniqueConstraint
 from sqlmodel import Field, Relationship, SQLModel
 
+from utils.pictures import PictureLink
 from utils.time import utc_now
 
 
@@ -28,7 +29,7 @@ class Product(SQLModel, table=True):
     return_policy: str = "7_days"
     merchant_rating: float = 4.0
     description: str = ""
-    image_url: str = ""
+    image_url: str = Field(default="", sa_type=PictureLink)
 
     # M4 FIX: payment_link_id REMOVED — payment links are per-transaction, not per-product.
     # Kept as Optional column for backward DB compat but never populated.
@@ -48,7 +49,7 @@ class Merchant(SQLModel, table=True):
     currency: str = "INR"
     description: str = ""
     category: str = ""
-    logo_url: str = ""
+    logo_url: str = Field(default="", sa_type=PictureLink)
 
     # Policies
     max_autonomous_spend_inr: int = 500

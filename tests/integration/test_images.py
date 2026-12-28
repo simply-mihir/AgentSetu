@@ -4,7 +4,9 @@ from datetime import timedelta
 import pytest
 from sqlmodel import select
 
+from config import settings
 from models.image import Image
+from models.merchant import Product
 from services import images
 from tests.integration.test_features import buyer, owner  # noqa: F401
 from tests.integration.test_regressions import shop, signup  # noqa: F401
@@ -80,3 +82,23 @@ def test_a_store_has_a_limit(client, owner, monkeypatch):  # noqa: F811
     monkeypatch.setattr(images, "MAX_IMAGES", 1)
     assert upload(client, owner).status_code == 201
     assert upload(client, owner).json()["error"]["code"] == "TOO_MANY_IMAGES"
+
+
+def test_links_follow_the_api_to_another_address(client, session, monkeypatch, owner):  # noqa: F811
+    from sqlalchemy import text as sql
+    url = upload(client, owner).json()["url"]
+    path = url.removeprefix(settings.base_url)
+    client.patch("/v1/merchants/shop", json={"logo_url": url}, headers=owner)
+    product = session.exec(select(Product).where(Product.merchant_id == "shop")).first()
+    for stored in (url, "http://old.example.com" + path):  # the second as saved by an older version
+        session.execute(sql("update products set image_url = :link where id = :id"), {"link": stored, "id": product.id})
+        session.commit()
+        monkeypatch.setattr(settings, "base_url", "https://new.example.com/")
+        session.expire_all()
+        assert product.image_url == "https://new.example.com" + path
+    assert client.get("/v1/merchants/shop").json()["logo_url"] == "https://new.example.com" + path
+    assert session.execute(sql("select logo_url from merchants where merchant_id = 'shop'")).scalar() == path
+    product.image_url = "https://cdn.example.com/v1/images/photo.jpg"  # someone else's picture stays theirs
+    session.commit()
+    session.refresh(product)
+    assert product.image_url == "https://cdn.example.com/v1/images/photo.jpg"

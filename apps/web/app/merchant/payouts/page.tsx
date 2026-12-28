@@ -45,7 +45,8 @@ function Payouts({ store }: { store: Merchant }) {
           <p className="text-2xl font-bold text-[var(--text-primary)] my-1">{data.available_inr < 0 ? `−${inr(-data.available_inr)}` : inr(data.available_inr)}</p>
           <p className="text-xs text-[var(--text-secondary)]">
             {data.available_inr < 0 ? 'An order was refunded after its payout. Your next sales make up for it.'
-              : data.account ? 'We transfer this to your bank account.' : 'Add a bank account to receive it.'}
+              : !data.account ? 'Add a bank account to receive it.'
+                : data.automatic ? 'We transfer this within minutes.' : 'We transfer this to your bank account.'}
           </p>
         </div>
         <div className="neo-card p-5">
@@ -56,6 +57,11 @@ function Payouts({ store }: { store: Merchant }) {
           </p>
         </div>
       </div>
+
+      <p className="text-sm text-[var(--text-secondary)]">
+        {data.fee_percent > 0 && <>AgentSetu keeps {data.fee_percent}% of each order after refunds, {inr(data.fees_inr)} so far. The amounts above are what is left for you. </>}
+        {data.automatic && 'Transfers are simulated, and no real money moves.'}
+      </p>
 
       <section className="neo-card p-6 flex items-center gap-4 flex-wrap">
         <Landmark size={18} className="text-[var(--accent)]" />

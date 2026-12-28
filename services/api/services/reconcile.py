@@ -18,6 +18,7 @@ from models.transaction import Transaction, TransactionState
 from payments.razorpay_adapter import PaymentStatus, razorpay_adapter
 from services.access import lock_transaction
 from services.settlement import MESSAGE_AMOUNT, apply_payment_status
+from utils.background import repeat
 from utils.time import utc_now
 
 logger = logging.getLogger(__name__)
@@ -81,21 +82,11 @@ def start_payment_checks() -> threading.Event | None:
     minutes = settings.payment_check_minutes
     if minutes <= 0 or not settings.razorpay_configured:
         return None
-    stop = threading.Event()
 
-    def loop() -> None:
-        run = 0
-        # The first check comes soon after a start, to catch up on what was missed while down.
-        wait = 30.0
-        while not stop.wait(wait):
-            try:
-                with Session(engine) as session:
-                    check_open_payments(session, max_age=RECENT if run % EVERY_NTH else OLDEST)
-            except Exception:  # one bad run must not end the checks
-                logger.exception("Payment check failed")
-            run += 1
-            wait = minutes * 60
+    def check(run: int) -> None:
+        with Session(engine) as session:
+            check_open_payments(session, max_age=RECENT if run % EVERY_NTH else OLDEST)
 
-    threading.Thread(target=loop, name="payment-checks", daemon=True).start()
     logger.info("Checking open payments every %s min", minutes)
-    return stop
+    # The first check comes soon after a start, to catch up on what was missed while down.
+    return repeat("payment-checks", check, minutes=minutes, first_wait=30)
