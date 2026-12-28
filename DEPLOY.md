@@ -1,6 +1,6 @@
 # AgentSetu — Production Deployment Requirements
 
-Complete checklist to deploy AgentSetu for real users with live Razorpay payments.
+Complete checklist to deploy AgentSetu for real users with live Razorpay payments. To put only the demo online for free, see [docs/HOSTING.md](docs/HOSTING.md).
 
 ---
 
@@ -62,7 +62,7 @@ python3 -c "import secrets; print(secrets.token_hex(64))"   # → ENCRYPTION_KEY
 The API's `Dockerfile` brings the database up to date before starting the server:
 
 ```
-python migrate.py && uvicorn main:app --host 0.0.0.0 --port 8000 --workers 2
+python serve.py   # runs migrate.py, then the server
 ```
 
 To run manually against the production DB:

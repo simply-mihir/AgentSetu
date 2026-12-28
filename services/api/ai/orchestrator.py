@@ -11,8 +11,6 @@ Phase 13 hardening:
 import json
 import logging
 
-from openai import OpenAI
-
 from ai.intent_parser import MAX_QUANTITY, parse_intent_rules
 from config import settings
 from utils.numbers import MAX_DELIVERY_DAYS, MAX_PRICE_INR
@@ -87,6 +85,7 @@ class BuyerOrchestrator:
     def client(self):
         if self._client is None:
             # A buyer is waiting: fall back to the rules instead of hanging on a slow provider.
+            from openai import OpenAI  # large, and not needed without a key
             kwargs: dict = {"api_key": settings.openai_api_key, "timeout": 15.0, "max_retries": 1}
             if settings.openai_base_url:
                 kwargs["base_url"] = settings.openai_base_url

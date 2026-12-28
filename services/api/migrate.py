@@ -27,6 +27,7 @@ LOCK = 7215002
 
 def _config() -> Config:
     config = Config(os.path.join(HERE, "alembic.ini"))
+    config.attributes["keep_logging"] = True  # the app has its own
     config.set_main_option("script_location", os.path.join(HERE, "migrations"))
     return config
 

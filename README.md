@@ -66,6 +66,8 @@ git clone https://github.com/simply-mihir/AgentSetu.git && cd AgentSetu && docke
 
 Open <http://localhost:3000>. If a port is taken: `WEB_PORT=3002 API_PORT=8002 docker compose up --build`. To run it without Docker, see [Quick Start](#9-quick-start--local-development).
 
+To put it online for free, follow [docs/HOSTING.md](docs/HOSTING.md).
+
 ### Three-minute tour
 
 1. **Buy.** Choose *Try as buyer* and ask for "organic honey under 500". Select a product, enter any address and pay on the simulated Razorpay page.
@@ -1272,6 +1274,7 @@ npm run test:browser
 ```text
 AgentSetu/
 ├── start.sh                    # Runs the API and the web app
+├── render.yaml                 # The API on Render's free plan
 ├── docker-compose.yml          # Web app, API, PostgreSQL and Redis
 ├── apps/web/                   # Next.js 16 + Tailwind + Three.js
 │   ├── app/                    # Pages: buyer, orders, receipt, payment, merchant, audit, settings, auth
@@ -1313,12 +1316,14 @@ Copy `services/api/.env.example` to `.env`. Everything is optional in demo mode.
 | `SECRET_KEY` | Signs tokens. Required outside demo mode | — |
 | `ENCRYPTION_KEY` | Encrypts bank account numbers and two-step sign-in. If it changes, stores enter their account again, and people with two-step sign-in need a recovery code | Derived from `SECRET_KEY` |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | Access token lifetime | `1440` |
-| `BASE_URL` | Public address of the API. Links to uploaded pictures follow it when it changes | `http://localhost:8000` |
+| `BASE_URL` | Public address of the API. Links to uploaded pictures follow it when it changes. On Render it is found by itself | `http://localhost:8000` |
 | `FRONTEND_URL` | Where buyers return after paying | First CORS origin |
 | `CORS_ORIGINS` | Allowed web origins, comma-separated | `http://localhost:3000,http://localhost:3001` |
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Without them, demo payments are simulated | Demo values |
 | `RAZORPAY_WEBHOOK_SECRET` | Verifies webhooks | Demo value |
 | `PAYMENT_CHECK_MINUTES` | How often to ask Razorpay about unpaid orders, in case a webhook was missed. `0` turns it off | `5` |
+| `JOBS_IDLE_MINUTES` | Pause background jobs when nobody used the API for this long, so that a free database can sleep. `0` means never | `0` |
+| `PORT`, `WEB_CONCURRENCY` | Port and number of workers of `serve.py`, which the Docker image starts | `8000`, `2` |
 | `PLATFORM_FEE_PERCENT` | Kept from each new order | `2` |
 | `AUTOMATIC_PAYOUTS` | Pay stores through a simulated bank. Only in demo mode and never with live keys | `true` |
 | `PAYOUT_HOLD_DAYS` | A store's money is ready this many days after it sent the order | `7` |

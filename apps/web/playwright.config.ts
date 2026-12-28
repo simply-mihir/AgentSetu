@@ -35,7 +35,7 @@ export default defineConfig({
       command: `npm run build && npx next start -p ${WEB_PORT}`,
       url: web,
       timeout: 240_000,
-      env: { NEXT_PUBLIC_API_URL: `http://localhost:${API_PORT}`, NEXT_TELEMETRY_DISABLED: '1' },
+      env: { NEXT_PUBLIC_API_URL: `http://localhost:${API_PORT}`, NEXT_TELEMETRY_DISABLED: '1', NEXT_PUBLIC_API_SLEEPS: '1' },
     },
   ],
 })
