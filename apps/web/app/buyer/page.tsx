@@ -3,12 +3,12 @@
 import { useState, useRef, useEffect, Suspense } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Loader2, History, Sparkles, Package, Settings, FileText, ShoppingCart, Store, LogOut } from 'lucide-react'
+import { Loader2, Heart, History, Sparkles, Package, Settings, FileText, ShoppingCart, Store, LogOut } from 'lucide-react'
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
 import toast from 'react-hot-toast'
 import {
-  basketApi, buyerApi, extractApiError, extractErrorMessage, paymentsApi, transactionsApi,
+  basketApi, buyerApi, extractApiError, extractErrorMessage, paymentsApi, transactionsApi, wishlistApi,
   type BuyerPolicy, type Constraints, type Product,
 } from '@/lib/api'
 import { deliveryText, inr, returnText } from '@/lib/orders'
@@ -76,10 +76,13 @@ const STEP_INFO: Record<Step, {
 const railItems = [
   { icon: Sparkles, label: 'Shop', href: '/buyer' },
   { icon: ShoppingCart, label: 'Basket', href: '/buyer/basket' },
+  { icon: Heart, label: 'Saved products', href: '/buyer/saved' },
   { icon: Package, label: 'Orders', href: '/buyer/orders' },
   { icon: FileText, label: 'Audit', href: '/audit' },
   { icon: Settings, label: 'Spending limits and account', href: '/settings' },
 ]
+
+const savedKey = (product: { merchant_id: string; product_id: string }) => `${product.merchant_id}/${product.product_id}`
 
 function BuyerContent() {
   const { user, isDemoMode, logout } = useAuth()
@@ -91,6 +94,7 @@ function BuyerContent() {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [currentTxn, setCurrentTxn] = useState<string | null>(null)
   const [basketCount, setBasketCount] = useState(0)
+  const [saved, setSaved] = useState<string[]>([])
   const [policy, setPolicy] = useState<BuyerPolicy | null>(null)
   // The order that waits for an address before it can be paid.
   const [addressing, setAddressing] = useState<{ txn: string; order: PendingOrder; open: boolean } | null>(null)
@@ -107,6 +111,17 @@ function BuyerContent() {
       toast.success('Added to your basket.')
     } catch (err) {
       toast.error(extractErrorMessage(err, 'Could not add that.'))
+    }
+  }
+
+  const toggleSaved = async (product: Product) => {
+    const wasSaved = saved.includes(savedKey(product))
+    try {
+      const items = await (wasSaved ? wishlistApi.remove : wishlistApi.save)(product.merchant_id, product.product_id)
+      setSaved(items.map(savedKey))
+      toast.success(wasSaved ? 'No longer saved.' : 'Saved for later.')
+    } catch (err) {
+      toast.error(extractErrorMessage(err, 'Could not save that.'))
     }
   }
 
@@ -190,6 +205,7 @@ function BuyerContent() {
     started.current = true
     refreshPolicy()
     basketApi.get().then(basket => setBasketCount(basket.count)).catch(() => {})
+    wishlistApi.get().then(items => setSaved(items.map(savedKey))).catch(() => {})
     if (initialIntent || resumeTxn) window.history.replaceState(null, '', '/buyer') // reloading must not repeat it
     // eslint-disable-next-line react-hooks/set-state-in-effect -- runs once, to start the chat the link asks for
     if (resumeTxn) resume(resumeTxn)
@@ -512,6 +528,8 @@ function BuyerContent() {
                                         initialQuantity={constraints.quantity || 1}
                                         disabled={txn !== currentTxn || step !== 'choosing'}
                                         onAdd={addToBasket}
+                                        isSaved={product => saved.includes(savedKey(product))}
+                                        onSave={toggleSaved}
                                         onSelect={(product, quantity, code) => handleSelect(txn, product, quantity, code)}
                                       />
                                     )

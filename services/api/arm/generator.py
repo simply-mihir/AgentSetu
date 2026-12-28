@@ -11,8 +11,10 @@ from arm.schema import ARMManifest, ARMMerchant, ARMPolicies, ARMProduct
 from models.charges import StoreCharges
 from models.merchant import Merchant, Product
 from models.product_option import ProductOption
+from models.review import ProductRating
 from services.charges import fee_fields, store_charges
 from services.options import option_fields, options_of
+from services.reviews import rating_fields, ratings_of
 from utils.time import utc_now
 
 logger = logging.getLogger(__name__)
@@ -23,7 +25,7 @@ ARM_CACHE_TTL_SECONDS = 300  # 5 minutes
 
 def generate_arm(
     merchant: Merchant, products: list[Product], options: dict[str, ProductOption] | None = None,
-    charges: StoreCharges | None = None,
+    charges: StoreCharges | None = None, ratings: dict[str, ProductRating] | None = None,
 ) -> ARMManifest:
     arm_products = []
     for p in products:
@@ -41,6 +43,7 @@ def generate_arm(
             merchant_rating=p.merchant_rating,
             description=p.description,
             **option_fields((options or {}).get(p.product_id)),
+            **rating_fields((ratings or {}).get(p.product_id)),
             # Phase 9: payment_link_id intentionally NOT included.
             # ARM is a public-facing manifest; internal payment references stay server-side.
         ))
@@ -106,7 +109,8 @@ def get_or_generate_arm(
         select(Product).where(Product.merchant_id == merchant_id)
     ).all()
 
-    manifest = generate_arm(merchant, list(products), options_of(session, merchant_id), store_charges(session, merchant_id))
+    manifest = generate_arm(merchant, list(products), options_of(session, merchant_id), store_charges(session, merchant_id),
+                            ratings_of(session, merchant_id))
 
     # L1: Compare content hash to avoid unnecessary DB writes
     if merchant.arm_json:

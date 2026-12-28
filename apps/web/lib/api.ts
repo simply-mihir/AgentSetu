@@ -121,6 +121,8 @@ export interface Product extends DeliveryFee {
   merchant_rating: number
   description: string
   image_url?: string
+  review_count: number
+  review_average: number | null
   max_autonomous_spend_inr: number
   approval_threshold_inr: number
   options?: Record<string, string>
@@ -544,6 +546,58 @@ export const basketApi = {
   remove: (merchantId: string, productId: string) => api.delete<Basket>(basketItem(merchantId, productId)).then(r => r.data),
   checkOut: (merchantId: string, discount_code: string) =>
     api.post<SelectResponse>(`/basket/${id(merchantId)}/checkout`, { discount_code }).then(r => r.data),
+}
+
+export interface Review {
+  review_id: string
+  product_id: string
+  rating: number
+  comment: string
+  /** From the store. */
+  reply: string
+  created_at: string
+  edited: boolean
+  author: string
+}
+
+export interface OrderReview { merchant_id: string; product_id: string; name: string; review: Review | null }
+
+const reviewed = (merchantId: string, productId: string) => `/reviews/products/${id(merchantId)}/${id(productId)}`
+
+export const reviewsApi = {
+  ofProduct: (merchantId: string, productId: string, offset = 0) =>
+    api.get<{ review_count: number; review_average: number | null; reviews: Review[] }>(
+      reviewed(merchantId, productId), { params: { offset } }).then(r => r.data),
+  ofOrder: (transactionId: string) => api.get<{ items: OrderReview[] }>(`/reviews/orders/${id(transactionId)}`).then(r => r.data.items),
+  ofStore: (merchantId: string, offset = 0) =>
+    api.get<{ review_count: number; reviews: (Review & { product_name: string })[] }>(
+      `/reviews/stores/${id(merchantId)}`, { params: { offset } }).then(r => r.data),
+  write: (merchantId: string, productId: string, rating: number, comment: string) =>
+    api.put<Review>(reviewed(merchantId, productId), { rating, comment }).then(r => r.data),
+  reply: (reviewId: string, reply: string) => api.put<Review>(`/reviews/${id(reviewId)}/reply`, { reply }).then(r => r.data),
+  remove: (reviewId: string) => api.delete(`/reviews/${id(reviewId)}`),
+}
+
+export interface SavedProduct {
+  merchant_id: string
+  merchant_name: string
+  product_id: string
+  name: string
+  price_inr: number
+  saved_price_inr: number
+  image_url: string
+  /** Why it cannot be bought now. */
+  problem: string | null
+  review_count: number
+  review_average: number | null
+}
+
+const saved = (merchantId: string, productId: string) => `/wishlist/${id(merchantId)}/${id(productId)}`
+
+export const wishlistApi = {
+  get: () => api.get<{ items: SavedProduct[] }>('/wishlist').then(r => r.data.items),
+  save: (merchantId: string, productId: string) => api.put<{ items: SavedProduct[] }>(saved(merchantId, productId)).then(r => r.data.items),
+  remove: (merchantId: string, productId: string) => api.delete<{ items: SavedProduct[] }>(saved(merchantId, productId)).then(r => r.data.items),
 }
 
 export const paymentsApi = {

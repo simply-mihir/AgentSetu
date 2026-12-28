@@ -8,6 +8,7 @@ import { CheckCircle2, FileText, Printer, RotateCcw, ShieldCheck } from 'lucide-
 import AppShell from '@/components/ui/AppShell'
 import EventTimeline from '@/components/audit/EventTimeline'
 import DeliveryCard from '@/components/orders/DeliveryCard'
+import OrderReviews from '@/components/reviews/OrderReviews'
 import RefundDialog from '@/components/orders/RefundDialog'
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews'
 import { extractErrorMessage, paymentsApi, type AuditEvent, type Charges, type Delivery, type Refund, type TaxDocument } from '@/lib/api'
@@ -105,6 +106,8 @@ function ReceiptContent() {
       {paid && (delivery || !fullyRefunded(refund?.status, refund?.amount_inr, receipt.total_amount_inr)) && (
         <DeliveryCard transactionId={receipt.transaction_id} delivery={delivery} isBuyer={isBuyer} onChange={load} />
       )}
+
+      {isBuyer && delivery?.status === 'DELIVERED' && <OrderReviews transactionId={receipt.transaction_id} />}
 
       {refund && refunded && (
         <div className="neo-card p-6 text-sm space-y-1">

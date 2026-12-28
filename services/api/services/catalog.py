@@ -9,12 +9,15 @@ from ai.synonyms import Term, alternatives
 from models.charges import StoreCharges
 from models.merchant import Merchant, Product
 from models.product_option import ProductOption
+from models.review import ProductRating
 from services.charges import fee_fields
 from services.options import option_fields
+from services.reviews import rating_fields
 from utils.numbers import clamp
 
 
-def product_dict(p: Product, merchant: Merchant, option: ProductOption | None = None, charges: StoreCharges | None = None) -> dict:
+def product_dict(p: Product, merchant: Merchant, option: ProductOption | None = None, charges: StoreCharges | None = None,
+                 rating: ProductRating | None = None) -> dict:
     return {
         "product_id": p.product_id,
         "merchant_id": p.merchant_id,
@@ -34,6 +37,7 @@ def product_dict(p: Product, merchant: Merchant, option: ProductOption | None = 
         "approval_threshold_inr": merchant.approval_threshold_inr,
         **option_fields(option),
         **fee_fields(charges),
+        **rating_fields(rating),
     }
 
 
@@ -74,10 +78,12 @@ def search_products(
     also finds other names for the same thing. `where` is an extra SQL condition.
     """
     query = (
-        select(Product, Merchant, ProductOption, StoreCharges)
+        select(Product, Merchant, ProductOption, StoreCharges, ProductRating)  # type: ignore[call-overload]  # typed for up to four
         .outerjoin(ProductOption, and_(
             ProductOption.merchant_id == Product.merchant_id, ProductOption.product_id == Product.product_id))
         .outerjoin(StoreCharges, StoreCharges.merchant_id == Product.merchant_id)
+        .outerjoin(ProductRating, and_(
+            ProductRating.merchant_id == Product.merchant_id, ProductRating.product_id == Product.product_id))
         .where(Product.merchant_id == Merchant.merchant_id)
         .where(Merchant.is_active.is_(True), Product.availability.is_(True), Product.inventory_count >= max(min_stock, 1))
         .order_by(Product.id)
@@ -101,7 +107,7 @@ def search_products(
         query = query.where(or_(literal, _mentions(synonyms)) if synonyms else literal)
 
     results = []
-    for product, merchant, option, charges in session.exec(query).all():
+    for product, merchant, option, charges, rating in session.exec(query).all():
         own_category = product.category.lower()
         if own_category in {r.lower() for r in merchant.get_restricted_categories()}:
             continue
@@ -110,7 +116,7 @@ def search_products(
             title = tokenize(title_text)
             if not any(term <= title for term in synonyms):
                 continue
-        results.append(product_dict(product, merchant, option, charges))
+        results.append(product_dict(product, merchant, option, charges, rating))
     return results
 
 

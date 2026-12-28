@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 import { choose, createStore, failOnPageError, fillAddress, makeAdmin, newPage, pay, signIn, signUp } from './helpers'
 
 test('a store adds its bank account and is paid for a sent order', async ({ page, browser }) => {
+  test.slow() // three people sign in, one after the other
   failOnPageError(page)
   const store = await createStore()
   const buyer = await newPage(browser)

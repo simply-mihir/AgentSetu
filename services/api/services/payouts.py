@@ -10,7 +10,7 @@ from datetime import timedelta
 from sqlmodel import Session, and_, case, col, func, or_, select, update
 
 from config import settings
-from database import run_update
+from database import one_at_a_time, run_update
 from errors import APIError, ErrorCode
 from models.delivery import Delivery
 from models.merchant import Merchant
@@ -19,7 +19,6 @@ from models.refund import Refund, RefundStatus
 from models.transaction import Transaction, TransactionState
 from models.user import User
 from services import order_email
-from services.purchase import one_at_a_time
 from utils.crypto import decrypt, encrypt
 from utils.time import iso_utc, utc_now
 

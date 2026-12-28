@@ -1,9 +1,10 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import toast from 'react-hot-toast'
-import { ArrowRight, Minus, Plus, Trash2 } from 'lucide-react'
+import { ArrowRight, Heart, Minus, Plus, Trash2 } from 'lucide-react'
 import AppShell from '@/components/ui/AppShell'
 import RemoteImage from '@/components/ui/RemoteImage'
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews'
@@ -50,7 +51,9 @@ export default function BasketPage() {
   }
 
   return (
-    <AppShell active="orders" title="Your basket" subtitle="Each store is a separate order" back="/buyer" width="narrow">
+    <AppShell active="orders" title="Your basket" subtitle="Each store is a separate order" back="/buyer" width="narrow"
+      actions={<Link href="/buyer/saved" className="btn-ghost text-sm py-1.5 px-3"><Heart size={14} /> Saved products</Link>}
+    >
       {error ? <ErrorState message={error} onRetry={() => { setError(null); load() }} />
         : !basket ? <LoadingState message="Loading your basket…" />
         : !basket.count ? <EmptyState message="Your basket is empty." action={{ label: 'Start shopping', href: '/buyer' }} />

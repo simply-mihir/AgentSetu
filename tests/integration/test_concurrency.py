@@ -18,17 +18,19 @@ from config import with_driver
 from errors import APIError
 from models.capability import AuthorizationCapability
 from models.charges import DiscountCode
+from models.delivery import Delivery
 from models.merchant import Merchant, Product
 from models.merchant_user import MerchantUser, MerchantUserRole
 from models.order_line import BasketItem, OrderLine
 from models.payout import Payout, PayoutAccount
 from models.refund import Refund
+from models.review import ProductRating
 from models.tax import StoreTax, TaxDocument
 from models.transaction import Transaction, TransactionState
 from models.user import BuyerProfile, User, UserRole
 from payments.razorpay_adapter import PaymentStatus, RefundResult, razorpay_adapter
 from routes.merchants import MerchantImportRequest, ProductInput, import_merchant, save_product
-from services import account, basket, payouts, purchase, settlement, team
+from services import account, basket, payouts, purchase, reviews, settlement, team
 from services.access import load_transaction
 from utils.crypto import encrypt
 from utils.time import utc_now
@@ -287,3 +289,27 @@ def test_the_same_money_is_paid_out_once(db):
     assert results.count("PAID") == 1 and set(results) <= {"PAID", "CONFLICT", "INVALID_STATE"}
     with Session(db) as s:
         assert [p.amount_inr for p in s.exec(select(Payout)).all()] == [400]
+
+
+def test_reviews_at_the_same_moment_all_count(db):
+    with Session(db) as s:
+        s.add_all([User(user_id=f"u{i}", email=f"u{i}@x.com") for i in range(5)])
+        s.flush()
+        for i in range(5):
+            s.add(Transaction(transaction_id=f"t{i}", buyer_id=f"u{i}", merchant_id="shop", product_id="p", product_name="P",
+                              amount_inr=400, state=TransactionState.RECEIPT_ISSUED))
+        s.flush()
+        for i in range(5):
+            s.add(Delivery(transaction_id=f"t{i}", buyer_id=f"u{i}", recipient_name="A", phone="9", line1="1", city="C",
+                           state="Goa", postal_code="403001", status="DELIVERED"))
+        s.commit()
+
+    def write(n):
+        def job(s, _):
+            author = s.exec(select(User).where(User.user_id == f"u{n}")).one()
+            return reviews.write(s, author, "shop", "p", n + 1, "")["rating"]
+        return job
+    assert sorted(together(db, "buyer", [write(n) for n in range(5)])) == [1, 2, 3, 4, 5]
+    with Session(db) as s:
+        rating = s.exec(select(ProductRating)).one()
+        assert (rating.review_count, rating.average) == (5, 3.0)

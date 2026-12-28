@@ -1,0 +1,47 @@
+import { expect, test } from '@playwright/test'
+import { choose, createStore, failOnPageError, fillAddress, newPage, pay, signIn, signUp } from './helpers'
+
+test('review a product that arrived, get an answer, and save it for later', async ({ page, browser }) => {
+  failOnPageError(page)
+  const store = await createStore()
+  await signUp(page)
+  await choose(page, `${store.word} Lamp`)
+  await fillAddress(page)
+  await pay(page)
+
+  const seller = await newPage(browser)
+  await signIn(seller, store.email)
+  await seller.goto('/merchant/orders')
+  await seller.getByRole('button', { name: 'Send', exact: true }).click()
+  await seller.getByRole('button', { name: 'Mark as sent' }).click()
+  await seller.getByRole('button', { name: 'Mark delivered' }).click()
+  await expect(seller.getByRole('button', { name: 'Mark delivered' })).toBeHidden()
+
+  await page.reload()
+  await page.getByRole('button', { name: `Review ${store.word} Lamp` }).click()
+  await page.getByText('5 stars').click({ force: true })
+  await page.getByLabel(/What should others know/).fill('Bright and quiet.')
+  await page.getByRole('button', { name: 'Publish review' }).click()
+  await expect(page.getByText('Bright and quiet.')).toBeVisible()
+
+  await seller.goto('/merchant/reviews')
+  await seller.getByRole('button', { name: 'Answer' }).click()
+  await seller.getByLabel('Everyone can read your answer').fill('Thank you!')
+  await seller.getByRole('button', { name: 'Save answer' }).click()
+  await expect(seller.getByText('The store answered')).toBeVisible()
+
+  await page.goto('/buyer')
+  const box = page.getByRole('textbox', { name: 'What would you like to buy?' })
+  await box.fill(`${store.word} Lamp`)
+  await box.press('Enter')
+  await page.getByRole('button', { name: '5 (1 review)' }).click()
+  await expect(page.getByRole('dialog').getByText('Thank you!')).toBeVisible()
+  await page.getByRole('button', { name: 'Close' }).click()
+  await page.getByRole('button', { name: `Save ${store.word} Lamp` }).click()
+  await expect(page.getByText('Saved for later.')).toBeVisible()
+  await page.goto('/buyer/saved')
+  await page.getByRole('button', { name: 'Add to basket' }).click()
+  await expect(page.getByText('Added to your basket.')).toBeVisible()
+  await page.getByRole('button', { name: `Remove ${store.word} Lamp` }).click()
+  await expect(page.getByText(/Nothing saved yet/)).toBeVisible()
+})

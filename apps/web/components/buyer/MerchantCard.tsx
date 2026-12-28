@@ -2,9 +2,10 @@
 
 import { useState } from 'react'
 import { motion } from 'framer-motion'
-import { Star, Truck, Clock, ShieldCheck, ChevronRight, Minus, Plus, ShoppingCart } from 'lucide-react'
+import { Heart, Star, Truck, Clock, ShieldCheck, ChevronRight, Minus, Plus, ShoppingCart } from 'lucide-react'
 import type { BuyerPolicy, Product } from '@/lib/api'
 import { deliveryCost, deliveryText, inr, optionText, returnText } from '@/lib/orders'
+import ReviewsDialog from '@/components/reviews/ReviewsDialog'
 import RemoteImage from '@/components/ui/RemoteImage'
 
 interface Props {
@@ -18,10 +19,14 @@ interface Props {
   onSelect: (product: Product, quantity: number, discountCode: string) => void
   /** Into the basket. */
   onAdd: (product: Product, quantity: number) => void
+  isSaved: (product: Product) => boolean
+  /** Save for later, or no longer. */
+  onSave: (product: Product) => void
 }
 
-export default function MerchantCard({ product: found, rank, isBest, disabled, policy, initialQuantity, onSelect, onAdd }: Props) {
+export default function MerchantCard({ product: found, rank, isBest, disabled, policy, initialQuantity, onSelect, onAdd, isSaved, onSave }: Props) {
   const [chosenId, setChosenId] = useState(found.product_id)
+  const [reading, setReading] = useState(false)
   const [code, setCode] = useState<string | null>(null)
   const [wanted, setQuantity] = useState(initialQuantity)
   const product: Product = { ...found, ...found.variants?.find(v => v.product_id === chosenId) }
@@ -51,6 +56,12 @@ export default function MerchantCard({ product: found, rank, isBest, disabled, p
               : <span className="chip chip-success text-[10px]">Best Match</span>)}
             {rank === 1 && !isBest && <span className="chip chip-mint text-[10px]">Runner Up</span>}
             <span className="text-xs text-[var(--text-muted)]">{product.merchant_name}</span>
+            <button
+              type="button" onClick={() => onSave(product)} aria-pressed={isSaved(product)} aria-label={`Save ${product.name}`}
+              title={isSaved(product) ? 'Saved' : 'Save for later'} className="ml-auto p-1 text-[var(--text-muted)] hover:text-[var(--danger)]"
+            >
+              <Heart size={15} className={isSaved(product) ? 'fill-[var(--danger)] text-[var(--danger)]' : ''} />
+            </button>
           </div>
 
           <h3 className="font-semibold text-[var(--text-primary)] text-sm mb-1">{product.name}</h3>
@@ -73,10 +84,12 @@ export default function MerchantCard({ product: found, rank, isBest, disabled, p
               <Truck size={11} className="text-[var(--teal-500)]" />
               <span>{deliveryText(product.delivery_sla_days_min, product.delivery_sla_days_max)}</span>
             </div>
-            <div className="flex items-center gap-1">
-              <Star size={11} className="text-[var(--warning)] fill-[var(--warning)]" />
-              <span>{product.merchant_rating}</span>
-            </div>
+            {product.review_count > 0 ? (
+              <button type="button" onClick={() => setReading(true)} className="flex items-center gap-1 underline underline-offset-2 hover:text-[var(--accent)]">
+                <Star size={11} className="text-[var(--warning)] fill-[var(--warning)]" />
+                {product.review_average} ({product.review_count} review{product.review_count === 1 ? '' : 's'})
+              </button>
+            ) : <span className="text-[var(--text-muted)]">No reviews yet</span>}
             <div className="flex items-center gap-1">
               <Clock size={11} className="text-[var(--text-muted)]" />
               <span>{returnText(product.return_policy)}</span>
@@ -158,6 +171,7 @@ export default function MerchantCard({ product: found, rank, isBest, disabled, p
           )}
         </div>
       </div>
+      {reading && <ReviewsDialog product={product} onClose={() => setReading(false)} />}
     </motion.div>
   )
 }

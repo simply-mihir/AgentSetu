@@ -185,6 +185,8 @@ _openapi_tags = [
     {"name": "Team", "description": "People who work for a store, and the links that let them join"},
     {"name": "Transactions", "description": "Transaction orchestration — intent → discovery → ranking → approval"},
     {"name": "Basket", "description": "Products put aside for later, one order per store"},
+    {"name": "Wishlist", "description": "Products saved for later"},
+    {"name": "Reviews", "description": "What buyers think of products they received"},
     {"name": "Buyers", "description": "Buyer spending limits and blocked merchants or categories"},
     {"name": "Agents", "description": "Keys that let an AI agent shop within limits of its own"},
     {"name": "Refunds", "description": "Refund requests and merchant decisions"},
