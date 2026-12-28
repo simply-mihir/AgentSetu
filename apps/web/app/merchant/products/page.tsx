@@ -139,13 +139,15 @@ function ProductForm({ merchantId, product, existingIds, onClose, onSaved }: For
     const text = (name: string) => String(form.get(name) ?? '').trim()
     setSaving(true)
     setError(null)
+    const stock = Number(text('stock'))
     try {
       await merchantsApi.saveProduct(merchantId, {
         product_id: product?.product_id ?? newId(text('name'), existingIds),
         name: text('name'),
         category: text('category').toLowerCase(),
         price_inr: Number(text('price')),
-        inventory_count: Number(text('stock')),
+        // Left out unless it was edited, so that a sale made in the meantime is not undone.
+        ...(stock !== product?.inventory_count && { inventory_count: stock }),
         availability: form.get('available') === 'on',
         delivery_sla_days: [Number(text('days_min')), Number(text('days_max'))],
         return_policy: text('returns') === '0' ? 'no_returns' : `${text('returns')}_days`,

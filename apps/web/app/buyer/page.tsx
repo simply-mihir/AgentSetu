@@ -13,6 +13,7 @@ import {
 import { deliveryText, inr, returnText } from '@/lib/orders'
 import { useAuth } from '@/lib/auth'
 import MerchantCard from '@/components/buyer/MerchantCard'
+import AddressDialog from '@/components/orders/AddressDialog'
 import ApprovalSheet, { type PendingOrder } from '@/components/buyer/ApprovalSheet'
 import PaymentStatus from '@/components/buyer/PaymentStatus'
 import ConstraintChips from '@/components/buyer/ConstraintChips'
@@ -29,12 +30,13 @@ const AgentSetuOrb = dynamic(() => import('@/components/agent/AgentSetuOrb'), {
 })
 
 /** What the agent is doing. Finished orders stay in the chat, so a new request can start at any time. */
-type Step = 'idle' | 'searching' | 'choosing' | 'checking' | 'approving' | 'confirming' | 'paying' | 'done' | 'failed'
+type Step = 'idle' | 'searching' | 'choosing' | 'checking' | 'approving' | 'confirming' | 'addressing' | 'paying' | 'done' | 'failed'
 
 /** Cards belong to one transaction. Only the current one's can be used. */
 type Card =
   | { type: 'candidates'; txn: string; candidates: Product[]; constraints: Constraints }
   | { type: 'approval'; txn: string; order: PendingOrder; canGoBack: boolean }
+  | { type: 'address'; txn: string }
   | { type: 'payment'; txn: string }
   | { type: 'blocked'; reasons: string[] }
 
@@ -63,6 +65,7 @@ const STEP_INFO: Record<Step, {
   checking: { orb: 'processing', label: 'Checking…', loading: 'Checking your spending rules…' },
   approving: { orb: 'approval', label: 'Waiting for your approval' },
   confirming: { orb: 'processing', label: 'Working…', loading: 'One moment…' },
+  addressing: { orb: 'approval', label: 'Waiting for your address' },
   paying: { orb: 'payment', label: 'Waiting for payment' },
   done: { orb: 'success', label: 'Paid' },
   failed: { orb: 'error', label: 'Not completed' },
@@ -86,6 +89,8 @@ function BuyerContent() {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [currentTxn, setCurrentTxn] = useState<string | null>(null)
   const [policy, setPolicy] = useState<BuyerPolicy | null>(null)
+  // The order that waits for an address before it can be paid.
+  const [addressing, setAddressing] = useState<{ txn: string; order: PendingOrder; open: boolean } | null>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const started = useRef(false)
   const nextId = useRef(0)
@@ -225,6 +230,12 @@ function BuyerContent() {
       setStep('paying')
     } catch (err) {
       const error = extractApiError(err)
+      if (error?.code === 'ADDRESS_REQUIRED') {
+        say('agent', error.message, { type: 'address', txn })
+        setAddressing({ txn, order, open: true })
+        setStep('addressing')
+        return
+      }
       say('agent', extractErrorMessage(err, 'Could not create the payment link.'),
         error?.code === 'POLICY_BLOCKED'
           ? { type: 'blocked', reasons: (error.details?.reason_codes as string[]) || [] } : undefined)
@@ -348,7 +359,7 @@ function BuyerContent() {
               <History size={13} /> Orders
             </Link>
             {hasMessages && (
-              <button onClick={handleReset} className="btn-ghost text-xs py-2 px-3 rounded-xl">
+              <button onClick={handleReset} disabled={isLoading} className="btn-ghost text-xs py-2 px-3 rounded-xl disabled:opacity-40">
                 New
               </button>
             )}
@@ -502,6 +513,15 @@ function BuyerContent() {
                                 )
                               })()}
 
+                              {msg.card?.type === 'address' && msg.card.txn === currentTxn && step === 'addressing' && (
+                                <div className="ml-9 flex gap-2">
+                                  <button onClick={() => setAddressing(a => a && { ...a, open: true })} className="btn-primary text-sm py-2 px-4">
+                                    Add address
+                                  </button>
+                                  <button onClick={() => handleCancel(currentTxn)} className="btn-ghost text-sm py-2 px-4">Cancel order</button>
+                                </div>
+                              )}
+
                               {msg.card?.type === 'payment' && (() => {
                                 const { txn } = msg.card
                                 return (
@@ -549,6 +569,18 @@ function BuyerContent() {
               )}
             </div>
           </div>
+
+          {addressing?.open && step === 'addressing' && (
+            <AddressDialog
+              transactionId={addressing.txn} submitLabel="Save and continue"
+              onClose={() => setAddressing({ ...addressing, open: false })}
+              onSaved={async () => {
+                setAddressing(null)
+                setStep('confirming')
+                await pay(addressing.txn, addressing.order)
+              }}
+            />
+          )}
 
           {/* ── Bottom composer ───────────────────────────────── */}
           <div className="px-6 lg:px-8 pb-5 pt-3 relative z-10">

@@ -32,10 +32,10 @@ MAX_FAILURES = 3                      # in a row, then the provider is probably 
 
 
 def check_open_payments(session: Session, *, max_age: timedelta = OLDEST, now: datetime | None = None) -> int:
-    """Settle orders whose payment link was paid or closed. Returns how many changed."""
+    """Settle orders whose payment link was paid or closed, and reopen unclear ones that are still unpaid. Returns how many changed."""
     now = now or utc_now()
     orders = session.exec(
-        select(Transaction.transaction_id, Transaction.razorpay_payment_link_id)
+        select(Transaction.transaction_id, Transaction.razorpay_payment_link_id, Transaction.state)
         .where(
             Transaction.state.in_((S.PAYMENT_LINK_CREATED, S.PAYMENT_UNKNOWN)),
             Transaction.razorpay_payment_link_id.is_not(None),
@@ -50,7 +50,7 @@ def check_open_payments(session: Session, *, max_age: timedelta = OLDEST, now: d
     session.commit()  # no database transaction stays open while we wait for the provider
 
     settled = failures = 0
-    for transaction_id, link_id in orders:
+    for transaction_id, link_id, state in orders:
         link = razorpay_adapter.fetch_payment_link(link_id)
         if not link.success:
             failures += 1
@@ -59,7 +59,8 @@ def check_open_payments(session: Session, *, max_age: timedelta = OLDEST, now: d
                 break
             continue
         failures = 0
-        if link.status not in FINAL:
+        reopened = link.status == PaymentStatus.CREATED and state == S.PAYMENT_UNKNOWN
+        if link.status not in FINAL and not reopened:
             continue
         txn = lock_transaction(session, Transaction.transaction_id == transaction_id)
         before = txn.state if txn else None

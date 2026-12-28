@@ -6,6 +6,8 @@ numbers (budget, delivery) that the LLM missed. Pure functions, no I/O.
 """
 import re
 
+from utils.numbers import MAX_DELIVERY_DAYS, MAX_PRICE_INR
+
 _NUMBER_WORDS = {
     "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
     "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
@@ -87,7 +89,7 @@ def parse_intent_rules(message: str) -> dict:
     delivery = None
     match = _DELIVERY.search(text)
     if match:
-        delivery = _to_int(match.group(1))
+        delivery = min(_to_int(match.group(1)), MAX_DELIVERY_DAYS)
         text = text[:match.start()] + " " + text[match.end():]  # so "within 2 days" is not a ₹2 budget
     elif re.search(r"\b(?:today|tomorrow|same[- ]day|next[- ]day)\b", text, re.I):
         delivery = 1
@@ -96,7 +98,8 @@ def parse_intent_rules(message: str) -> dict:
     for pattern in _BUDGET_PATTERNS:
         match = pattern.search(text)
         if match:
-            budget = int(float(match.group(1).replace(",", "")) * (1000 if match.group(2) else 1))
+            amount = float(match.group(1).replace(",", "")) * (1000 if match.group(2) else 1)
+            budget = int(min(amount, MAX_PRICE_INR))  # in this order: a long number becomes infinity
             text = text[:match.start()] + " " + text[match.end():]
             break
 
