@@ -22,6 +22,7 @@ from routes import api_router
 from services.demo_staff import start_demo_staff
 from services.payouts import start_automatic_payouts
 from services.reconcile import start_payment_checks
+from utils import background
 from utils.rate_limit import limiter
 
 
@@ -403,6 +404,8 @@ async def add_request_id_and_security_headers(request: Request, call_next):
 
     # Phase 21: Access logging — skip health probes to reduce noise
     path = request.url.path
+    if path not in ("/", "/health", "/ready"):
+        background.used()
     if path not in ("/health", "/ready"):
         latency_ms = round((time.monotonic() - started) * 1000, 1)
         _access_logger.info("%s %s %s %sms %s", request.method, path, response.status_code, latency_ms, request_id)

@@ -3,7 +3,7 @@ Application configuration — loaded from environment variables.
 Never hard-code secrets. Use .env for local dev, managed secrets in production.
 """
 
-from pydantic import Field, field_validator
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEMO_RAZORPAY_KEY = "rzp_test_demo"
@@ -18,12 +18,13 @@ def with_driver(url: str) -> str:
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", populate_by_name=True)
 
     # ── App ──────────────────────────────────────────────────────────────────
     app_mode: str = "demo"          # demo | sandbox | production
     environment: str = "development"
-    base_url: str = "http://localhost:8000"
+    # Render sets RENDER_EXTERNAL_URL by itself.
+    base_url: str = Field(default="http://localhost:8000", validation_alias=AliasChoices("base_url", "render_external_url"))
     frontend_url: str = ""          # Where buyers use the web app; defaults to the first CORS origin
     cors_origins: str = "http://localhost:3000,http://localhost:3001"
     secret_key: str = ""            # MUST be set in production — see validation below
@@ -42,6 +43,7 @@ class Settings(BaseSettings):
     razorpay_webhook_base_url: str = ""     # Phase 8: separate URL for webhooks (public-facing)
     razorpay_payment_callback_url: str = ""  # M9: browser redirect after payment (frontend URL)
     payment_check_minutes: int = 5  # how often to ask about unpaid orders, in case a webhook was missed; 0 = never
+    jobs_idle_minutes: int = 0  # pause background jobs when nobody used the API for this long; 0 = never
     payout_hold_days: int = 7  # a store's money can be paid out this long after it sent the order
     platform_fee_percent: float = Field(default=2, ge=0, le=50)  # kept from each order; a change affects new orders only
     automatic_payouts: bool = True  # with test money only, see payouts_automatic

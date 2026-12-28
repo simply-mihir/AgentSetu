@@ -1,0 +1,36 @@
+# The API on Render's free plan. The steps are in docs/HOSTING.md.
+# Reference: https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: agentsetu-api
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: main
+    autoDeployTrigger: checksPass
+    dockerfilePath: services/api/Dockerfile
+    dockerContext: services/api
+    healthCheckPath: /health
+    buildFilter:
+      paths:
+        - services/api/**
+        - render.yaml
+    envVars:
+      - key: APP_MODE
+        value: demo
+      - key: ENVIRONMENT
+        value: hosted-demo
+      - key: DATABASE_URL # from Neon, the direct connection
+        sync: false
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ENCRYPTION_KEY
+        generateValue: true
+      - key: RAZORPAY_WEBHOOK_SECRET
+        generateValue: true
+      - key: WEB_CONCURRENCY
+        value: "1"
+      - key: FORWARDED_ALLOW_IPS # the API is reachable only through Render's proxy
+        value: "*"
+      - key: JOBS_IDLE_MINUTES # lets the free database sleep while nobody is here
+        value: "10"

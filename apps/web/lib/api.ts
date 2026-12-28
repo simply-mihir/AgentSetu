@@ -1,7 +1,8 @@
 import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios'
+import { API_URL, apiAnswered, apiAwake } from './wake'
 import { clearSession, loadSession, saveSession } from './session'
 
-export const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
+export { API_URL }
 
 const api = axios.create({
   baseURL: `${API_URL}/v1`,
@@ -15,7 +16,8 @@ const api = axios.create({
 let onSessionExpired = () => {}
 export const setSessionExpiredHandler = (handler: () => void) => { onSessionExpired = handler }
 
-api.interceptors.request.use(config => {
+api.interceptors.request.use(async config => {
+  await apiAwake()
   const session = loadSession()
   if (session) config.headers.Authorization = `Bearer ${session.token}`
   return config
@@ -43,7 +45,8 @@ let pendingRefresh: Promise<boolean> | null = null
 
 const NO_REFRESH = /\/auth\/(login|signup|demo|refresh|logout|forgot-password|reset-password|verify-email)$/
 
-api.interceptors.response.use(undefined, async (error: AxiosError) => {
+api.interceptors.response.use(response => { apiAnswered(); return response }, async (error: AxiosError) => {
+  if (error.response) apiAnswered()
   const config = error.config as (InternalAxiosRequestConfig & { _retried?: boolean }) | undefined
   if (error.response?.status !== 401 || !config || config._retried || NO_REFRESH.test(config.url || '')) throw error
   const staleToken = String(config.headers.Authorization || '').replace('Bearer ', '')

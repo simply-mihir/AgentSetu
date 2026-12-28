@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import './globals.css'
 import { Toaster } from 'react-hot-toast'
+import WakeNotice from '@/components/ui/WakeNotice'
 import { AuthProvider } from '@/lib/auth'
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary'
 
@@ -22,6 +23,7 @@ export default function RootLayout({
             {children}
           </AuthProvider>
         </ErrorBoundary>
+        <WakeNotice />
         <Toaster
           position="bottom-right"
           toastOptions={{
