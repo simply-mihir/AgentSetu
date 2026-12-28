@@ -91,7 +91,7 @@ The LLM **never** directly authorizes money movement. The deterministic policy e
 | **Catalog** | Import JSON, or add, edit, hide and remove single products. Bad rows are listed; good rows are saved. |
 | **Store controls** | Edit store details, pause and reopen the store, set agent limits and restricted categories. |
 | **Shipping** | See the address of a paid order, mark it as sent with tracking details, then as delivered. |
-| **Team** | Invite people with a single-use link, as a manager or for orders only. The owner changes roles and removes people. |
+| **Team** | Invite people with a single-use link, as a manager or for orders only. The owner changes roles, removes people and can hand the store over. |
 | **Refund decisions** | Decide each refund, pay less than the buyer asked for, or let refunds inside the return period, counted from delivery, go through automatically. Unsent items go back into stock. |
 | **Dashboard** | Revenue per day, best sellers, net revenue after refunds, and a visibility score with tips. |
 
@@ -648,6 +648,7 @@ All paths except health start with `/v1`. The running API has full request and r
 | `POST` | `/auth/refresh` | No | Swap a refresh token for new tokens |
 | `POST` | `/auth/logout` | Yes | Revoke this access token and all refresh tokens |
 | `GET` `PATCH` | `/auth/me` | Yes | Read or update your profile |
+| `POST` | `/auth/delete-account` | Yes | Delete your account and personal data, after checking the password |
 | `POST` | `/auth/forgot-password`, `/auth/reset-password` | No | Email a link, then choose a new password with it |
 | `POST` | `/auth/verify-email`, `/auth/resend-verification` | No / Yes | Confirm your email address |
 | `POST` | `/auth/change-password` | Yes | Change password and sign out other devices |
@@ -668,6 +669,7 @@ All paths except health start with `/v1`. The running API has full request and r
 | `GET` | `/merchants/{id}/team` | Store | People who work for the store |
 | `POST` `DELETE` | `/merchants/{id}/team/invites` | Owner | Create or cancel an invitation link |
 | `PATCH` `DELETE` | `/merchants/{id}/team/{user_id}` | Owner | Change a role, or remove someone (anyone but the owner can leave) |
+| `POST` | `/merchants/{id}/team/{user_id}/make-owner` | Owner | Hand the store to someone in the team |
 | `POST` | `/team/preview`, `/team/join` | No / Yes | See what an invitation is for, then accept it |
 | `GET` | `/discover/` | No | Search products by constraints |
 | `GET` | `/discover/categories` | No | List categories |

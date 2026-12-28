@@ -9,6 +9,8 @@ import { deliveryApi, extractErrorMessage, type Address, type Delivery } from '@
 import { DELIVERY_STATES } from '@/lib/orders'
 
 export function AddressText({ address }: { address: Address }) {
+  // The buyer deleted their account, and their address with it.
+  if (!address.line1) return <p className="text-sm text-[var(--text-secondary)]">{address.recipient_name}</p>
   return (
     <address className="not-italic text-sm text-[var(--text-secondary)] break-words">
       <span className="text-[var(--text-primary)]">{address.recipient_name}</span><br />

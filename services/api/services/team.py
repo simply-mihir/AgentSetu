@@ -27,8 +27,10 @@ R = MerchantUserRole
 
 LIFETIME = timedelta(days=7)
 # What an account needs to be, at least, to use the pages for each role.
-ACCOUNT_ROLES = {R.ADMIN: UserRole.MERCHANT_ADMIN, R.OPERATOR: UserRole.MERCHANT_OPERATOR}
-RANK = [UserRole.BUYER, UserRole.MERCHANT_OPERATOR, UserRole.MERCHANT_ADMIN]
+ACCOUNT_ROLES = {
+    R.OWNER: UserRole.MERCHANT_OWNER, R.ADMIN: UserRole.MERCHANT_ADMIN, R.OPERATOR: UserRole.MERCHANT_OPERATOR,
+}
+RANK = [UserRole.BUYER, UserRole.MERCHANT_OPERATOR, UserRole.MERCHANT_ADMIN, UserRole.MERCHANT_OWNER]
 
 
 def _require_owner(session: Session, merchant_id: str, user: User) -> None:
@@ -170,6 +172,24 @@ def change_role(session: Session, user: User, merchant_id: str, user_id: str, ro
     _raise_account_role(session, person, role)
     session.commit()
     logger.info("%s is now %s of %s, set by %s", user_id, role.value, merchant_id, user.user_id)
+
+
+def make_owner(session: Session, user: User, merchant_id: str, user_id: str) -> None:
+    """Hand the store to someone who works there. The previous owner stays as an admin."""
+    _require_owner(session, merchant_id, user)
+    _find_member(session, merchant_id, user_id)
+    in_store = MerchantUser.merchant_id == merchant_id
+    # Conditional updates, so a store never ends up with two owners or none.
+    old = run_update(session, update(MerchantUser).where(in_store, MerchantUser.role == R.OWNER).values(role=R.ADMIN))
+    new = run_update(session, update(MerchantUser).where(in_store, MerchantUser.user_id == user_id).values(role=R.OWNER))
+    still_owner = user.role == UserRole.PLATFORM_ADMIN or old == 1
+    if not still_owner or new != 1:
+        session.rollback()
+        raise APIError(ErrorCode.CONFLICT, "The team changed at the same moment. Reload and try again.", 409)
+    person = session.exec(select(User).where(User.user_id == user_id)).one()
+    _raise_account_role(session, person, R.OWNER)
+    session.commit()
+    logger.info("%s now owns %s, set by %s", user_id, merchant_id, user.user_id)
 
 
 def remove(session: Session, user: User, merchant_id: str, user_id: str) -> None:

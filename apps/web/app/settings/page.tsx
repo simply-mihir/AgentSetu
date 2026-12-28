@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import AppShell from '@/components/ui/AppShell'
+import Dialog from '@/components/ui/Dialog'
 import TagInput from '@/components/ui/TagInput'
 import { ErrorState, LoadingState } from '@/components/ui/StateViews'
 import {
@@ -20,6 +21,7 @@ export default function SettingsPage() {
           <SpendingRules />
           <Profile key={user.user_id} />
           {!isDemoMode && <Password />}
+          {!isDemoMode && <DeleteAccount />}
         </>
       ) : <LoadingState />}
     </AppShell>
@@ -212,5 +214,55 @@ function Password() {
       </label>
       <button type="submit" disabled={saving} className="btn-ghost disabled:opacity-50">Change password</button>
     </form>
+  )
+}
+
+function DeleteAccount() {
+  const { deleteAccount } = useAuth()
+  const [open, setOpen] = useState(false)
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const close = () => { setOpen(false); setPassword(''); setError('') }
+  const confirm = async (event: React.FormEvent) => {
+    event.preventDefault()
+    setBusy(true)
+    setError('')
+    try {
+      await deleteAccount(password)
+      toast.success('Your account was deleted.')
+    } catch (err) {
+      setError(extractErrorMessage(err, 'Could not delete your account.'))
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section className="neo-card p-6 space-y-4">
+      <h2 className="font-semibold text-[var(--text-primary)]">Delete account</h2>
+      <p className="text-sm text-[var(--text-secondary)]">
+        Removes your name, email, addresses and messages. Stores keep their sales records without them.
+      </p>
+      <button type="button" onClick={() => setOpen(true)} className="btn-ghost text-[var(--danger)]!">Delete account</button>
+      {open && (
+        <Dialog title="Delete your account?" onClose={close}>
+          <form onSubmit={confirm} className="space-y-4">
+            <p className="text-sm text-[var(--text-secondary)]">
+              This cannot be undone. You lose your receipts, and can no longer ask for refunds here.
+            </p>
+            <label className="block text-sm text-[var(--text-secondary)]">
+              Your password
+              <input type="password" value={password} onChange={e => setPassword(e.target.value)} required maxLength={128} autoComplete="current-password" className="neo-input text-sm mt-1.5" />
+            </label>
+            {error && <p role="alert" className="text-sm text-[var(--danger)]">{error}</p>}
+            <div className="flex gap-3">
+              <button type="button" onClick={close} className="btn-ghost flex-1 justify-center">Keep it</button>
+              <button type="submit" disabled={busy} className="btn-ghost flex-1 justify-center text-[var(--danger)]!">{busy ? 'Deleting…' : 'Delete for good'}</button>
+            </div>
+          </form>
+        </Dialog>
+      )}
+    </section>
   )
 }

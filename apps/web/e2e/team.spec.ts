@@ -32,6 +32,17 @@ test('invite a colleague, who joins with a new account and is removed again', as
   await colleague.reload()
   await expect(colleague.getByRole('button', { name: 'Edit details' })).toBeVisible()
 
+  // Hand the store over, and get it back.
+  await row.getByRole('button', { name: 'Make owner' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Make owner' }).click()
+  await expect(page.getByText('Only the store owner can change the team.')).toBeVisible()
+  await colleague.goto('/merchant/team')
+  await colleague.getByRole('listitem').filter({ hasText: 'Olu Owner' }).getByRole('button', { name: 'Make owner' }).click()
+  await colleague.getByRole('dialog').getByRole('button', { name: 'Make owner' }).click()
+  await expect(colleague.getByText('Only the store owner can change the team.')).toBeVisible()
+  await colleague.goto('/merchant')
+  await page.reload()
+
   await row.getByRole('button', { name: 'Remove' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click()
   await expect(page.getByText('Cato Clerk')).toHaveCount(0)
