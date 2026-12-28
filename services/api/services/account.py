@@ -12,6 +12,7 @@ import uuid
 from sqlalchemy import delete
 from sqlmodel import Session, or_, select, update
 
+from audit import seals
 from database import run_update
 from errors import APIError, ErrorCode
 from models.agent_key import AgentKey, AgentOrder
@@ -73,6 +74,7 @@ def delete_account(session: Session, user: User, unknown_password: str) -> None:
             selected_reason="", updated_at=Transaction.updated_at,
         ))
     own_events = AuditEvent.transaction_id.in_(own_orders)
+    unchanged = seals.unchanged_events(session, own_events)
     run_update(session, update(AuditEvent).where(
         own_events, AuditEvent.event_type.in_(("intent.received", "catalog.discovered", "delivery.shipped")),
     ).values(input_summary=json.dumps({"deleted": True})))
@@ -80,6 +82,7 @@ def delete_account(session: Session, user: User, unknown_password: str) -> None:
     run_update(session, update(AuditEvent).where(
         own_events, or_(AuditEvent.event_type == "refund.requested", AuditEvent.result.in_(reasons)),
     ).values(result=None))
+    seals.mark_redacted(session, unchanged)
     run_update(session, update(Delivery).where(Delivery.buyer_id == user_id).values(
         recipient_name=DELETED_NAME, phone="", line1="", line2="", city="", state="", postal_code="",
         tracking_number="", tracking_url="",  # a carrier's page may show the address

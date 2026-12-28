@@ -12,6 +12,7 @@ from datetime import timedelta
 
 from sqlmodel import Session, select, update
 
+from audit import seals
 from audit.service import audit_service
 from auth.dependencies import assert_merchant_owner_or_admin
 from capability.service import capability_service
@@ -295,6 +296,7 @@ def build_receipt(session: Session, user: User, transaction_id: str) -> dict:
         "refund": refund_dict(refund) if refund else None,
         "delivery": delivery_for(session, user, txn),
         "tax_documents": tax.documents_of(session, transaction_id),
+        "integrity": seals.check(session, transaction_id),
         "audit_trail": [{
             "event_id": e.event_id,
             "event_type": e.event_type,

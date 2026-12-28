@@ -383,3 +383,30 @@ def test_a_store_does_not_close_while_someone_pays(db):
         assert not isinstance(paying, dict) and state != TransactionState.PAYMENT_LINK_CREATED
     else:
         assert closed == "STORE_IN_USE" and state == TransactionState.PAYMENT_LINK_CREATED
+
+
+def test_events_recorded_at_the_same_moment_form_one_chain(db):
+    from audit import seals
+    from audit.service import audit_service
+    txn = new_order(db)
+    results = together(db, "buyer", [lambda s, u: audit_service.record(
+        s, transaction_id=txn, correlation_id="c", actor="buyer", event_type="test").event_type] * 8)
+    assert results == ["test"] * 8
+    with Session(db) as s:
+        result = seals.check(s, txn)
+        assert (result["status"], result["sealed"]) == ("intact", 8)
+
+
+def test_a_store_is_paid_automatically_once(db):
+    with Session(db) as s:
+        s.add(PayoutAccount(merchant_id="shop", holder_name="Shop", ifsc="TEST0000001", account_encrypted=encrypt("000011112222"),
+                            last4="2222", updated_by="owner"))
+        s.commit()
+    order = new_order(db)
+    with Session(db) as s:
+        txn = s.exec(select(Transaction).where(Transaction.transaction_id == order)).one()
+        txn.state, txn.created_at = TransactionState.RECEIPT_ISSUED, utc_now() - timedelta(days=30)
+        s.commit()
+    assert sum(together(db, "owner", [lambda s, u: payouts.pay_everyone(s)] * 6)) == 1
+    with Session(db) as s:
+        assert [p.amount_inr for p in s.exec(select(Payout)).all()] == [400]

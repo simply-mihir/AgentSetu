@@ -9,6 +9,7 @@ SECURITY (C4 fix): All endpoints require authentication.
 from fastapi import APIRouter, Depends, Query
 from sqlmodel import Session, or_, select
 
+from audit import seals
 from auth.dependencies import get_current_user
 from database import get_session
 from models.audit import AuditEvent
@@ -72,6 +73,7 @@ def get_audit_timeline(
     return {
         "correlation_id": correlation_id,
         "event_count": len(events),
+        "integrity": seals.check(session, events[0].transaction_id) if events else None,
         "events": [serialize_event(e) for e in events],
     }
 

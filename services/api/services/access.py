@@ -19,14 +19,18 @@ def lock_transaction(session: Session, condition) -> Transaction | None:
     Fetch one transaction and serialize concurrent changes to it until the caller
     commits. For trusted callers: it does not check who is asking.
     """
-    # An UPDATE takes a row lock on PostgreSQL and the write lock on SQLite,
-    # where SELECT ... FOR UPDATE does nothing. The value is left unchanged.
+    hold(session, condition)
+    return session.exec(select(Transaction).where(condition).execution_options(populate_existing=True)).first()
+
+
+def hold(session: Session, condition) -> None:
+    """An UPDATE takes a row lock on PostgreSQL and the write lock on SQLite,
+    where SELECT ... FOR UPDATE does nothing. The value is left unchanged."""
     run_update(
         session,
         update(Transaction).where(condition).values(updated_at=Transaction.updated_at)
         .execution_options(synchronize_session=False)
     )
-    return session.exec(select(Transaction).where(condition).execution_options(populate_existing=True)).first()
 
 
 def load_transaction(

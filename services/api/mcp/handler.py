@@ -18,6 +18,7 @@ from pydantic import ValidationError
 from sqlmodel import Session, func, or_, select
 
 from arm.generator import get_or_generate_arm
+from audit import seals
 from errors import APIError
 from mcp.tools import PAGE_SIZE, PUBLIC_TOOLS, TOOLS_BY_NAME
 from models.agent_key import AgentKey
@@ -177,6 +178,7 @@ def _get_audit_timeline(args: Args, session: Session, user: User) -> Args:
         "correlation_id": args["correlation_id"],
         "events": [serialize_event(e) for e in events],
         "total_events": len(events),
+        "integrity": seals.check(session, events[0].transaction_id) if events else None,
     }
 
 
