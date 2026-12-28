@@ -374,8 +374,12 @@ export const deliveryApi = {
 export const refundsApi = {
   request: (transaction_id: string, reason: string, amount_inr: number) =>
     api.post<Refund>('/refunds/', { transaction_id, reason, amount_inr }).then(r => r.data),
-  list: (params: { status?: string; merchant_id?: string } = {}) =>
-    api.get<{ refunds: Refund[] }>('/refunds/', { params }).then(r => r.data.refunds),
+  /** Requests that wait for the store's decision. Failed ones count too, because they can be tried again. */
+  waiting: (merchant_id: string) =>
+    api.get<{ refunds: Refund[] }>('/refunds/', {
+      params: { merchant_id, status: ['REQUESTED', 'FAILED'], limit: 200 },
+      paramsSerializer: { indexes: null }, // status=A&status=B
+    }).then(r => ({ items: r.data.refunds, total: Number(r.headers['x-total-count'] ?? r.data.refunds.length) })),
   approve: (refundId: string, amount_inr: number, note = '') =>
     api.post<Refund>(`/refunds/${id(refundId)}/approve`, { amount_inr, note }).then(r => r.data),
   reject: (refundId: string, note: string) =>

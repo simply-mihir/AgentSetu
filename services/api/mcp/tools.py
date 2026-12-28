@@ -7,14 +7,24 @@ Each tool is a dict conforming to the MCP tool schema:
 Tools are grouped by capability:
   - Discovery (public): discover_products, get_merchant_arm, list_merchants
   - Transaction (auth required): process_purchase_intent, select_product,
-    evaluate_policy, approve_transaction, set_delivery_address
-  - Payment (auth required): create_payment_link, verify_payment, get_receipt
+    evaluate_policy, approve_transaction, set_delivery_address, cancel_order
+  - Payment (auth required): create_payment_link, verify_payment, get_receipt, request_refund
   - Audit (auth required): get_transaction, list_transactions, get_audit_timeline
 """
 
 from typing import Any
 
+from utils.numbers import MAX_NUMBER
+
 # ── Tool definitions ────────────────────────────────────────────────────────
+
+PAGE_SIZE = 50
+PAGE: dict[str, Any] = {
+    "limit": {"type": "integer", "description": f"Most results to return. Defaults to {PAGE_SIZE}",
+              "minimum": 1, "maximum": 200},
+    "offset": {"type": "integer", "description": "Results to skip, to get the next page",
+               "minimum": 0, "maximum": MAX_NUMBER},
+}
 
 TOOLS: list[dict[str, Any]] = [
     # ── Discovery (public) ──────────────────────────────────────────────────
@@ -22,7 +32,8 @@ TOOLS: list[dict[str, Any]] = [
         "name": "discover_products",
         "description": (
             "Search the AgentSetu product registry by constraints. "
-            "Returns in-stock products of active merchants that match every filter. "
+            "Returns in-stock products of active merchants that match every filter, "
+            "50 at a time; `total` counts all matches. "
             "No authentication required."
         ),
         "inputSchema": {
@@ -48,6 +59,7 @@ TOOLS: list[dict[str, Any]] = [
                     "type": "string",
                     "description": "Filter to a specific merchant",
                 },
+                **PAGE,
             },
             "required": [],
         },
@@ -213,6 +225,20 @@ TOOLS: list[dict[str, Any]] = [
             "required": ["transaction_id", "recipient_name", "phone", "line1", "city", "state", "postal_code"],
         },
     },
+    {
+        "name": "cancel_order",
+        "description": (
+            "Cancel an order that is not paid yet and close its payment link. "
+            "A paid order needs request_refund instead. Authentication required."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "transaction_id": {"type": "string", "description": "Transaction ID to cancel"},
+            },
+            "required": ["transaction_id"],
+        },
+    },
     # ── Payment (auth required) ─────────────────────────────────────────────
     {
         "name": "create_payment_link",
@@ -274,6 +300,26 @@ TOOLS: list[dict[str, Any]] = [
             "required": ["transaction_id"],
         },
     },
+    {
+        "name": "request_refund",
+        "description": (
+            "Ask for the money back for a paid order, in full or in part. Ask the buyer first: "
+            "an order can have only one refund. Status PROCESSED means it was paid at once under the "
+            "merchant's policy; REQUESTED means the merchant decides. Authentication required."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "transaction_id": {"type": "string", "description": "Transaction ID of the paid order"},
+                "reason": {"type": "string", "description": "What went wrong, for the merchant", "maxLength": 500},
+                "amount_inr": {
+                    "type": "integer", "description": "Leave out to ask for everything that was paid",
+                    "minimum": 1, "maximum": MAX_NUMBER,
+                },
+            },
+            "required": ["transaction_id", "reason"],
+        },
+    },
     # ── Audit (auth required) ───────────────────────────────────────────────
     {
         "name": "get_transaction",
@@ -299,11 +345,12 @@ TOOLS: list[dict[str, Any]] = [
         "description": (
             "List the authenticated user's transactions. "
             "Tenant-scoped: buyers see only their own; merchants see their merchant's. "
+            "Newest first, 50 at a time; `total` counts all of them. "
             "Authentication required."
         ),
         "inputSchema": {
             "type": "object",
-            "properties": {},
+            "properties": {**PAGE},
             "required": [],
         },
     },

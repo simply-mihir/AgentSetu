@@ -28,6 +28,7 @@ from utils.rate_limit import limiter
 router = APIRouter()
 
 Scope = Literal["purchases", "sales"]
+MAX_EXPORT = 50_000  # rows; about 10 MB
 
 
 class IntentRequest(BaseModel):
@@ -138,13 +139,21 @@ def export_transactions(
     user: User = Depends(get_current_user),
 ):
     query = _visible_transactions(session, user, scope, state, merchant_id, q)
-    columns = ["transaction_id", "created_at", "state", "merchant_name", "product_name", "quantity", "amount_inr"]
+    columns = ["transaction_id", "created_at", "state", "merchant_name", "product_name", "quantity", "amount_inr",
+               "refund_status", "refund_amount_inr", "delivery_status"]
     out = io.StringIO()
     writer = csv.writer(out)
     writer.writerow(columns)
-    for txn in session.exec(query.order_by(Transaction.created_at.desc()).limit(5000)).all():
-        row = purchase.transaction_summary(txn)
-        row["state"] = txn.state.value
+    rows = session.exec(
+        select(Transaction, Refund.status, Refund.amount_inr, Delivery.status)
+        .outerjoin(Refund, Refund.transaction_id == Transaction.transaction_id)
+        .outerjoin(Delivery, Delivery.transaction_id == Transaction.transaction_id)
+        .where(Transaction.id.in_(query.with_only_columns(Transaction.id)))
+        .order_by(Transaction.created_at.desc(), Transaction.id.desc()).limit(MAX_EXPORT)
+    )
+    for txn, refund_status, refund_amount, delivery_status in rows:
+        row = {**purchase.transaction_summary(txn), "state": txn.state.value, "refund_status": refund_status,
+               "refund_amount_inr": refund_amount, "delivery_status": delivery_status}
         # A leading quote stops spreadsheets from running merchant text as a formula.
         writer.writerow([
             f"'{v}" if isinstance(v, str) and v[:1] in "=+-@\t\r" and v else v

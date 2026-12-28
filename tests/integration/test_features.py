@@ -322,7 +322,7 @@ class TestMcpProtocol:
         assert "tools" in result["capabilities"]
         notification = {"jsonrpc": "2.0", "method": "notifications/initialized"}
         assert client.post("/v1/mcp", json=notification).status_code == 202
-        assert len(self.rpc(client, "tools/list").json()["result"]["tools"]) == 14
+        assert len(self.rpc(client, "tools/list").json()["result"]["tools"]) == 16
 
     def test_agent_completes_a_purchase(self, client, buyer, shop):  # noqa: F811
         _, intent = self.call(client, buyer, "process_purchase_intent", message="desi ghee")
