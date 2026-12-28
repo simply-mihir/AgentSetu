@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { motion } from 'framer-motion'
 import { Star, Truck, Clock, ShieldCheck, ChevronRight, Minus, Plus } from 'lucide-react'
 import type { BuyerPolicy, Product } from '@/lib/api'
-import { deliveryText, inr, returnText } from '@/lib/orders'
+import { deliveryText, inr, optionText, returnText } from '@/lib/orders'
 import RemoteImage from '@/components/ui/RemoteImage'
 
 interface Props {
@@ -18,9 +18,12 @@ interface Props {
   onSelect: (product: Product, quantity: number) => void
 }
 
-export default function MerchantCard({ product, rank, isBest, disabled, policy, initialQuantity, onSelect }: Props) {
-  const [quantity, setQuantity] = useState(initialQuantity)
+export default function MerchantCard({ product: found, rank, isBest, disabled, policy, initialQuantity, onSelect }: Props) {
+  const [chosenId, setChosenId] = useState(found.product_id)
+  const [wanted, setQuantity] = useState(initialQuantity)
+  const product: Product = { ...found, ...found.variants?.find(v => v.product_id === chosenId) }
   const maxQuantity = Math.min(product.inventory_count, 100)
+  const quantity = Math.min(wanted, maxQuantity) // another size can have less in stock
   const total = product.price_inr * quantity
   const autoLimit = Math.min(product.max_autonomous_spend_inr, policy?.per_transaction_auto_limit_inr ?? Infinity)
   const approvalLimit = Math.min(product.approval_threshold_inr, policy?.approval_threshold_inr ?? Infinity)
@@ -47,6 +50,17 @@ export default function MerchantCard({ product, rank, isBest, disabled, policy, 
 
           <h3 className="font-semibold text-[var(--text-primary)] text-sm mb-1">{product.name}</h3>
           <p className="text-[var(--text-muted)] text-xs mb-3 line-clamp-2">{product.description}</p>
+
+          {found.variants && found.variants.length > 1 ? (
+            <select
+              value={chosenId} onChange={event => setChosenId(event.target.value)} disabled={disabled}
+              aria-label={`Options for ${found.name}`} className="neo-input text-xs py-1.5! mb-3 w-auto! max-w-full"
+            >
+              {found.variants.map(v => <option key={v.product_id} value={v.product_id}>{optionText(v.options)}, {inr(v.price_inr)}</option>)}
+            </select>
+          ) : optionText(product.options) && (
+            <p className="text-xs text-[var(--text-secondary)] mb-3">{optionText(product.options)}</p>
+          )}
 
           {/* Attributes */}
           <div className="flex flex-wrap gap-3 text-xs text-[var(--text-secondary)]">
@@ -97,7 +111,7 @@ export default function MerchantCard({ product, rank, isBest, disabled, policy, 
               <div className="flex items-center gap-1 text-sm" role="group" aria-label="Quantity">
                 <button
                   type="button" aria-label="Fewer" disabled={quantity <= 1}
-                  onClick={() => setQuantity(q => q - 1)}
+                  onClick={() => setQuantity(quantity - 1)}
                   className="w-7 h-7 rounded-lg border border-[var(--border)] flex items-center justify-center disabled:opacity-30"
                 >
                   <Minus size={12} />
@@ -105,7 +119,7 @@ export default function MerchantCard({ product, rank, isBest, disabled, policy, 
                 <span className="w-7 text-center font-medium text-[var(--text-primary)]" aria-live="polite">{quantity}</span>
                 <button
                   type="button" aria-label="More" disabled={quantity >= maxQuantity}
-                  onClick={() => setQuantity(q => q + 1)}
+                  onClick={() => setQuantity(quantity + 1)}
                   className="w-7 h-7 rounded-lg border border-[var(--border)] flex items-center justify-center disabled:opacity-30"
                 >
                   <Plus size={12} />

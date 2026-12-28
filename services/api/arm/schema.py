@@ -8,7 +8,7 @@ import json
 import uuid
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import AfterValidator, BaseModel, Field, field_validator, model_validator
 
 from utils.time import utc_now
 
@@ -24,6 +24,9 @@ class ARMProduct(BaseModel):
     return_policy: str
     merchant_rating: float
     description: str = ""
+    # Products with the same group_id are sizes or colours of one thing; `options` says which.
+    group_id: str | None = None
+    options: dict[str, str] = {}
     # Phase 9: payment_link_id REMOVED from ARM products.
     # It is an internal Razorpay reference that must never leak into the manifest.
     # The payment provider info lives at manifest level only.
@@ -69,8 +72,16 @@ class ARMManifest(BaseModel):
         ).hexdigest()
 
 
+def _stripped(value: str) -> str:
+    if not value.strip():
+        raise ValueError("An option needs a name and a value")
+    return value.strip()
+
+
 Identifier = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")]
 Rupees = Annotated[int, Field(ge=0, le=10_000_000)]
+# Lists show options as "Size: M, Colour: Red".
+OptionText = Annotated[str, Field(min_length=1, max_length=40, pattern=r"^[^,:]*$"), AfterValidator(_stripped)]
 Categories = Annotated[list[str], Field(max_length=200)]
 # Shown as an <img> in the web app, so only real web addresses are accepted.
 ImageUrl = Annotated[str, Field(max_length=2000, pattern=r"^(https?://\S+)?$")]
@@ -117,6 +128,9 @@ class ProductInput(BaseModel):
     merchant_rating: float = Field(default=4.0, ge=0, le=5)
     description: str = Field(default="", max_length=2000)
     image_url: ImageUrl = ""
+    # Sizes and colours are products of their own. The same group_id ties them together.
+    group_id: Identifier | None = None
+    options: dict[OptionText, OptionText] = Field(default={}, max_length=5)
 
     @field_validator("name", "category", mode="before")
     @classmethod
@@ -135,6 +149,12 @@ class ProductInput(BaseModel):
         if not 0 <= low <= high <= 365:
             raise ValueError("Delivery days must be [min, max] between 0 and 365")
         return [low, high]
+
+    @model_validator(mode="after")
+    def _options_need_a_group(self):
+        if bool(self.group_id) != bool(self.options):
+            raise ValueError("Give both group_id and options, or neither")
+        return self
 
 
 class MerchantUpdateRequest(BaseModel):

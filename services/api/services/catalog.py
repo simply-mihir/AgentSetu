@@ -2,15 +2,17 @@
 Catalog queries shared by the REST and MCP layers.
 Deterministic: the LLM only supplies constraints, it never picks products.
 """
-from sqlmodel import Session, func, or_, select
+from sqlmodel import Session, and_, func, or_, select
 
 from ai.intent_parser import content_words, normalize_word, tokenize
 from ai.synonyms import Term, alternatives
 from models.merchant import Merchant, Product
+from models.product_option import ProductOption
+from services.options import option_fields
 from utils.numbers import clamp
 
 
-def product_dict(p: Product, merchant: Merchant) -> dict:
+def product_dict(p: Product, merchant: Merchant, option: ProductOption | None = None) -> dict:
     return {
         "product_id": p.product_id,
         "merchant_id": p.merchant_id,
@@ -28,7 +30,13 @@ def product_dict(p: Product, merchant: Merchant) -> dict:
         "image_url": p.image_url,
         "max_autonomous_spend_inr": merchant.max_autonomous_spend_inr,
         "approval_threshold_inr": merchant.approval_threshold_inr,
+        **option_fields(option),
     }
+
+
+def _title(name: str, category: str, options: dict[str, str]) -> str:
+    """What a product is, for matching words: a red shirt is called red by its colour option."""
+    return " ".join([name, category, *options, *options.values()])
 
 
 SYNONYM_WEIGHT = 0.8  # the buyer's own word counts slightly more than another name for it
@@ -42,7 +50,7 @@ def _starts_like(column, stem: str):
 
 def _mentions(terms: set[Term], include_description: bool = False):
     """SQL filter for products that may mention any of these names."""
-    columns = [Product.name, Product.category] + ([Product.description] if include_description else [])
+    columns = [Product.name, Product.category, ProductOption.options_json] + ([Product.description] if include_description else [])
     # One word of a phrase is enough here, and the longest is the most telling.
     return or_(*(_starts_like(c, max(term, key=len)) for term in terms for c in columns))
 
@@ -63,7 +71,9 @@ def search_products(
     also finds other names for the same thing. `where` is an extra SQL condition.
     """
     query = (
-        select(Product, Merchant)
+        select(Product, Merchant, ProductOption)
+        .outerjoin(ProductOption, and_(
+            ProductOption.merchant_id == Product.merchant_id, ProductOption.product_id == Product.product_id))
         .where(Product.merchant_id == Merchant.merchant_id)
         .where(Merchant.is_active.is_(True), Product.availability.is_(True), Product.inventory_count >= max(min_stock, 1))
         .order_by(Product.id)
@@ -82,19 +92,21 @@ def search_products(
     synonyms: set[Term] = set()
     if keyword:
         synonyms = set().union(*alternatives(content_words(keyword)).values())
-        literal = or_(*(c.icontains(keyword, autoescape=True) for c in (Product.name, Product.description, Product.category)))
+        literal = or_(*(c.icontains(keyword, autoescape=True) for c in (
+            Product.name, Product.description, Product.category, ProductOption.options_json)))
         query = query.where(or_(literal, _mentions(synonyms)) if synonyms else literal)
 
     results = []
-    for product, merchant in session.exec(query).all():
+    for product, merchant, option in session.exec(query).all():
         own_category = product.category.lower()
         if own_category in {r.lower() for r in merchant.get_restricted_categories()}:
             continue
-        if keyword and keyword.lower() not in f"{product.name}\n{product.description}\n{own_category}".lower():
-            title = tokenize(f"{product.name} {own_category}")
+        title_text = _title(product.name, own_category, option.options if option else {})
+        if keyword and keyword.lower() not in f"{title_text}\n{product.description}".lower():
+            title = tokenize(title_text)
             if not any(term <= title for term in synonyms):
                 continue
-        results.append(product_dict(product, merchant))
+        results.append(product_dict(product, merchant, option))
     return results
 
 
@@ -149,7 +161,7 @@ def match_intent(session: Session, constraints: dict) -> list[dict]:
     )
 
     def relevance(c: dict, terms: dict[str, set[Term]]) -> float:
-        title, description = tokenize(f"{c['name']} {c['category']}"), tokenize(c["description"] or "")
+        title, description = tokenize(_title(c["name"], c["category"], c["options"])), tokenize(c["description"] or "")
         return round(sum(_hit(stem, names, title, description) for stem, names in terms.items()) / len(terms), 4)
 
     if wanted:
@@ -164,7 +176,7 @@ def match_intent(session: Session, constraints: dict) -> list[dict]:
     terms = {**preferences, **wanted}
     for c in candidates:
         c.pop("_match", None)
-        title = tokenize(f"{c['name']} {c['category']}")
+        title = tokenize(_title(c["name"], c["category"], c["options"]))
         c["_loose"] = bool(wanted) and all(_hit(stem, names, title, set()) == 0 for stem, names in wanted.items())
         c["_relevance"] = relevance(c, terms) if terms else 1.0
     return candidates

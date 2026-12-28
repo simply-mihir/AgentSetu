@@ -130,7 +130,7 @@ class TestSql:
 
     def test_only_possible_matches_are_loaded(self, catalog, monkeypatch):
         loaded = []
-        monkeypatch.setattr("services.catalog.product_dict", lambda p, m: loaded.append(p.name) or product_dict(p, m))
+        monkeypatch.setattr("services.catalog.product_dict", lambda p, m, o: loaded.append(p.name) or product_dict(p, m))
         search(catalog, "honey")
         assert loaded == ["Organic Raw Honey 500g"]
 

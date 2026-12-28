@@ -98,6 +98,9 @@ export interface CatalogProduct {
   merchant_rating: number
   description: string
   image_url: string
+  /** Products with the same group are sizes or colours of one thing. */
+  group_id: string | null
+  options: Record<string, string>
 }
 
 /** A product as a buyer sees it in search results. */
@@ -117,6 +120,9 @@ export interface Product {
   image_url?: string
   max_autonomous_spend_inr: number
   approval_threshold_inr: number
+  options?: Record<string, string>
+  /** Everything on sale in the same group, this product included. */
+  variants?: Pick<CatalogProduct, 'product_id' | 'name' | 'options' | 'price_inr' | 'inventory_count' | 'image_url'>[]
   /** Only the description matches the request, not the name or category. */
   _loose?: boolean
   _score?: number

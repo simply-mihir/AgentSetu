@@ -27,6 +27,7 @@ from services import agent_keys
 from services.access import load_transaction
 from services.catalog import match_intent
 from services.delivery import require_address
+from services.options import find_option, label, one_per_group
 from utils.time import iso_utc, start_of_day_utc, utc_now
 
 logger = logging.getLogger(__name__)
@@ -161,6 +162,7 @@ def start_intent(
     # LLM calls happen before any write, so no lock is held while waiting for them.
     constraints = buyer_orchestrator.parse_intent(message)
     ranked = buyer_orchestrator.score_candidates(match_intent(session, constraints), constraints)
+    ranked, total_found = one_per_group(session, ranked, limit=5)
     top = ranked[:3]
     explanation = buyer_orchestrator.generate_comparison(top, constraints, top[0]) if top else ""
 
@@ -168,7 +170,7 @@ def start_intent(
         buyer_id=user.user_id,
         buyer_intent=message,
         parsed_constraints=json.dumps(constraints),
-        candidates_json=json.dumps(ranked[:5]),
+        candidates_json=json.dumps(ranked),
     )
     session.add(txn)
     session.flush()
@@ -183,8 +185,8 @@ def start_intent(
 
     record(actor=user.user_id, event_type="intent.received", result="parsed", next_state="DRAFT",
            input_summary={"message": message, "channel": channel, **({"agent_key": agent.key_id} if agent else {})})
-    record(actor="agentsetu", event_type="catalog.discovered", result=f"{len(ranked)} products matched",
-           input_summary={"constraints": constraints, "candidates_found": len(ranked)})
+    record(actor="agentsetu", event_type="catalog.discovered", result=f"{total_found} products matched",
+           input_summary={"constraints": constraints, "candidates_found": total_found})
     if top:
         record(actor="agentsetu", event_type="recommendation.made", result="recommendation_generated",
                input_summary={"selected": top[0]["name"], "merchant": top[0]["merchant_name"]})
@@ -196,7 +198,7 @@ def start_intent(
         "state": txn.state,
         "constraints": constraints,
         "candidates": top,
-        "total_found": len(ranked),
+        "total_found": total_found,
         "explanation": explanation,
         "no_results": not ranked,
         "relaxation_hint": None if ranked else _relaxation_hint(session, constraints),
@@ -231,20 +233,22 @@ def select_product(
     _require_state(txn, UNPAID_STATES, "change the product")
     merchant, product = find_product(session, merchant_id, product_id)
 
+    name = label(product.name, find_option(session, merchant_id, product_id))
+
     constraints = load_json(txn.parsed_constraints, {})
     quantity = quantity or constraints.get("quantity") or 1
     constraints["selected_quantity"] = quantity
 
     _clear_approval(session, txn, reason="selection_changed")
     txn.parsed_constraints = json.dumps(constraints)
-    txn.product_id, txn.product_name = product.product_id, product.name
+    txn.product_id, txn.product_name = product.product_id, name
     txn.merchant_id, txn.merchant_name = merchant.merchant_id, merchant.name
     txn.amount_inr = product.price_inr * quantity
     txn.state = S.PENDING_APPROVAL
     audit_service.record(
         session, transaction_id=txn.transaction_id, correlation_id=txn.correlation_id,
         actor=user.user_id, event_type="product.selected", next_state="PENDING_APPROVAL",
-        input_summary={"product": product.name, "quantity": quantity, "amount_inr": txn.amount_inr},
+        input_summary={"product": name, "quantity": quantity, "amount_inr": txn.amount_inr},
         result="selected", flush_only=True,
     )
     # A preview, so the buyer learns about a block before trying to pay.
@@ -260,7 +264,7 @@ def select_product(
         "amount_inr": txn.amount_inr,
         "selected": {
             "product_id": product.product_id,
-            "name": product.name,
+            "name": name,
             "merchant_id": merchant.merchant_id,
             "merchant_name": merchant.name,
             "price_inr": product.price_inr,
@@ -429,10 +433,11 @@ def create_payment_link(session: Session, user: User, transaction_id: str, agent
     if not ok:
         raise APIError(reason, "This payment could not be authorized. Please try again.", 400)
 
+    product_name = txn.product_name or product.name
     link = razorpay_adapter.create_payment_link(
         amount_inr=txn.amount_inr,
         merchant_name=merchant.name,
-        product_name=product.name if quantity == 1 else f"{quantity} × {product.name}",
+        product_name=product_name if quantity == 1 else f"{quantity} × {product_name}",
         transaction_id=txn.transaction_id,
         # Razorpay rejects a repeated reference, so every attempt needs its own.
         reference_id=f"{txn.transaction_id}-{cap.capability_id[-6:]}",
