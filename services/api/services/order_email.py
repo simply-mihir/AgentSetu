@@ -47,7 +47,7 @@ def _managers(session: Session, txn: Transaction) -> list[User]:
     ).all())
 
 
-def order_paid(session: Session, txn: Transaction, quantity: int) -> None:
+def order_paid(session: Session, txn: Transaction, quantity: int, in_stock: bool = True) -> None:
     if not settings.email_configured:
         return
     item, total = f"{quantity} × {txn.product_name}", _inr(txn.amount_inr)
@@ -58,9 +58,25 @@ def order_paid(session: Session, txn: Transaction, quantity: int) -> None:
     ], "View receipt", f"/buyer/receipt?txn={txn.transaction_id}")
     _send(session, _managers(session, txn), f"New order: {item}", [
         f"{txn.merchant_name} sold {item} for {total}.",
+        *([] if in_stock else ["You had fewer than that in stock. If you cannot send it, please refund the buyer."]),
         "The delivery address is on your orders page.",
         f"Order {txn.transaction_id}",
     ], "Open orders", "/merchant/orders")
+
+
+def paid_after_closing(session: Session, txn: Transaction, refund: Refund) -> None:
+    if not settings.email_configured:
+        return
+    amount, order = _inr(refund.amount_inr), f"Order {txn.transaction_id}"
+    _send(session, _managers(session, txn), f"Payment for a closed order: {txn.product_name}", [
+        f"{amount} arrived for {txn.product_name} after the order was closed. Please refund it.",
+        order,
+    ], "Refund it", "/merchant/orders")
+    _send(session, _buyer(session, txn), f"Your payment came too late: {txn.product_name}", [
+        f"Your payment of {amount} arrived after your order was closed, so nothing will be sent.",
+        f"We have asked {txn.merchant_name} to refund you.",
+        order,
+    ], "Your orders", "/buyer/orders")
 
 
 def order_shipped(session: Session, txn: Transaction, delivery: Delivery) -> None:

@@ -243,7 +243,7 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "create_payment_link",
         "description": (
-            "Create a Razorpay Payment Link for the buyer to open and pay. "
+            "Create a Razorpay Payment Link for the buyer to open and pay within 24 hours. "
             "Requires policy ALLOW and an authenticated buyer. Returns needs_approval "
             "instead of a link when the buyer must approve first, or the error ADDRESS_REQUIRED "
             "when set_delivery_address must be called first. Safe to repeat: "

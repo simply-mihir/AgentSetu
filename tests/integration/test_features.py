@@ -5,7 +5,7 @@ import pytest
 from sqlmodel import select
 
 from config import settings
-from models.audit import AuditEvent
+from models.delivery import Delivery
 from models.merchant import Merchant, Product
 from models.merchant_user import MerchantUser, MerchantUserRole
 from models.refund import Refund
@@ -141,10 +141,11 @@ class TestRefunds:
         from datetime import timedelta
         set_refund_authority(session, "agent_allowed")
         txn = paid_order(client, buyer)
-        event = session.exec(select(AuditEvent).where(
-            AuditEvent.transaction_id == txn, AuditEvent.event_type == "receipt.issued")).one()
-        event.timestamp -= timedelta(days=8)
-        session.add(event)
+        client.post(f"/v1/delivery/{txn}/ship", json={}, headers=owner)
+        client.post(f"/v1/delivery/{txn}/delivered", headers=buyer)
+        delivery = session.exec(select(Delivery)).one()
+        delivery.delivered_at -= timedelta(days=8)
+        session.add(delivery)
         session.commit()
         assert self.request(client, buyer, txn).json()["status"] == "REQUESTED"
 
