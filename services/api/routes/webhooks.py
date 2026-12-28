@@ -43,8 +43,9 @@ def razorpay_webhook(request: Request, body: bytes = Depends(_raw_body), session
     try:
         payload = json.loads(body)
         event_type = str(payload.get("event", "unknown"))
-        entities = {name: (part or {}).get("entity") or {} for name, part in (payload.get("payload") or {}).items()}
-    except (ValueError, AttributeError):
+        parts = {name: (part or {}).get("entity") for name, part in (payload.get("payload") or {}).items()}
+        entities = {name: entity if isinstance(entity, dict) else {} for name, entity in parts.items()}
+    except (ValueError, AttributeError, RecursionError):
         raise APIError(ErrorCode.VALIDATION, "Invalid JSON payload.", 400) from None
 
     event_id = (
@@ -67,9 +68,9 @@ def razorpay_webhook(request: Request, body: bytes = Depends(_raw_body), session
         session.rollback()
         logger.exception("Webhook %s failed", event_id)
         run_update(
-        session,
-        update(WebhookEvent).where(WebhookEvent.webhook_id == webhook_id)
-            .values(processing_status="FAILED", error_message=type(e).__name__, processed_at=utc_now())
+            session,
+            update(WebhookEvent).where(WebhookEvent.webhook_id == webhook_id)
+            .values(processing_status="FAILED", error_message=type(e).__name__, processed_at=utc_now()),
         )
         session.commit()
         raise
@@ -110,7 +111,7 @@ def _process(session: Session, event: WebhookEvent, event_type: str, entities: d
 
     if event_type.startswith("refund."):
         matched = event_type not in ("refund.processed", "refund.failed") or settlement.apply_refund_webhook(
-            session, entities.get("refund", {}).get("id", ""), event_type == "refund.processed",
+            session, entities.get("refund", {}), event_type == "refund.processed",
         )
         finish("PROCESSED" if matched else "FAILED", None if matched else "refund_not_found")
         return {"matched": matched}
@@ -153,10 +154,10 @@ def _find_transaction(session: Session, link: dict, payment: dict) -> Transactio
         candidates.append(notes.get("transaction_id") if isinstance(notes, dict) else None)
         candidates.append(str(entity.get("reference_id") or "").split("-")[0])
     for transaction_id in filter(None, candidates):
-        txn = lock_transaction(session, Transaction.transaction_id == transaction_id)
+        txn = lock_transaction(session, Transaction.transaction_id == str(transaction_id))
         if txn:
             return txn
-    return lock_transaction(session, Transaction.razorpay_payment_link_id == link["id"]) if link.get("id") else None
+    return lock_transaction(session, Transaction.razorpay_payment_link_id == str(link["id"])) if link.get("id") else None
 
 
 def _record_invalid_attempt(session: Session, body: bytes) -> None:

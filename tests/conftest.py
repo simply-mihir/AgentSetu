@@ -20,6 +20,7 @@ os.environ["OPENAI_API_KEY"] = "sk-demo"
 os.environ["OPENAI_BASE_URL"] = ""
 os.environ["REDIS_URL"] = ""
 os.environ["SENTRY_DSN"] = ""
+os.environ["SMTP_HOST"] = os.environ["EMAIL_FILE_DIR"] = ""
 os.environ["TESTING"] = "1"  # Phase 12: Disable rate limiting in tests
 
 import pytest
@@ -56,6 +57,18 @@ def setup_db():
     SQLModel.metadata.create_all(test_engine)
     yield
     SQLModel.metadata.drop_all(test_engine)
+
+
+@pytest.fixture(autouse=True)
+def earlier_address(monkeypatch):
+    """
+    Every buyer has ordered before, so tests that are not about delivery can pay
+    without giving an address. test_delivery.py replaces this with the real thing.
+    """
+    from services import delivery
+    address = delivery.Address(recipient_name="Test Buyer", phone="9876543210", line1="1 Test Street",
+                               city="Pune", state="Maharashtra", postal_code="411001")
+    monkeypatch.setattr(delivery, "saved_address", lambda session, user_id: address)
 
 
 @pytest.fixture

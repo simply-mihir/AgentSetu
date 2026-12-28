@@ -6,7 +6,7 @@ import AppShell from '@/components/ui/AppShell'
 import TagInput from '@/components/ui/TagInput'
 import { ErrorState, LoadingState } from '@/components/ui/StateViews'
 import {
-  buyerApi, discoveryApi, extractErrorMessage, merchantsApi, type BuyerPolicy, type Merchant,
+  authApi, buyerApi, discoveryApi, extractErrorMessage, healthApi, merchantsApi, type BuyerPolicy, type Merchant,
 } from '@/lib/api'
 import { inr } from '@/lib/orders'
 import { useAuth } from '@/lib/auth'
@@ -130,13 +130,50 @@ function Profile() {
   return (
     <form onSubmit={save} className="neo-card p-6 space-y-4">
       <h2 className="font-semibold text-[var(--text-primary)]">Profile</h2>
-      {user?.email && <p className="text-sm text-[var(--text-muted)]">Signed in as {user.email}</p>}
+      {user?.email && (
+        <div className="text-sm text-[var(--text-muted)]">Signed in as {user.email} <EmailStatus /></div>
+      )}
       <label className="block text-sm text-[var(--text-secondary)]">
         Display name
         <input value={name} onChange={e => setName(e.target.value)} required maxLength={100} autoComplete="name" className="neo-input text-sm mt-1.5" />
       </label>
       <button type="submit" disabled={saving || name.trim() === user?.display_name} className="btn-ghost disabled:opacity-50">Save name</button>
     </form>
+  )
+}
+
+/** Offers a new confirmation email. Shows nothing if the server cannot send one. */
+function EmailStatus() {
+  const [verified, setVerified] = useState<boolean | null>(null)
+  const [canSend, setCanSend] = useState(false)
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    authApi.emailVerified().then(setVerified).catch(() => {})
+    healthApi.get().then(health => setCanSend(health.email)).catch(() => {})
+  }, [])
+
+  const send = async () => {
+    setBusy(true)
+    try {
+      toast.success(await authApi.resendVerification())
+    } catch (err) {
+      toast.error(extractErrorMessage(err, 'Could not send the email.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (verified) return <span className="chip chip-success ml-1">Confirmed</span>
+  if (verified === null || !canSend) return null
+  return (
+    <span className="inline-flex items-center gap-2 flex-wrap">
+      <span className="chip chip-warning">Not confirmed</span>
+      <button type="button" onClick={send} disabled={busy} className="text-[var(--accent)] font-medium">
+        {busy ? 'Sending…' : 'Send the link again'}
+      </button>
+      <span className="basis-full text-xs">Confirm it to get receipts and order updates by email.</span>
+    </span>
   )
 }
 
@@ -153,7 +190,7 @@ function Password() {
       await changePassword(current, next)
       setCurrent('')
       setNext('')
-      toast.success('Password changed. Other devices will be signed out.')
+      toast.success('Password changed. Other devices are signed out.')
     } catch (err) {
       toast.error(extractErrorMessage(err, 'Could not change your password.'))
     } finally {

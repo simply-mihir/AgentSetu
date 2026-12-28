@@ -8,7 +8,8 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlmodel import Session, select
 
-from auth.jwt import decode_access_token
+from auth.jwt import decode_access_token, password_mark
+from auth.revocation import is_revoked
 from database import get_session
 from models.merchant_user import MerchantUser
 from models.user import User, UserRole, UserStatus
@@ -27,17 +28,14 @@ def _get_optional_user(
     payload = decode_access_token(credentials.credentials)
     if not payload:
         return None
-    # Phase 12: Check JTI revocation
-    jti = payload.get("jti")
-    if jti:
-        from routes.auth import is_token_revoked
-        if is_token_revoked(jti):
-            return None
     user_id = payload.get("sub")
-    if not user_id:
+    if not user_id or is_revoked(payload.get("jti", ""), user_id, payload.get("iat", 0)):
         return None
     user = session.exec(select(User).where(User.user_id == user_id)).first()
     if not user or user.status != UserStatus.ACTIVE:
+        return None
+    # Tokens from before this check have no mark. They expire within a day.
+    if payload.get("pwd", password_mark(user.hashed_password)) != password_mark(user.hashed_password):
         return None
     return user
 
