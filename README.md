@@ -82,7 +82,7 @@ The LLM **never** directly authorizes money movement. The deterministic policy e
 | **Orders** | Search, filter, CSV export, continue an unfinished order, order again, cancel. |
 | **Order emails** | Receipts, shipping and refund decisions for buyers, new orders and refund requests for stores. Sent to confirmed addresses only. |
 | **Delivery** | One address per order, asked for before paying and reused next time. Buyers see when it was sent and its tracking link. |
-| **Receipts and refunds** | A receipt with its audit trail, and one full refund request per paid order. |
+| **Receipts and refunds** | A receipt with its audit trail, and one refund request per paid order, for all or part of the amount. |
 
 ### For merchants
 
@@ -91,7 +91,7 @@ The LLM **never** directly authorizes money movement. The deterministic policy e
 | **Catalog** | Import JSON, or add, edit, hide and remove single products. Bad rows are listed; good rows are saved. |
 | **Store controls** | Edit store details, pause and reopen the store, set agent limits and restricted categories. |
 | **Shipping** | See the address of a paid order, mark it as sent with tracking details, then as delivered. |
-| **Refund decisions** | Decide each refund, or let refunds inside the return period go through automatically. |
+| **Refund decisions** | Decide each refund, pay less than the buyer asked for, or let refunds inside the return period go through automatically. |
 | **Dashboard** | Revenue per day, best sellers, net revenue after refunds, and a visibility score with tips. |
 
 ### For AI agents

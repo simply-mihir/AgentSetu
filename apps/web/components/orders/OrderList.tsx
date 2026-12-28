@@ -5,7 +5,7 @@ import { format } from 'date-fns'
 import toast from 'react-hot-toast'
 import { ChevronDown, ChevronLeft, ChevronRight, Download, RefreshCw, Search } from 'lucide-react'
 import { extractErrorMessage, transactionsApi, type Transaction, type TransactionQuery } from '@/lib/api'
-import { DELIVERY_STATES, FILTER_STATES, REFUND_STATES, inr, orderState } from '@/lib/orders'
+import { DELIVERY_STATES, FILTER_STATES, fullyRefunded, inr, orderState, refundState } from '@/lib/orders'
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews'
 import TransactionTimeline from '@/components/audit/TransactionTimeline'
 
@@ -119,8 +119,9 @@ export default function OrderList({ scope, merchantId, emptyMessage, emptyAction
         <div className={`space-y-2 transition-opacity ${loading ? 'opacity-60' : ''}`}>
           {data.items.map(txn => {
             const status = orderState(txn.state)
-            const refund = txn.refund_status && REFUND_STATES[txn.refund_status]
-            const delivery = txn.state === 'RECEIPT_ISSUED' && txn.refund_status !== 'PROCESSED' && txn.delivery_status
+            const refund = txn.refund_status && refundState(txn.refund_status, txn.refund_amount_inr, txn.amount_inr)
+            const noDelivery = fullyRefunded(txn.refund_status, txn.refund_amount_inr, txn.amount_inr)
+            const delivery = txn.state === 'RECEIPT_ISSUED' && !noDelivery && txn.delivery_status
               ? DELIVERY_STATES[txn.delivery_status] : undefined
             const isOpen = open === txn.transaction_id
             return (

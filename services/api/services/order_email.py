@@ -78,22 +78,24 @@ def refund_changed(session: Session, txn: Transaction, refund: Refund, event: st
     """`event` is the audit event that was just recorded for this refund."""
     if not settings.email_configured:
         return
-    amount, receipt = _inr(refund.amount_inr), f"/buyer/receipt?txn={txn.transaction_id}"
+    part = f" of the {_inr(txn.amount_inr)} paid" if refund.amount_inr < (txn.amount_inr or 0) else ""
+    amount, receipt = _inr(refund.amount_inr) + part, f"/buyer/receipt?txn={txn.transaction_id}"
     note = [f"Note from the store: {refund.decision_note}"] if refund.decision_note else []
     order = f"Order {txn.transaction_id}"
     if event == "refund.requested":
         _send(session, _managers(session, txn), f"Refund requested: {txn.product_name}", [
-            f"A buyer asks for {amount} back for {txn.product_name}.",
+            f"A buyer wants money back for {txn.product_name}: {amount}.",
             f"Their reason: {refund.reason}" if refund.reason else "They gave no reason.",
             order,
         ], "Decide", "/merchant/orders")
     elif event == "refund.processed":
         _send(session, _buyer(session, txn), f"Refunded: {txn.product_name}", [
-            f"{txn.merchant_name} refunded {amount} for {txn.product_name}. Banks usually take 5 to 7 working days to show it.",
+            f"{txn.merchant_name} refunded {amount} for {txn.product_name}.",
+            "Banks usually take 5 to 7 working days to show it.",
             *note, order,
         ], "View receipt", receipt)
     elif event == "refund.rejected":
         _send(session, _buyer(session, txn), f"Refund declined: {txn.product_name}", [
-            f"{txn.merchant_name} declined your refund of {amount} for {txn.product_name}.",
+            f"{txn.merchant_name} declined your refund for {txn.product_name}: {amount}.",
             *note, order,
         ], "View receipt", receipt)
