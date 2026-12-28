@@ -41,7 +41,7 @@ async function refreshAccess(staleToken: string): Promise<boolean> {
 }
 let pendingRefresh: Promise<boolean> | null = null
 
-const NO_REFRESH = /\/auth\/(login|signup|demo|refresh|logout)$/
+const NO_REFRESH = /\/auth\/(login|signup|demo|refresh|logout|forgot-password|reset-password|verify-email)$/
 
 api.interceptors.response.use(undefined, async (error: AxiosError) => {
   const config = error.config as (InternalAxiosRequestConfig & { _retried?: boolean }) | undefined
@@ -188,6 +188,27 @@ export interface Refund {
   updated_at: string
   product_name?: string
   merchant_name?: string
+  order_amount_inr?: number
+}
+
+export interface Address {
+  recipient_name: string
+  phone: string
+  line1: string
+  line2: string
+  city: string
+  state: string
+  postal_code: string
+}
+
+export interface Shipment { carrier: string; tracking_number: string; tracking_url: string }
+
+export interface Delivery extends Shipment {
+  status: 'PENDING' | 'SHIPPED' | 'DELIVERED'
+  /** Hidden from the store until the order is paid. */
+  address: Address | null
+  shipped_at: string | null
+  delivered_at: string | null
 }
 
 export interface Transaction {
@@ -202,6 +223,8 @@ export interface Transaction {
   amount_inr?: number | null
   created_at: string
   refund_status?: Refund['status'] | null
+  refund_amount_inr?: number | null
+  delivery_status?: Delivery['status'] | null
 }
 
 export interface TransactionDetail extends Transaction {
@@ -214,6 +237,7 @@ export interface TransactionDetail extends Transaction {
   failure_reason?: string | null
   recovery_action?: string | null
   refund?: Refund | null
+  delivery?: Delivery | null
 }
 
 export interface TransactionQuery {
@@ -267,7 +291,7 @@ export interface Timeseries {
   top_products: { name: string; orders: number; revenue_inr: number }[]
 }
 
-export interface Health { mode: string; payments: 'simulated' | 'razorpay'; demo_login: boolean }
+export interface Health { mode: string; payments: 'simulated' | 'razorpay'; demo_login: boolean; email: boolean }
 
 // ── Endpoints ─────────────────────────────────────────────────────────────────
 
@@ -335,13 +359,27 @@ export const paymentsApi = {
     api.post<{ state: string }>(`/payments/simulate/${id(transactionId)}`, { outcome }).then(r => r.data),
 }
 
+export const deliveryApi = {
+  savedAddress: () => api.get<{ address: Address | null }>('/delivery/address').then(r => r.data.address),
+  get: (transactionId: string) =>
+    api.get<{ delivery: Delivery | null }>(`/delivery/${id(transactionId)}`).then(r => r.data.delivery),
+  setAddress: (transactionId: string, address: Address) =>
+    api.put<Delivery>(`/delivery/${id(transactionId)}/address`, address).then(r => r.data),
+  ship: (transactionId: string, shipment: Shipment) =>
+    api.post<Delivery>(`/delivery/${id(transactionId)}/ship`, shipment).then(r => r.data),
+  confirmDelivered: (transactionId: string) =>
+    api.post<Delivery>(`/delivery/${id(transactionId)}/delivered`).then(r => r.data),
+}
+
 export const refundsApi = {
-  request: (transaction_id: string, reason: string) =>
-    api.post<Refund>('/refunds/', { transaction_id, reason }).then(r => r.data),
+  request: (transaction_id: string, reason: string, amount_inr: number) =>
+    api.post<Refund>('/refunds/', { transaction_id, reason, amount_inr }).then(r => r.data),
   list: (params: { status?: string; merchant_id?: string } = {}) =>
     api.get<{ refunds: Refund[] }>('/refunds/', { params }).then(r => r.data.refunds),
-  decide: (refundId: string, accept: boolean, note = '') =>
-    api.post<Refund>(`/refunds/${id(refundId)}/${accept ? 'approve' : 'reject'}`, { note }).then(r => r.data),
+  approve: (refundId: string, amount_inr: number, note = '') =>
+    api.post<Refund>(`/refunds/${id(refundId)}/approve`, { amount_inr, note }).then(r => r.data),
+  reject: (refundId: string, note: string) =>
+    api.post<Refund>(`/refunds/${id(refundId)}/reject`, { note }).then(r => r.data),
 }
 
 export const buyerApi = {
@@ -378,6 +416,11 @@ export const authApi = {
   logout: () => api.post('/auth/logout'),
   updateProfile: (display_name: string) =>
     api.patch<{ display_name: string }>('/auth/me', { display_name }).then(r => r.data),
+  emailVerified: () => api.get<{ email_verified: boolean }>('/auth/me').then(r => r.data.email_verified),
+  forgotPassword: (email: string) => api.post<{ message: string }>('/auth/forgot-password', { email }).then(r => r.data.message),
+  resetPassword: (token: string, new_password: string) => api.post('/auth/reset-password', { token, new_password }),
+  verifyEmail: (token: string) => api.post('/auth/verify-email', { token }),
+  resendVerification: () => api.post<{ message: string }>('/auth/resend-verification').then(r => r.data.message),
   changePassword: (current_password: string, new_password: string) =>
     api.post<TokenResponse>('/auth/change-password', { current_password, new_password }).then(r => r.data),
 }

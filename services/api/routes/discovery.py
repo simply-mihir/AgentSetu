@@ -5,6 +5,7 @@ from sqlmodel import Session, select
 from database import get_session
 from models.merchant import Merchant, Product
 from services.catalog import search_products
+from utils.numbers import MAX_NUMBER
 from utils.rate_limit import limiter
 
 router = APIRouter()
@@ -20,7 +21,7 @@ def discover(
     keyword: str | None = Query(None, max_length=100, description="Product keyword search"),
     merchant_id: str | None = Query(None, description="Filter by merchant"),
     limit: int = Query(50, ge=1, le=200, description="Max results to return"),
-    offset: int = Query(0, ge=0, description="Offset for pagination"),
+    offset: int = Query(0, ge=0, le=MAX_NUMBER, description="Offset for pagination"),
     session: Session = Depends(get_session),
 ):
     """Deterministic filtering: every product returned matches all the constraints."""

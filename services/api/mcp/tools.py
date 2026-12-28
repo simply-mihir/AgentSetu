@@ -7,7 +7,7 @@ Each tool is a dict conforming to the MCP tool schema:
 Tools are grouped by capability:
   - Discovery (public): discover_products, get_merchant_arm, list_merchants
   - Transaction (auth required): process_purchase_intent, select_product,
-    evaluate_policy, approve_transaction
+    evaluate_policy, approve_transaction, set_delivery_address
   - Payment (auth required): create_payment_link, verify_payment, get_receipt
   - Audit (auth required): get_transaction, list_transactions, get_audit_timeline
 """
@@ -190,13 +190,37 @@ TOOLS: list[dict[str, Any]] = [
             "required": ["transaction_id"],
         },
     },
+    {
+        "name": "set_delivery_address",
+        "description": (
+            "Set where an order is delivered (India only). Needed before a payment link can be "
+            "created, unless the buyer has ordered before: then their last address is used. "
+            "Ask the buyer for the address, never guess it. Can be changed until the order is sent. "
+            "Authentication required."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "transaction_id": {"type": "string", "description": "Transaction ID"},
+                "recipient_name": {"type": "string", "description": "Who receives the parcel", "maxLength": 120},
+                "phone": {"type": "string", "description": "10-digit Indian mobile number", "maxLength": 20},
+                "line1": {"type": "string", "description": "House or flat, building, street", "maxLength": 120},
+                "line2": {"type": "string", "description": "Area or landmark (optional)", "maxLength": 120},
+                "city": {"type": "string", "description": "City or town", "maxLength": 120},
+                "state": {"type": "string", "description": "State or union territory", "maxLength": 120},
+                "postal_code": {"type": "string", "description": "6-digit PIN code", "maxLength": 10},
+            },
+            "required": ["transaction_id", "recipient_name", "phone", "line1", "city", "state", "postal_code"],
+        },
+    },
     # ── Payment (auth required) ─────────────────────────────────────────────
     {
         "name": "create_payment_link",
         "description": (
             "Create a Razorpay Payment Link for the buyer to open and pay. "
             "Requires policy ALLOW and an authenticated buyer. Returns needs_approval "
-            "instead of a link when the buyer must approve first. Safe to repeat: "
+            "instead of a link when the buyer must approve first, or the error ADDRESS_REQUIRED "
+            "when set_delivery_address must be called first. Safe to repeat: "
             "the same transaction always returns the same link. "
             "The payment amount is verified server-side against the product database. "
             "No LLM is in this code path. Authentication required."

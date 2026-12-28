@@ -57,10 +57,11 @@ def test_cancel_payment_link(calls):
 
 
 def test_refund_payment(calls):
-    calls.replies = [{"id": "rfnd_1"}]
+    calls.replies = [{"items": []}, {"id": "rfnd_1"}]
     result = RazorpayAdapter().refund_payment("pay_1", 120, "rfnd_local")
     assert result.success, result.error
     assert result.refund_id == "rfnd_1"
-    method, path, body, timeout = calls[0]
+    assert calls[0][:2] == ("GET", "payments/pay_1/refunds")  # was it paid by an earlier attempt?
+    method, path, body, timeout = calls[1]
     assert (method, path, bool(timeout)) == ("POST", "payments/pay_1/refund", True)
     assert body == {"amount": 12000, "notes": {"refund_id": "rfnd_local"}}
