@@ -30,6 +30,7 @@ python3 -c "import secrets; print(secrets.token_hex(64))"   # → ENCRYPTION_KEY
 | `RAZORPAY_KEY_ID` | `rzp_live_XXXXXXXXXXXXXXXX` |
 | `RAZORPAY_KEY_SECRET` | Live key secret from Razorpay dashboard |
 | `RAZORPAY_WEBHOOK_SECRET` | Random hex, must match what's set in Razorpay dashboard |
+| `PAYMENT_CHECK_MINUTES` | `5` (default). Catches payments whose webhook was missed |
 | `OPENAI_API_KEY` | `sk-…` from platform.openai.com |
 | `OPENAI_MODEL` | `gpt-4o-mini` (or `gpt-4o`) |
 | `CORS_ORIGINS` | `https://yourdomain.com,https://www.yourdomain.com` |
