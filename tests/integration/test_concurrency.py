@@ -10,6 +10,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
+from fastapi import HTTPException
 from sqlmodel import Session, SQLModel, create_engine, func, select
 
 from config import with_driver
@@ -145,7 +146,7 @@ def test_two_people_importing_the_same_new_store_get_one_owner(db):
             barrier.wait()
             try:
                 return import_merchant(request, s, user)["success"]
-            except APIError as e:
+            except HTTPException as e:  # also the base of APIError
                 return e.status_code
 
     with ThreadPoolExecutor(2) as pool:

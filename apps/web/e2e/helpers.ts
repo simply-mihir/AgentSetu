@@ -41,6 +41,13 @@ export async function createStore() {
   return { email, word }
 }
 
+/** What an outside AI agent does: one MCP tool call. A refused call returns its error. */
+export async function callAgentTool(key: string, name: string, args: object): Promise<any> {
+  const answer = await call<{ result: { content: { text: string }[] } }>(
+    '/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }, key)
+  return JSON.parse(answer.result.content[0].text)
+}
+
 /** Someone else's browser, with its own session. A page error fails the test. */
 export async function newPage(browser: Browser) {
   const page = await (await browser.newContext()).newPage()

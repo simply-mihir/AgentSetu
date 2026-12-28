@@ -5,7 +5,8 @@ A thin adapter: each tool validates its arguments and calls the same service
 function as the matching REST route, so agents get no shortcut around policy.
 
 SECURITY:
-  - Identity is derived from the JWT attached to the MCP request.
+  - Identity comes from the JWT or agent key attached to the MCP request.
+  - An agent key reaches only the orders it started, within its own limits.
   - Protected tools reject calls without a valid token.
   - No tool argument can override the caller's identity.
 """
@@ -19,10 +20,11 @@ from sqlmodel import Session, func, or_, select
 from arm.generator import get_or_generate_arm
 from errors import APIError
 from mcp.tools import PAGE_SIZE, PUBLIC_TOOLS, TOOLS_BY_NAME
+from models.agent_key import AgentKey
 from models.merchant import Merchant, Product
 from models.transaction import Transaction
 from models.user import User, UserRole
-from services import delivery, purchase, settlement
+from services import agent_keys, delivery, purchase, settlement
 from services.access import load_transaction, merchant_ids_for
 from services.catalog import search_products
 
@@ -62,7 +64,7 @@ def validate_arguments(tool: dict, arguments: Args) -> Args:
 
 
 def handle_tool_call(
-    tool_name: str, arguments: Args, session: Session, user: User | None = None,
+    tool_name: str, arguments: Args, session: Session, user: User | None = None, agent: AgentKey | None = None,
 ) -> Args:
     """Execute an MCP tool call. Raises APIError on any expected failure."""
     tool = TOOLS_BY_NAME.get(tool_name)
@@ -72,8 +74,14 @@ def handle_tool_call(
     if tool_name in PUBLIC_TOOLS:
         return _PUBLIC_HANDLERS[tool_name](validate_arguments(tool, arguments), session)
     if user is None:
-        raise MCPError("Authentication required. Attach a valid JWT to use this tool.", code="AUTH_REQUIRED")
-    return _USER_HANDLERS[tool_name](validate_arguments(tool, arguments), session, user)
+        raise MCPError("Authentication required. Attach a valid token or agent key to use this tool.", code="AUTH_REQUIRED")
+    clean = validate_arguments(tool, arguments)
+    reference = clean.get("transaction_id") or clean.get("correlation_id")
+    if agent and reference:
+        agent_keys.require_own_order(session, agent, reference)
+    if tool_name in _LIMITED_HANDLERS:
+        return _LIMITED_HANDLERS[tool_name](clean, session, user, agent)
+    return _USER_HANDLERS[tool_name](clean, session, user)
 
 
 # ── Public tools ────────────────────────────────────────────────────────────
@@ -113,9 +121,11 @@ def _list_merchants(args: Args, session: Session) -> Args:
 
 # ── Tools for signed-in users ───────────────────────────────────────────────
 
-def _list_transactions(args: Args, session: Session, user: User) -> Args:
+def _list_transactions(args: Args, session: Session, user: User, agent: AgentKey | None) -> Args:
     query = select(Transaction)
-    if user.role != UserRole.PLATFORM_ADMIN:
+    if agent:
+        query = query.where(Transaction.transaction_id.in_(agent_keys.own_orders(agent)))
+    elif user.role != UserRole.PLATFORM_ADMIN:
         query = query.where(or_(
             Transaction.buyer_id == user.user_id,
             Transaction.merchant_id.in_(merchant_ids_for(session, user)),
@@ -159,12 +169,17 @@ _PUBLIC_HANDLERS: dict[str, Callable[[Args, Session], Args]] = {
     "list_merchants": _list_merchants,
 }
 
+# These depend on the limits of the agent key, if there is one.
+_LIMITED_HANDLERS: dict[str, Callable[[Args, Session, User, AgentKey | None], Args]] = {
+    "process_purchase_intent": lambda a, s, u, k: purchase.start_intent(s, u, a["message"], channel="mcp", agent=k),
+    "select_product": lambda a, s, u, k: purchase.select_product(s, u, **a, agent=k),
+    "evaluate_policy": lambda a, s, u, k: purchase.preview_policy(s, u, **a, agent=k),
+    "approve_transaction": lambda a, s, u, k: purchase.approve(s, u, a["transaction_id"], channel="mcp", agent=k),
+    "create_payment_link": lambda a, s, u, k: purchase.create_payment_link(s, u, a["transaction_id"], agent=k),
+    "list_transactions": _list_transactions,
+}
+
 _USER_HANDLERS: dict[str, Callable[[Args, Session, User], Args]] = {
-    "process_purchase_intent": lambda a, s, u: purchase.start_intent(s, u, a["message"], channel="mcp"),
-    "select_product": lambda a, s, u: purchase.select_product(s, u, **a),
-    "evaluate_policy": lambda a, s, u: purchase.preview_policy(s, u, **a),
-    "approve_transaction": lambda a, s, u: purchase.approve(s, u, a["transaction_id"], channel="mcp"),
-    "create_payment_link": lambda a, s, u: purchase.create_payment_link(s, u, a["transaction_id"]),
     "verify_payment": lambda a, s, u: settlement.verify_payment(s, u, a["transaction_id"]),
     "get_receipt": lambda a, s, u: settlement.build_receipt(s, u, a["transaction_id"]),
     "cancel_order": lambda a, s, u: settlement.cancel(s, u, a["transaction_id"]),
@@ -172,6 +187,5 @@ _USER_HANDLERS: dict[str, Callable[[Args, Session, User], Args]] = {
         s, u, a["transaction_id"], a["reason"], a.get("amount_inr")),
     "set_delivery_address": _set_delivery_address,
     "get_transaction": _get_transaction,
-    "list_transactions": _list_transactions,
     "get_audit_timeline": _get_audit_timeline,
 }

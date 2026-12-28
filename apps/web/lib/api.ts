@@ -225,6 +225,8 @@ export interface Transaction {
   refund_status?: Refund['status'] | null
   refund_amount_inr?: number | null
   delivery_status?: Delivery['status'] | null
+  /** The AI agent that started the order. Only its buyer sees this. */
+  agent_name?: string | null
 }
 
 export interface TransactionDetail extends Transaction {
@@ -271,6 +273,18 @@ export interface BuyerPolicy {
   blocked_categories: string[]
   spent_today_inr: number
   remaining_today_inr: number
+}
+
+/** Access for one AI agent. The key itself is only in the answer that creates it. */
+export interface AgentKey {
+  key_id: string
+  name: string
+  last_four: string
+  max_order_inr: number
+  daily_limit_inr: number
+  can_approve: boolean
+  created_at: string
+  last_used_at: string | null
 }
 
 export interface Overview {
@@ -417,6 +431,13 @@ export const buyerApi = {
   getPolicy: () => api.get<BuyerPolicy>('/buyers/me/policy').then(r => r.data),
   updatePolicy: (policy: Omit<BuyerPolicy, 'spent_today_inr' | 'remaining_today_inr'>) =>
     api.put<BuyerPolicy>('/buyers/me/policy', policy).then(r => r.data),
+}
+
+export const agentsApi = {
+  list: () => api.get<{ keys: AgentKey[] }>('/agents/keys').then(r => r.data.keys),
+  create: (data: Pick<AgentKey, 'name' | 'max_order_inr' | 'daily_limit_inr' | 'can_approve'> & { password: string }) =>
+    api.post<AgentKey & { key: string }>('/agents/keys', data).then(r => r.data),
+  revoke: (keyId: string) => api.delete(`/agents/keys/${id(keyId)}`),
 }
 
 export const analyticsApi = {

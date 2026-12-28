@@ -5,10 +5,11 @@ MCP (Model Context Protocol) routes.
   - GET  /mcp/tools         → plain REST: list tools
   - POST /mcp/tools/call    → plain REST: call a tool
 
-Connect an MCP client to POST /v1/mcp with an `Authorization: Bearer <token>`
-header. Catalog tools also work without one.
+Connect an MCP client to POST /v1/mcp with an `Authorization: Bearer <agent key>`
+header. Buyers make keys in Settings; a normal access token works too. Catalog tools
+also work without one.
 
-SECURITY: identity is ALWAYS from the JWT, never from tool arguments.
+SECURITY: identity is ALWAYS from that header, never from tool arguments.
 """
 import json
 import logging
@@ -19,11 +20,12 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlmodel import Session
 
-from auth.dependencies import get_optional_user
+from auth.dependencies import get_agent_caller
 from database import get_session
 from errors import APIError
 from mcp.handler import handle_tool_call
 from mcp.tools import TOOLS, TOOLS_BY_NAME
+from models.agent_key import AgentKey
 from models.user import User
 from utils.rate_limit import limiter
 
@@ -36,7 +38,8 @@ PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"]
 INSTRUCTIONS = (
     "Buy from Indian merchants on behalf of a signed-in buyer. Typical order: process_purchase_intent, "
     "select_product, create_payment_link. If a tool returns needs_approval, show the buyer the product and "
-    "amount and call approve_transaction only after they say yes. The buyer pays on the returned link; "
+    "amount and call approve_transaction only after they say yes. "
+    "If that returns BUYER_APPROVAL_REQUIRED, they must approve the order in AgentSetu themselves. The buyer pays on the returned link; "
     "then call verify_payment. Use cancel_order before payment and request_refund after it."
 )
 
@@ -69,10 +72,10 @@ def call_tool(
     request: Request,
     body: ToolCallRequest,
     session: Session = Depends(get_session),
-    user: User | None = Depends(get_optional_user),
+    caller: tuple[User | None, AgentKey | None] = Depends(get_agent_caller),
 ):
     """REST shortcut for clients that don't speak JSON-RPC. Failures use HTTP status codes."""
-    return ToolCallResponse(content=_content(handle_tool_call(body.name, body.arguments, session, user)))
+    return ToolCallResponse(content=_content(handle_tool_call(body.name, body.arguments, session, *caller)))
 
 
 async def _json_body(request: Request) -> Any:
@@ -88,7 +91,7 @@ def json_rpc(
     request: Request,
     message: Any = Depends(_json_body),
     session: Session = Depends(get_session),
-    user: User | None = Depends(get_optional_user),
+    caller: tuple[User | None, AgentKey | None] = Depends(get_agent_caller),
 ):
     """`initialize`, `ping`, `tools/list` and `tools/call`."""
     if message is ValueError:
@@ -119,7 +122,7 @@ def json_rpc(
         if not isinstance(name, str) or name not in TOOLS_BY_NAME or not isinstance(arguments, dict):
             return _rpc_error(message["id"], -32602, f"Unknown tool or invalid arguments: {name}")
         try:
-            result = {"content": _content(handle_tool_call(name, arguments, session, user)), "isError": False}
+            result = {"content": _content(handle_tool_call(name, arguments, session, *caller)), "isError": False}
         except APIError as e:
             # Tool failures are results, so the model can read them and react.
             result = {"content": _content({"code": e.code, "message": e.message, **e.details}),

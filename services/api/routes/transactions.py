@@ -18,7 +18,7 @@ from models.delivery import Delivery
 from models.refund import Refund
 from models.transaction import Transaction, TransactionState
 from models.user import User, UserRole
-from services import purchase
+from services import agent_keys, purchase
 from services.access import load_transaction, merchant_ids_for
 from services.delivery import delivery_for
 from services.settlement import refund_dict
@@ -104,6 +104,11 @@ def reorder(
     return purchase.buy_again(session, user, transaction_id)
 
 
+def _agent_names(session: Session, user: User, txns: list[Transaction]) -> dict[str, str]:
+    """Which agent started each order. Only the buyer sees that."""
+    return agent_keys.names_for(session, [t.transaction_id for t in txns if t.buyer_id == user.user_id])
+
+
 def _visible_transactions(
     session: Session, user: User, scope: Scope | None,
     state: TransactionState | None, merchant_id: str | None, q: str | None,
@@ -173,7 +178,7 @@ def get_transaction(
     txn = load_transaction(session, user, transaction_id)
     refund = session.exec(select(Refund).where(Refund.transaction_id == transaction_id)).first()
     return {**purchase.transaction_detail(txn), "refund": refund_dict(refund) if refund else None,
-            "delivery": delivery_for(session, user, txn)}
+            "delivery": delivery_for(session, user, txn), "agent_name": _agent_names(session, user, [txn]).get(transaction_id)}
 
 
 @router.get("/", summary="List transactions, newest first")
@@ -201,8 +206,10 @@ def list_transactions(
         ).all()}
         for table in (Refund, Delivery)
     )
+    agents = _agent_names(session, user, list(txns))
     return [{
         **purchase.transaction_summary(t),
+        "agent_name": agents.get(t.transaction_id),
         "refund_status": getattr(refunds.get(t.transaction_id), "status", None),
         "refund_amount_inr": getattr(refunds.get(t.transaction_id), "amount_inr", None),
         "delivery_status": getattr(deliveries.get(t.transaction_id), "status", None),

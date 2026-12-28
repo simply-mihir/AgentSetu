@@ -38,7 +38,7 @@ from models.email_token import EmailTokenPurpose
 from models.merchant_user import MerchantUser
 from models.refresh_token import RefreshToken
 from models.user import BuyerProfile, User, UserRole, UserStatus
-from services import account, account_email
+from services import account, account_email, agent_keys
 from utils.rate_limit import limiter
 from utils.time import utc_now
 
@@ -161,7 +161,7 @@ def _start_session(request: Request, session: Session, user: User) -> TokenRespo
 
 
 def _change_password(session: Session, user: User, new_password: str) -> None:
-    """Set a new password and sign out every device. Caller commits."""
+    """Set a new password, sign out every device and revoke all agent keys. Caller commits."""
     issues = _validate_password(new_password)
     if issues:
         raise APIError("WEAK_PASSWORD", "; ".join(issues), 400)
@@ -169,6 +169,7 @@ def _change_password(session: Session, user: User, new_password: str) -> None:
     user.updated_at = utc_now()
     session.add(user)
     _revoke_refresh_tokens(session, user)
+    agent_keys.revoke_all(session, user.user_id)
     revoke_user(user.user_id, ttl_seconds=settings.access_token_expire_minutes * 60)
     account_email.notify_password_changed(session, user)
 
