@@ -1,8 +1,8 @@
 """User and BuyerProfile models."""
 import uuid
-from datetime import datetime
 from enum import Enum
 
+from pydantic import NaiveDatetime
 from sqlmodel import Field, SQLModel
 
 from utils.time import utc_now
@@ -37,8 +37,8 @@ class User(SQLModel, table=True):
     role: UserRole = UserRole.BUYER
     status: UserStatus = UserStatus.ACTIVE
     email_verified: bool = False
-    created_at: datetime = Field(default_factory=utc_now)
-    updated_at: datetime = Field(default_factory=utc_now)
+    created_at: NaiveDatetime = Field(default_factory=utc_now)
+    updated_at: NaiveDatetime = Field(default_factory=utc_now)
 
 
 class BuyerProfile(SQLModel, table=True):
@@ -57,5 +57,5 @@ class BuyerProfile(SQLModel, table=True):
     blocked_merchants: str = "[]"
 
     default_currency: str = "INR"
-    created_at: datetime = Field(default_factory=utc_now)
-    updated_at: datetime = Field(default_factory=utc_now)
+    created_at: NaiveDatetime = Field(default_factory=utc_now)
+    updated_at: NaiveDatetime = Field(default_factory=utc_now)

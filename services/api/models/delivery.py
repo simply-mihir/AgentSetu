@@ -1,6 +1,6 @@
 """Where an order goes and how far it got. One per order, in its own table."""
-from datetime import datetime
 
+from pydantic import NaiveDatetime
 from sqlmodel import Field, SQLModel
 
 from utils.time import utc_now
@@ -32,8 +32,8 @@ class Delivery(SQLModel, table=True):
     carrier: str = ""
     tracking_number: str = ""
     tracking_url: str = ""
-    shipped_at: datetime | None = None
-    delivered_at: datetime | None = None
+    shipped_at: NaiveDatetime | None = None
+    delivered_at: NaiveDatetime | None = None
 
-    created_at: datetime = Field(default_factory=utc_now)
-    updated_at: datetime = Field(default_factory=utc_now)
+    created_at: NaiveDatetime = Field(default_factory=utc_now)
+    updated_at: NaiveDatetime = Field(default_factory=utc_now)

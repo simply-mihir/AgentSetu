@@ -4,8 +4,8 @@ Supports token rotation: each refresh token is single-use.
 Reuse of a revoked token triggers family-wide revocation (compromise detection).
 """
 import uuid
-from datetime import datetime
 
+from pydantic import NaiveDatetime
 from sqlmodel import Field, SQLModel
 
 from utils.time import utc_now
@@ -28,6 +28,6 @@ class RefreshToken(SQLModel, table=True):
     is_revoked: bool = False
     device_info: str = ""  # User-Agent or device fingerprint (optional)
 
-    created_at: datetime = Field(default_factory=utc_now)
-    expires_at: datetime  # Typically 7 days from creation
-    revoked_at: datetime | None = None
+    created_at: NaiveDatetime = Field(default_factory=utc_now)
+    expires_at: NaiveDatetime  # Typically 7 days from creation
+    revoked_at: NaiveDatetime | None = None

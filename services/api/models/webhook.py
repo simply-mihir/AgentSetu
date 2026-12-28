@@ -1,8 +1,8 @@
 """WebhookEvent model — idempotent event store for all incoming provider webhooks."""
 import uuid
-from datetime import datetime
 from enum import Enum
 
+from pydantic import NaiveDatetime
 from sqlalchemy import UniqueConstraint
 from sqlmodel import Field, SQLModel
 
@@ -44,5 +44,5 @@ class WebhookEvent(SQLModel, table=True):
     transaction_id: str | None = Field(default=None, index=True)
     payment_link_id: str | None = None
 
-    received_at: datetime = Field(default_factory=utc_now)
-    processed_at: datetime | None = None
+    received_at: NaiveDatetime = Field(default_factory=utc_now)
+    processed_at: NaiveDatetime | None = None

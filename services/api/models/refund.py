@@ -1,7 +1,7 @@
 """Refund model — at most one per paid transaction, for all or part of the amount."""
 import uuid
-from datetime import datetime
 
+from pydantic import NaiveDatetime
 from sqlmodel import Field, SQLModel
 
 from utils.time import utc_now
@@ -35,5 +35,5 @@ class Refund(SQLModel, table=True):
     decided_by: str | None = None      # user_id, or "policy" for automatic refunds
     decision_note: str = ""
 
-    created_at: datetime = Field(default_factory=utc_now)
-    updated_at: datetime = Field(default_factory=utc_now)
+    created_at: NaiveDatetime = Field(default_factory=utc_now)
+    updated_at: NaiveDatetime = Field(default_factory=utc_now)
