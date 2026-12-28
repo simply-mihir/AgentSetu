@@ -9,6 +9,7 @@ from routes import (
     buyers,
     delivery,
     discovery,
+    images,
     mcp,
     merchants,
     payments,
@@ -16,6 +17,7 @@ from routes import (
     pricing,
     refunds,
     reviews,
+    stock_alerts,
     tax,
     team,
     transactions,
@@ -30,6 +32,9 @@ api_router.include_router(two_step.router, prefix="/auth/two-step", tags=["Auth"
 api_router.include_router(merchants.router, prefix="/merchants", tags=["Merchants"])
 api_router.include_router(pricing.router, prefix="/merchants", tags=["Merchants"])
 api_router.include_router(tax.router, prefix="/merchants", tags=["Merchants"])
+api_router.include_router(images.store_router, prefix="/merchants", tags=["Merchants"])
+api_router.include_router(images.router, prefix="/images", tags=["Merchants"])
+api_router.include_router(stock_alerts.router, prefix="/merchants", tags=["Merchants"])
 api_router.include_router(payouts.store_router, prefix="/merchants", tags=["Merchants"])
 api_router.include_router(payouts.router, prefix="/payouts", tags=["Payouts"])
 api_router.include_router(team.router, tags=["Team"])

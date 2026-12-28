@@ -24,7 +24,7 @@ from models.refund import Refund, RefundStatus
 from models.transaction import Transaction, TransactionState
 from models.user import User
 from payments.razorpay_adapter import PaymentStatus, razorpay_adapter
-from services import order_email, tax
+from services import order_email, stock_alerts, tax
 from services.access import load_transaction, lock_transaction
 from services.charges import charge_dict, charges_of
 from services.delivery import delivery_for, find_delivery
@@ -97,6 +97,7 @@ def apply_payment_status(
             record("stock.short", "sold_more_than_in_stock", by="agentsetu")
         tax.issue_invoice(session, txn)
         order_email.order_paid(session, txn, written(lines_of(session, txn)), in_stock)
+        stock_alerts.after_sale(session, txn)
     elif status in (PaymentStatus.CANCELLED, PaymentStatus.EXPIRED):
         record("payment.status", f"payment_link_{status.value}", "PAYMENT_FAILED")
         txn.state = S.RECOVERY_PROPOSED
