@@ -153,7 +153,8 @@ function BuyerContent() {
         }
         if (order.product_id && order.amount_inr) {
           const product = order.candidates.find(c =>
-            c.product_id === order.product_id && c.merchant_id === order.merchant_id)
+            c.merchant_id === order.merchant_id
+            && (c.product_id === order.product_id || c.variants?.some(v => v.product_id === order.product_id)))
           askApproval(txnId, {
             product_name: order.product_name || '', merchant_name: order.merchant_name || '',
             amount_inr: order.amount_inr, quantity: order.quantity,
@@ -193,7 +194,7 @@ function BuyerContent() {
         return
       }
       const order: PendingOrder = {
-        product_name: product.name, merchant_name: product.merchant_name,
+        product_name: selection.selected.name, merchant_name: product.merchant_name,
         amount_inr: selection.amount_inr, quantity,
         delivery: deliveryText(product.delivery_sla_days_min, product.delivery_sla_days_max),
         returns: returnText(product.return_policy),

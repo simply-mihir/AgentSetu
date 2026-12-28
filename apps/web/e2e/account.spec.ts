@@ -19,6 +19,7 @@ test('reset a forgotten password', async ({ page, browser }) => {
   const other = await newPage(browser)
   await other.goto('/auth')
   await other.getByRole('link', { name: 'Forgot password?' }).click()
+  await other.waitForURL('**/auth/forgot') // the page before it has an Email field too
   await other.getByLabel('Email').fill(email)
   await other.getByRole('button', { name: 'Email me a link' }).click()
   await expect(other.getByText(/link is on its way/)).toBeVisible()

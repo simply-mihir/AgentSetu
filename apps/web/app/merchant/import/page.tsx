@@ -115,6 +115,10 @@ export default function ImportPage() {
               </div>
             ))}
           </div>
+          <p className="text-xs text-[var(--text-muted)] mt-3">
+            For sizes or colours, list each one as a product with the same <span className="font-mono">group_id</span> and its own{' '}
+            <span className="font-mono">options</span>, such as <span className="font-mono">{'{"Size": "M"}'}</span>.
+          </p>
         </div>
 
         {/* JSON editor */}

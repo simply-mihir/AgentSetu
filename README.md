@@ -90,6 +90,7 @@ The LLM **never** directly authorizes money movement. The deterministic policy e
 | Feature | Description |
 | :--- | :--- |
 | **Catalog** | Import JSON, or add, edit, hide and remove single products. Bad rows are listed; good rows are saved. |
+| **Sizes and colours** | Each has its own price and stock. Buyers see one product and pick. |
 | **Store controls** | Edit store details, pause and reopen the store, set agent limits and restricted categories. |
 | **Shipping** | See the address of a paid order, mark it as sent with tracking details, then as delivered. |
 | **Team** | Invite people with a single-use link, as a manager or for orders only. The owner changes roles, removes people and can hand the store over. |
@@ -483,6 +484,14 @@ erDiagram
         string image_url
     }
 
+    PRODUCT_OPTIONS {
+        int id PK
+        string merchant_id FK
+        string product_id
+        string group_id
+        string options_json
+    }
+
     TRANSACTIONS {
         int id PK
         string transaction_id UK
@@ -626,6 +635,7 @@ erDiagram
     USERS ||--o{ REFRESH_TOKENS : "holds"
     USERS ||--o{ MERCHANT_USERS : "belongs to"
     MERCHANTS ||--o{ PRODUCTS : "lists"
+    MERCHANTS ||--o{ PRODUCT_OPTIONS : "groups products with"
     MERCHANTS ||--o{ TRANSACTIONS : "receives"
     MERCHANTS ||--o{ MERCHANT_USERS : "has staff"
     TRANSACTIONS ||--o{ AUTHORIZATION_CAPABILITIES : "backed by"
@@ -645,6 +655,7 @@ erDiagram
 | `buyer_profiles` | Spend prefs | `daily_limit_inr`, `blocked_categories` | 1:1 with users |
 | `merchants` | Merchants | `max_autonomous_spend_inr`, `arm_json` | ARM cached on row |
 | `products` | Catalog items | `price_inr`, `availability`, `delivery_sla_days_min/max` | Unique per `product_id + merchant_id` |
+| `product_options` | Sizes and colours | `group_id`, `options_json` | One per product. The same group means the same thing in another size or colour |
 | `transactions` | Purchase intents | `state`, `fingerprint`, `correlation_id` | 12-state FSM |
 | `authorization_capabilities` | Payment gates | `payload_hash`, `nonce`, `status` | Cryptographically bound |
 | `audit_events` | Append-only log | `event_type`, `decision`, `reason_codes` | Never updated after insert |

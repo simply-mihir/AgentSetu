@@ -49,6 +49,9 @@ export const FILTER_STATES = [
 export const orderState = (state: string) =>
   ORDER_STATES[state] || { label: state.replace(/_/g, ' ').toLowerCase(), chip: 'chip chip-neutral' }
 
+/** 'M, Red' */
+export const optionText = (options?: Record<string, string>) => Object.values(options ?? {}).join(', ')
+
 export const inr = (amount: number | null | undefined) =>
   amount == null ? '—' : `₹${amount.toLocaleString('en-IN')}`
 

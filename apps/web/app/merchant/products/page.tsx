@@ -2,12 +2,12 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
-import { Pencil, Plus, Trash2 } from 'lucide-react'
+import { CopyPlus, Pencil, Plus, Trash2 } from 'lucide-react'
 import StorePage from '@/components/merchant/StorePage'
 import Dialog from '@/components/ui/Dialog'
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews'
 import { extractErrorMessage, merchantsApi, type CatalogProduct, type Merchant } from '@/lib/api'
-import { deliveryText, inr } from '@/lib/orders'
+import { deliveryText, inr, optionText } from '@/lib/orders'
 
 export default function ProductsPage() {
   return (
@@ -22,6 +22,8 @@ function Products({ store }: { store: Merchant }) {
   const [error, setError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [editing, setEditing] = useState<CatalogProduct | 'new' | null>(null)
+  // A new size or colour of this product
+  const [extending, setExtending] = useState<CatalogProduct | null>(null)
   const [deleting, setDeleting] = useState<CatalogProduct | null>(null)
   const canManage = store.role !== 'OPERATOR'
 
@@ -46,7 +48,7 @@ function Products({ store }: { store: Merchant }) {
   }
 
   const query = search.trim().toLowerCase()
-  const visible = products.filter(p => `${p.name} ${p.category} ${p.product_id}`.toLowerCase().includes(query))
+  const visible = products.filter(p => `${p.name} ${optionText(p.options)} ${p.category} ${p.product_id}`.toLowerCase().includes(query))
 
   return (
     <>
@@ -67,7 +69,7 @@ function Products({ store }: { store: Merchant }) {
               <li key={p.product_id} className="neo-card p-4 flex items-center gap-4 flex-wrap">
                 <div className="flex-1 min-w-[200px]">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-medium text-sm text-[var(--text-primary)]">{p.name}</span>
+                    <span className="font-medium text-sm text-[var(--text-primary)]">{title(p)}</span>
                     {!available && <span className="chip chip-danger" style={{ fontSize: 10 }}>{p.availability ? 'Out of stock' : 'Hidden'}</span>}
                     {available && p.inventory_count <= 5 && <span className="chip chip-warning" style={{ fontSize: 10 }}>Low stock</span>}
                   </div>
@@ -78,8 +80,9 @@ function Products({ store }: { store: Merchant }) {
                 <span className="font-semibold text-[var(--text-primary)]">{inr(p.price_inr)}</span>
                 {canManage && (
                   <div className="flex gap-2">
-                    <button onClick={() => setEditing(p)} aria-label={`Edit ${p.name}`} className="btn-ghost py-1.5 px-3"><Pencil size={13} /></button>
-                    <button onClick={() => setDeleting(p)} aria-label={`Remove ${p.name}`} className="btn-ghost py-1.5 px-3"><Trash2 size={13} /></button>
+                    <button onClick={() => setExtending(p)} aria-label={`Add a size or colour of ${title(p)}`} title="Add a size or colour" className="btn-ghost py-1.5 px-3"><CopyPlus size={13} /></button>
+                    <button onClick={() => setEditing(p)} aria-label={`Edit ${title(p)}`} className="btn-ghost py-1.5 px-3"><Pencil size={13} /></button>
+                    <button onClick={() => setDeleting(p)} aria-label={`Remove ${title(p)}`} className="btn-ghost py-1.5 px-3"><Trash2 size={13} /></button>
                   </div>
                 )}
               </li>
@@ -88,17 +91,18 @@ function Products({ store }: { store: Merchant }) {
         </ul>
       )}
 
-      {editing && (
+      {(editing || extending) && (
         <ProductForm
           merchantId={store.merchant_id}
           product={editing === 'new' ? null : editing}
+          sibling={extending}
           existingIds={products.map(p => p.product_id)}
-          onClose={() => setEditing(null)}
-          onSaved={() => { setEditing(null); load() }}
+          onClose={() => { setEditing(null); setExtending(null) }}
+          onSaved={() => { setEditing(null); setExtending(null); load() }}
         />
       )}
       {deleting && (
-        <Dialog title={`Remove ${deleting.name}?`} onClose={() => setDeleting(null)}>
+        <Dialog title={`Remove ${title(deleting)}?`} onClose={() => setDeleting(null)}>
           <p className="text-sm text-[var(--text-secondary)] mb-5">
             Agents will no longer find it. Past orders and receipts are kept. To stop selling it for a while, hide it instead.
           </p>
@@ -112,6 +116,17 @@ function Products({ store }: { store: Merchant }) {
   )
 }
 
+const title = (p: CatalogProduct) => p.group_id ? `${p.name} (${optionText(p.options)})` : p.name
+
+/** 'Size: M, Colour: Red' to an object. */
+function parseOptions(text: string): Record<string, string> {
+  const pairs = text.split(',').filter(part => part.trim()).map(part => part.split(':').map(s => s.trim()))
+  if (pairs.some(pair => pair.length !== 2 || !pair[0] || !pair[1])) throw new Error('Write options like this: Size: M, Colour: Red')
+  return Object.fromEntries(pairs)
+}
+
+const writeOptions = (p: CatalogProduct | null) => Object.entries(p?.options ?? {}).map(([name, value]) => `${name}: ${value}`).join(', ')
+
 const slug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50)
 
 function newId(name: string, taken: string[]): string {
@@ -124,14 +139,17 @@ function newId(name: string, taken: string[]): string {
 interface FormProps {
   merchantId: string
   product: CatalogProduct | null
+  /** Set when adding another size or colour of this one. */
+  sibling: CatalogProduct | null
   existingIds: string[]
   onClose: () => void
   onSaved: () => void
 }
 
-function ProductForm({ merchantId, product, existingIds, onClose, onSaved }: FormProps) {
+function ProductForm({ merchantId, product, sibling, existingIds, onClose, onSaved }: FormProps) {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const start = product ?? sibling // what the fields show first
 
   const save = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -141,8 +159,18 @@ function ProductForm({ merchantId, product, existingIds, onClose, onSaved }: For
     setError(null)
     const stock = Number(text('stock'))
     try {
+      const options = parseOptions(text('options'))
+      const product_id = product?.product_id ?? newId([text('name'), ...(sibling ? Object.values(options) : [])].join(' '), existingIds)
+      const hasOptions = Object.keys(options).length > 0
+      const group_id = hasOptions ? start?.group_id ?? start?.product_id ?? product_id : null
+      if (sibling && !sibling.group_id) {
+        const { product_id, name, category, price_inr } = sibling
+        await merchantsApi.saveProduct(merchantId, {
+          product_id, name, category, price_inr, group_id, options: parseOptions(text('sibling_options')),
+        })
+      }
       await merchantsApi.saveProduct(merchantId, {
-        product_id: product?.product_id ?? newId(text('name'), existingIds),
+        product_id, group_id, options,
         name: text('name'),
         category: text('category').toLowerCase(),
         price_inr: Number(text('price')),
@@ -157,12 +185,12 @@ function ProductForm({ merchantId, product, existingIds, onClose, onSaved }: For
       toast.success(product ? 'Product updated.' : 'Product added.')
       onSaved()
     } catch (err) {
-      setError(extractErrorMessage(err, 'Could not save the product.'))
+      setError(err instanceof Error && !('response' in err) ? err.message : extractErrorMessage(err, 'Could not save the product.'))
       setSaving(false)
     }
   }
 
-  const returnDays = product ? (product.return_policy.match(/^\d+/)?.[0] ?? '0') : '7'
+  const returnDays = start ? (start.return_policy.match(/^\d+/)?.[0] ?? '0') : '7'
   const field = (label: string, name: string, props: React.InputHTMLAttributes<HTMLInputElement>) => (
     <label className="block text-xs text-[var(--text-secondary)]">
       {label}
@@ -171,25 +199,29 @@ function ProductForm({ merchantId, product, existingIds, onClose, onSaved }: For
   )
 
   return (
-    <Dialog title={product ? 'Edit product' : 'Add product'} onClose={onClose}>
+    <Dialog title={product ? 'Edit product' : sibling ? `Another ${sibling.name}` : 'Add product'} onClose={onClose}>
       <form onSubmit={save} className="space-y-3">
-        {field('Name', 'name', { defaultValue: product?.name, maxLength: 200 })}
-        {field('Category', 'category', { defaultValue: product?.category, maxLength: 60, placeholder: 'grocery' })}
+        {field('Name', 'name', { defaultValue: start?.name, maxLength: 200 })}
+        {field('Category', 'category', { defaultValue: start?.category, maxLength: 60, placeholder: 'grocery' })}
+        {sibling && !sibling.group_id && field('Options of the product you already have', 'sibling_options', { maxLength: 300, placeholder: 'Size: M, Colour: Red' })}
+        {field(sibling ? 'Options of the new one' : 'Options (only if it comes in sizes or colours)', 'options', {
+          required: !!sibling, defaultValue: writeOptions(product), maxLength: 300, placeholder: sibling ? writeOptions(sibling) || 'Size: L, Colour: Red' : 'Size: M, Colour: Red',
+        })}
         <div className="grid grid-cols-2 gap-3">
-          {field('Price (₹)', 'price', { type: 'number', min: 1, max: 10_000_000, step: 1, defaultValue: product?.price_inr })}
+          {field('Price (₹)', 'price', { type: 'number', min: 1, max: 10_000_000, step: 1, defaultValue: start?.price_inr })}
           {field('Stock', 'stock', { type: 'number', min: 0, max: 10_000_000, step: 1, defaultValue: product?.inventory_count ?? 10 })}
         </div>
         <div className="grid grid-cols-3 gap-3">
-          {field('Delivery from (days)', 'days_min', { type: 'number', min: 0, max: 365, step: 1, defaultValue: product?.delivery_sla_days[0] ?? 1 })}
-          {field('Delivery to (days)', 'days_max', { type: 'number', min: 0, max: 365, step: 1, defaultValue: product?.delivery_sla_days[1] ?? 3 })}
+          {field('Delivery from (days)', 'days_min', { type: 'number', min: 0, max: 365, step: 1, defaultValue: start?.delivery_sla_days[0] ?? 1 })}
+          {field('Delivery to (days)', 'days_max', { type: 'number', min: 0, max: 365, step: 1, defaultValue: start?.delivery_sla_days[1] ?? 3 })}
           {field('Returns (days)', 'returns', { type: 'number', min: 0, max: 365, step: 1, defaultValue: returnDays })}
         </div>
         <label className="block text-xs text-[var(--text-secondary)]">
           Description
-          <textarea name="description" rows={3} maxLength={2000} defaultValue={product?.description} className="neo-input text-sm mt-1" />
+          <textarea name="description" rows={3} maxLength={2000} defaultValue={start?.description} className="neo-input text-sm mt-1" />
         </label>
         {field('Image link (optional)', 'image_url', {
-          type: 'url', required: false, defaultValue: product?.image_url, maxLength: 2000, pattern: 'https?://.+', placeholder: 'https://…',
+          type: 'url', required: false, defaultValue: start?.image_url, maxLength: 2000, pattern: 'https?://.+', placeholder: 'https://…',
         })}
         <label className="flex items-center gap-2 text-sm text-[var(--text-primary)]">
           <input type="checkbox" name="available" defaultChecked={product?.availability ?? true} className="accent-[var(--accent)]" />

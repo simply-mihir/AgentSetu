@@ -1,0 +1,33 @@
+import { expect, test } from '@playwright/test'
+import { createStore, failOnPageError, newPage, signIn, signUp } from './helpers'
+
+test('a store adds another size, and a buyer picks it', async ({ page, browser }) => {
+  failOnPageError(page)
+  const store = await createStore()
+  await signIn(page, store.email)
+  await page.goto('/merchant/products')
+  await page.getByRole('button', { name: `Add a size or colour of ${store.word} Lamp` }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Options of the product you already have').fill('Size: Small')
+  await dialog.getByLabel('Options of the new one').fill('Large')
+  await dialog.getByRole('button', { name: 'Save product' }).click()
+  await expect(dialog.getByRole('alert')).toHaveText(/Write options like this/)
+  await dialog.getByLabel('Options of the new one').fill('Size: Large')
+  await dialog.getByLabel('Price').fill('450')
+  await dialog.getByRole('button', { name: 'Save product' }).click()
+  await expect(page.getByText(`${store.word} Lamp (Small)`)).toBeVisible()
+  await expect(page.getByText(`${store.word} Lamp (Large)`)).toBeVisible()
+
+  const buyer = await newPage(browser)
+  await signUp(buyer)
+  await buyer.goto('/buyer')
+  const box = buyer.getByRole('textbox', { name: 'What would you like to buy?' })
+  await box.fill(`${store.word} Lamp`)
+  await box.press('Enter')
+  await buyer.getByLabel(`Options for ${store.word} Lamp`).selectOption({ label: 'Large, ₹450' })
+  await buyer.getByRole('button', { name: /^Select/ }).first().click()
+  await buyer.getByRole('button', { name: 'Cancel order' }).or(buyer.getByLabel('Full name', { exact: true })).first().waitFor()
+  await buyer.goto('/buyer/orders')
+  await expect(buyer.getByText(`${store.word} Lamp (Large)`)).toBeVisible()
+  await expect(buyer.getByText('₹450')).toBeVisible()
+})

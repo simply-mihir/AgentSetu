@@ -34,6 +34,7 @@ TOOLS: list[dict[str, Any]] = [
             "Search the AgentSetu product registry by constraints. "
             "Returns in-stock products of active merchants that match every filter, "
             "50 at a time; `total` counts all matches. "
+            "Products with the same `group_id` are sizes or colours of one thing, told apart by `options`. "
             "No authentication required."
         ),
         "inputSchema": {
@@ -102,6 +103,7 @@ TOOLS: list[dict[str, Any]] = [
             "Process a natural-language purchase intent through the full pipeline: "
             "parse → discover → rank → create transaction. Returns ranked candidates "
             "with deterministic scores and a transaction_id for subsequent steps. "
+            "`variants` lists the sizes or colours of a candidate, each with its own product_id. "
             "Authentication required."
         ),
         "inputSchema": {
