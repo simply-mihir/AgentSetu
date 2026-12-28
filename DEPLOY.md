@@ -225,25 +225,7 @@ Verify with [securityheaders.com](https://securityheaders.com) — aim for A or 
 
 ### Sentry — error tracking
 
-```bash
-# Add to requirements.txt
-sentry-sdk[fastapi]==2.19.0
-```
-
-```python
-# main.py — add before app = FastAPI(...)
-import sentry_sdk
-from sentry_sdk.integrations.fastapi import FastApiIntegration
-from sentry_sdk.integrations.sqlalchemy import SqlalchemyIntegration
-
-if settings.sentry_dsn:
-    sentry_sdk.init(
-        dsn=settings.sentry_dsn,
-        integrations=[FastApiIntegration(), SqlalchemyIntegration()],
-        traces_sample_rate=0.1,
-        environment=settings.environment,
-    )
-```
+It is already built in, and off until you set `SENTRY_DSN`. Reports say which error happened and where. They leave out request bodies, cookies, sign-in tokens, IP addresses, database values, AI messages and local variables. `data_collection` in `services/api/main.py` sets this, and `tests/integration/test_sentry.py` checks it.
 
 Create a project at [sentry.io](https://sentry.io) (free tier: 5k errors/month), get the DSN, set `SENTRY_DSN` in env.
 
@@ -383,7 +365,7 @@ If you charge a platform service fee (e.g. a % commission on each transaction), 
 - [ ] Privacy Policy, Terms of Service, and Refund Policy pages are live
 - [ ] Razorpay spending limit alert configured in dashboard
 - [ ] Uptime monitor active on `/health` and `/ready`
-- [ ] Sentry receiving events (trigger a 404, confirm it appears in Sentry)
+- [ ] Sentry receiving events (unexpected server errors and logged errors are sent, not 404s)
 - [ ] **Soft launch**: invite 3–5 internal users first; watch Sentry + logs in real time for the first hour before opening to the public
 
 ---
