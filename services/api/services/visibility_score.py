@@ -184,7 +184,7 @@ def compute_visibility_score(
             arm_score += 3
         else:
             arm_score += 1
-            breakdown.tips.append("Update your ARM manifest — it's over 7 days old.")
+            breakdown.tips.append("Check your products and store details: nothing has changed for over 7 days.")
     else:
         breakdown.tips.append("Generate an ARM manifest to make your store AI-discoverable.")
 

@@ -48,7 +48,8 @@ def generate_arm(merchant: Merchant, products: list[Product]) -> ARMManifest:
         products=arm_products,
         policies=ARMPolicies(
             max_autonomous_spend_inr=merchant.max_autonomous_spend_inr,
-            approval_required_above_inr=merchant.approval_threshold_inr,
+            approval_required_above_inr=merchant.max_autonomous_spend_inr,
+            max_order_inr=merchant.approval_threshold_inr,
             restricted_categories=merchant.get_restricted_categories(),
             refund_authority=merchant.refund_authority,
         ),
