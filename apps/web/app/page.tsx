@@ -22,7 +22,7 @@ const AgentSetuOrb = dynamic(() => import('@/components/agent/AgentSetuOrb'), {
   ssr: false,
   loading: () => (
     <div className="w-[280px] h-[280px] flex items-center justify-center">
-      <div className="w-44 h-44 rounded-full bg-gradient-to-br from-[var(--green-200)] to-[var(--teal-200)] opacity-30 animate-pulse" />
+      <div className="w-44 h-44 rounded-full bg-linear-to-br from-[var(--green-200)] to-[var(--teal-200)] opacity-30 animate-pulse" />
     </div>
   ),
 })
@@ -31,7 +31,7 @@ const Pillar3DObject = dynamic(() => import('@/components/landing/Pillar3DObject
   ssr: false,
   loading: () => (
     <div className="w-[140px] h-[140px] flex items-center justify-center">
-      <div className="w-16 h-16 rounded-full bg-gradient-to-br from-[var(--green-200)] to-[var(--teal-200)] opacity-20 animate-pulse" />
+      <div className="w-16 h-16 rounded-full bg-linear-to-br from-[var(--green-200)] to-[var(--teal-200)] opacity-20 animate-pulse" />
     </div>
   ),
 })
@@ -236,7 +236,7 @@ export default function Home() {
       <nav className="sticky top-0 z-50 backdrop-blur-xl bg-[var(--bg)]/70 border-b border-[var(--border)]/50">
         <div className="max-w-6xl mx-auto px-6 py-3 flex items-center justify-between">
           <Link href="/" className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[var(--mint)] to-[var(--sea-green)] flex items-center justify-center shadow-sm">
+            <div className="w-9 h-9 rounded-xl bg-linear-to-br from-[var(--mint)] to-[var(--sea-green)] flex items-center justify-center shadow-sm">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
                 <circle cx="12" cy="12" r="5" fill="white" opacity="0.9"/>
                 <circle cx="12" cy="12" r="9" stroke="white" strokeWidth="1.5" opacity="0.5"/>
@@ -286,7 +286,7 @@ export default function Home() {
           className="text-4xl sm:text-5xl lg:text-[58px] font-extrabold text-[var(--text-primary)] tracking-tight leading-[1.08] text-center mt-6 mb-4"
         >
           Let AI shop.{' '}
-          <span className="bg-gradient-to-r from-[var(--sea-green)] to-[var(--mint)] bg-clip-text text-transparent">
+          <span className="bg-linear-to-r from-[var(--sea-green)] to-[var(--mint)] bg-clip-text text-transparent">
             You stay in control.
           </span>
         </motion.h1>
@@ -386,7 +386,7 @@ export default function Home() {
             </p>
             <h2 className="text-2xl sm:text-3xl lg:text-4xl font-bold text-[var(--text-primary)] mb-4">
               The LLM reasons.{' '}
-              <span className="bg-gradient-to-r from-[var(--sea-green)] to-[var(--mint)] bg-clip-text text-transparent">
+              <span className="bg-linear-to-r from-[var(--sea-green)] to-[var(--mint)] bg-clip-text text-transparent">
                 Deterministic code decides.
               </span>
             </h2>
@@ -687,7 +687,7 @@ export default function Home() {
                           const FeatIcon = feat.icon
                           return (
                             <div key={fi} className="flex items-center gap-2.5 text-xs text-[var(--text-muted)]">
-                              <FeatIcon size={13} className="flex-shrink-0" style={{ color: role.accent }} />
+                              <FeatIcon size={13} className="shrink-0" style={{ color: role.accent }} />
                               <span>{feat.text}</span>
                             </div>
                           )
@@ -732,7 +732,7 @@ export default function Home() {
       <footer className="py-10 px-6 border-t border-[var(--border)]">
         <div className="max-w-5xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-[var(--mint)] to-[var(--sea-green)] flex items-center justify-center">
+            <div className="w-7 h-7 rounded-lg bg-linear-to-br from-[var(--mint)] to-[var(--sea-green)] flex items-center justify-center">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
                 <circle cx="12" cy="12" r="5" fill="white" opacity="0.9"/>
                 <circle cx="12" cy="12" r="9" stroke="white" strokeWidth="1.5" opacity="0.5"/>

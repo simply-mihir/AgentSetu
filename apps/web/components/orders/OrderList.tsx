@@ -91,7 +91,7 @@ export default function OrderList({ scope, merchantId, emptyMessage, emptyAction
         </div>
         <select
           value={state} onChange={e => { setState(e.target.value); setPage(0) }}
-          aria-label="Filter by status" className="neo-input text-sm !w-auto"
+          aria-label="Filter by status" className="neo-input text-sm w-auto!"
         >
           <option value="">All statuses</option>
           {FILTER_STATES.map(s => <option key={s} value={s}>{orderState(s).label}</option>)}
@@ -131,8 +131,8 @@ export default function OrderList({ scope, merchantId, emptyMessage, emptyAction
                     onClick={() => setOpen(isOpen ? null : txn.transaction_id)} aria-expanded={isOpen}
                     className="flex-1 min-w-[220px] flex items-start gap-3 text-left"
                   >
-                    {isOpen ? <ChevronDown size={16} className="mt-1 flex-shrink-0 text-[var(--text-muted)]" />
-                      : <ChevronRight size={16} className="mt-1 flex-shrink-0 text-[var(--text-muted)]" />}
+                    {isOpen ? <ChevronDown size={16} className="mt-1 shrink-0 text-[var(--text-muted)]" />
+                      : <ChevronRight size={16} className="mt-1 shrink-0 text-[var(--text-muted)]" />}
                     <span className="min-w-0 block">
                       <span className="flex items-center gap-2 flex-wrap mb-1">
                         <span className={status.chip} style={{ fontSize: 10 }}>{status.label}</span>

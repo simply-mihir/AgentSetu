@@ -108,7 +108,7 @@ export default function EventTimeline({ events, compact = false }: Props) {
               </div>
 
               {!compact && (
-                <div className="mt-1.5 space-y-1">
+                <div className="mt-1.5">
                   {event.result && (
                     <p className="text-[var(--text-muted)] text-xs">{event.result.replace(/_/g, ' ')}</p>
                   )}
@@ -116,7 +116,7 @@ export default function EventTimeline({ events, compact = false }: Props) {
                     <span className="text-[10px] font-mono text-[var(--text-muted)]">→ {event.next_state}</span>
                   )}
                   {event.payment_reference && (
-                    <p className="text-[10px] font-mono text-[var(--teal-500)]">{event.payment_reference}</p>
+                    <p className="text-[10px] font-mono text-[var(--teal-500)] mt-1 first:mt-0">{event.payment_reference}</p>
                   )}
                   {event.reason_codes && event.reason_codes.length > 0 && (
                     <div className="flex flex-wrap gap-1 mt-1">
