@@ -3,7 +3,7 @@ Phase 15: MCP Adapter tests.
 
 Tests the MCP tool definitions, handler routing, and the /v1/mcp/ endpoints.
 Verifies:
-  - Tool listing returns all 14 tools
+  - Tool listing returns all 16 tools
   - Public tools work without auth
   - Protected tools require auth
   - discover_products returns filtered results
@@ -22,7 +22,7 @@ import pytest
 def test_tool_definitions_structure():
     """All tools have name, description, inputSchema."""
     from mcp.tools import TOOLS
-    assert len(TOOLS) == 14
+    assert len(TOOLS) == 16
     for tool in TOOLS:
         assert "name" in tool
         assert "description" in tool
@@ -60,7 +60,7 @@ def test_list_mcp_tools(client):
     data = resp.json()
     assert "tools" in data
     tools = data["tools"]
-    assert len(tools) == 14
+    assert len(tools) == 16
     names = {t["name"] for t in tools}
     assert "discover_products" in names
     assert "process_purchase_intent" in names

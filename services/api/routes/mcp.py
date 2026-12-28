@@ -37,7 +37,7 @@ INSTRUCTIONS = (
     "Buy from Indian merchants on behalf of a signed-in buyer. Typical order: process_purchase_intent, "
     "select_product, create_payment_link. If a tool returns needs_approval, show the buyer the product and "
     "amount and call approve_transaction only after they say yes. The buyer pays on the returned link; "
-    "then call verify_payment."
+    "then call verify_payment. Use cancel_order before payment and request_refund after it."
 )
 
 
