@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import toast from 'react-hot-toast'
-import { Code, CreditCard, Package, Pause, Pencil, Play, RotateCcw, Shield, ShoppingBag, Upload } from 'lucide-react'
+import { Code, CreditCard, Package, Pause, Pencil, Play, RotateCcw, Shield, ShoppingBag, Upload, Users } from 'lucide-react'
 import StorePage from '@/components/merchant/StorePage'
 import SalesChart from '@/components/merchant/SalesChart'
 import StoreForm from '@/components/merchant/StoreForm'
@@ -112,12 +112,13 @@ function Dashboard({ store, reload }: { store: Merchant; reload: () => void }) {
         </div>
       )}
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 lg:grid-flow-col lg:auto-cols-fr lg:grid-cols-none gap-3">
         {[
           { icon: Package, label: 'Products', desc: 'Prices, stock and details', href: `/merchant/products${query}` },
           { icon: ShoppingBag, label: 'Orders and refunds', desc: 'What agents bought', href: `/merchant/orders${query}` },
           { icon: Shield, label: 'Agent policy', desc: 'Limits and refunds', href: `/merchant/policy${query}` },
-          { icon: Upload, label: 'Import catalog', desc: 'Add many products at once', href: '/merchant/import' },
+          { icon: Users, label: 'Team', desc: 'Who works for your store', href: `/merchant/team${query}` },
+          ...(canManage ? [{ icon: Upload, label: 'Import catalog', desc: 'Add many products at once', href: '/merchant/import' }] : []),
         ].map(item => (
           <Link key={item.label} href={item.href} className="neo-card neo-card-interactive p-5 block">
             <item.icon size={18} className="text-[var(--accent)] mb-3" />

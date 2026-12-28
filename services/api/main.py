@@ -182,6 +182,7 @@ _openapi_tags = [
     {"name": "Auth", "description": "Authentication — signup, login, logout, token management"},
     {"name": "Discovery", "description": "Product and merchant discovery — deterministic registry search"},
     {"name": "Merchants", "description": "Merchant onboarding, ARM manifests, and policy management"},
+    {"name": "Team", "description": "People who work for a store, and the links that let them join"},
     {"name": "Transactions", "description": "Transaction orchestration — intent → discovery → ranking → approval"},
     {"name": "Buyers", "description": "Buyer spending limits and blocked merchants or categories"},
     {"name": "Refunds", "description": "Refund requests and merchant decisions"},

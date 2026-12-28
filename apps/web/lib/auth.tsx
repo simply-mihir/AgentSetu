@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
-import { authApi, setSessionExpiredHandler, type TokenResponse } from './api'
+import { authApi, setSessionExpiredHandler, teamApi, type InvitePreview, type TokenResponse } from './api'
 import { SESSION_KEYS, clearSession, loadSession, saveSession, type AuthUser, type Session } from './session'
 
 interface AuthContextType {
@@ -19,6 +19,8 @@ interface AuthContextType {
   startDemo: () => Promise<void>
   logout: () => Promise<void>
   updateName: (displayName: string) => Promise<void>
+  /** Accepts an invitation. A buyer's account becomes a merchant account. */
+  joinStore: (token: string) => Promise<InvitePreview>
   changePassword: (current: string, next: string) => Promise<void>
   /** Sets a new password with an emailed link. Every device is signed out, this one too. */
   resetPassword: (token: string, next: string) => Promise<void>
@@ -33,7 +35,7 @@ export function useAuth(): AuthContextType {
 }
 
 const DEMO_USED_KEY = 'agentsetu_demo_used'
-const PUBLIC_ROUTES = ['/', '/auth', '/auth/forgot', '/auth/reset', '/auth/verify']
+const PUBLIC_ROUTES = ['/', '/auth', '/auth/forgot', '/auth/reset', '/auth/verify', '/auth/join']
 
 function demoUnused(): boolean {
   try { return typeof window === 'undefined' || !localStorage.getItem(DEMO_USED_KEY) } catch { return true }
@@ -114,14 +116,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     router.push('/')
   }, [router])
 
-  const updateName = useCallback(async (displayName: string) => {
-    const { display_name } = await authApi.updateProfile(displayName)
+  const updateUser = useCallback((changes: Partial<AuthUser>) => {
     const current = loadSession()
     if (!current) return
-    const next = { ...current, user: { ...current.user, display_name } }
+    const next = { ...current, user: { ...current.user, ...changes } }
     saveSession(next)
     setSession(next)
   }, [])
+
+  const updateName = useCallback(async (displayName: string) => {
+    const { display_name } = await authApi.updateProfile(displayName)
+    updateUser({ display_name })
+  }, [updateUser])
+
+  const joinStore = useCallback(async (token: string) => {
+    const joined = await teamApi.join(token)
+    updateUser({ role: joined.account_role })
+    return joined
+  }, [updateUser])
 
   const changePassword = useCallback(async (current: string, next: string) => {
     start(await authApi.changePassword(current, next), loadSession()?.user.email || '')
@@ -140,7 +152,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isAuthenticated: !!session,
       isDemoMode: !!session?.demo,
       demoAvailable,
-      login, signup, startDemo, logout, updateName, changePassword, resetPassword,
+      login, signup, startDemo, logout, updateName, joinStore, changePassword, resetPassword,
     }}>
       {children}
     </AuthContext.Provider>

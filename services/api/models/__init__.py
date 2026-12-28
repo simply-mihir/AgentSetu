@@ -5,6 +5,7 @@ from models.delivery import Delivery, DeliveryStatus  # noqa: F401
 from models.email_token import EmailToken, EmailTokenPurpose  # noqa: F401
 from models.idempotency import IdempotencyRecord  # noqa: F401
 from models.merchant import Merchant, Product  # noqa: F401
+from models.merchant_invite import MerchantInvite  # noqa: F401
 from models.merchant_user import MerchantUser, MerchantUserRole  # noqa: F401
 from models.refresh_token import RefreshToken  # noqa: F401
 from models.refund import Refund, RefundStatus  # noqa: F401

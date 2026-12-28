@@ -91,6 +91,7 @@ The LLM **never** directly authorizes money movement. The deterministic policy e
 | **Catalog** | Import JSON, or add, edit, hide and remove single products. Bad rows are listed; good rows are saved. |
 | **Store controls** | Edit store details, pause and reopen the store, set agent limits and restricted categories. |
 | **Shipping** | See the address of a paid order, mark it as sent with tracking details, then as delivered. |
+| **Team** | Invite people with a single-use link, as a manager or for orders only. The owner changes roles and removes people. |
 | **Refund decisions** | Decide each refund, pay less than the buyer asked for, or let refunds inside the return period, counted from delivery, go through automatically. Unsent items go back into stock. |
 | **Dashboard** | Revenue per day, best sellers, net revenue after refunds, and a visibility score with tips. |
 
@@ -629,6 +630,7 @@ erDiagram
 | `email_tokens` | Password reset and confirmation links | `token_hash`, `purpose`, `expires_at`, `used_at` | Single use, stored as hashes |
 | `refresh_tokens` | Auth tokens | `token_hash`, `is_revoked`, `expires_at` | Long-lived, revocable |
 | `merchant_users` | Staff mapping | `merchant_id`, `user_id`, `role` | RBAC for merchant staff |
+| `merchant_invites` | Links to join a store | `token_hash`, `role`, `expires_at`, `used_at` | Single use, 7 days, stored as hashes |
 
 ---
 
@@ -663,6 +665,10 @@ All paths except health start with `/v1`. The running API has full request and r
 | `PUT` `DELETE` | `/merchants/{id}/products/{product_id}` | Manager | Save or remove one product |
 | `POST` | `/merchants/import` | Manager | Import a catalog and create the manifest |
 | `GET` | `/merchants/{id}/arm` | No | ARM manifest |
+| `GET` | `/merchants/{id}/team` | Store | People who work for the store |
+| `POST` `DELETE` | `/merchants/{id}/team/invites` | Owner | Create or cancel an invitation link |
+| `PATCH` `DELETE` | `/merchants/{id}/team/{user_id}` | Owner | Change a role, or remove someone (anyone but the owner can leave) |
+| `POST` | `/team/preview`, `/team/join` | No / Yes | See what an invitation is for, then accept it |
 | `GET` | `/discover/` | No | Search products by constraints |
 | `GET` | `/discover/categories` | No | List categories |
 

@@ -51,6 +51,15 @@ function StoreContent({ children }: Props) {
   }
   if (error) return <ErrorState message={error} onRetry={() => { setError(null); load() }} />
   if (!stores) return <LoadingState message="Loading your stores…" />
+  if (!stores.length && user?.role === 'MERCHANT_OPERATOR') {
+    return (
+      <EmptyState
+        icon={<Store size={32} />} title="No store yet"
+        message="Ask a store owner for an invitation link. Open it to join their store."
+        action={{ label: 'Go shopping', href: '/buyer' }}
+      />
+    )
+  }
   if (!stores.length) {
     return (
       <EmptyState
