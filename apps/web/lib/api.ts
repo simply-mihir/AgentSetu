@@ -101,6 +101,9 @@ export interface CatalogProduct {
   /** Products with the same group are sizes or colours of one thing. */
   group_id: string | null
   options: Record<string, string>
+  /** Null means the store's default rate. */
+  gst_percent: number | null
+  hsn_code: string
 }
 
 /** A product as a buyer sees it in search results. */
@@ -244,6 +247,33 @@ export interface Discount {
   problem: string | null
 }
 
+export interface TaxRegistration {
+  gstin: string
+  legal_name: string
+  address: string
+  invoice_prefix: string
+  default_gst_percent: number
+}
+
+interface TaxAmounts { taxable_paise: number; cgst_paise: number; sgst_paise: number; igst_paise: number; total_paise: number }
+
+export interface TaxDocument {
+  kind: 'invoice' | 'credit_note'
+  title: string
+  number: string
+  issued_at: string
+  cancelled: boolean
+  supplier: { name: string; address: string; gstin: string }
+  recipient: { name: string; address: string; state: string }
+  place_of_supply: string
+  /** What the state's half of the tax is called there. */
+  state_tax: 'SGST' | 'UTGST'
+  lines: (TaxAmounts & { name: string; quantity: number; hsn_code: string; gst_percent: number })[]
+  totals: TaxAmounts
+  /** The invoice a credit note belongs to. */
+  original?: { number: string; issued_at: string }
+}
+
 export interface Pricing extends DeliveryFee { discounts: Discount[] }
 
 export interface OrderLine { product_id: string; name: string; quantity: number; unit_price_inr: number }
@@ -278,6 +308,8 @@ export interface Transaction {
   delivery_status?: Delivery['status'] | null
   /** The AI agent that started the order. Only its buyer sees this. */
   agent_name?: string | null
+  /** Only orders of stores that are registered for GST have one. */
+  invoice_number?: string | null
 }
 
 export interface TransactionDetail extends Transaction {
@@ -377,6 +409,13 @@ export interface Health { mode: string; payments: 'simulated' | 'razorpay'; demo
 
 const id = encodeURIComponent
 
+async function download(path: string, params: object, filename: string) {
+  const { data } = await api.get(path, { params, responseType: 'blob' })
+  const url = URL.createObjectURL(data)
+  Object.assign(document.createElement('a'), { href: url, download: filename }).click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
 export const healthApi = {
   get: () => axios.get<Health>(`${API_URL}/health`, { timeout: 10000 }).then(r => r.data),
 }
@@ -407,6 +446,17 @@ export const pricingApi = {
     api.put<Pricing>(`${pricing(merchantId)}/discounts/${id(code)}`, discount).then(r => r.data),
   deleteDiscount: (merchantId: string, code: string) =>
     api.delete<Pricing>(`${pricing(merchantId)}/discounts/${id(code)}`).then(r => r.data),
+}
+
+const tax = (merchantId: string) => `/merchants/${id(merchantId)}/tax`
+
+export const taxApi = {
+  get: (merchantId: string) =>
+    api.get<{ registration: TaxRegistration | null }>(tax(merchantId)).then(r => r.data.registration),
+  save: (merchantId: string, registration: TaxRegistration) =>
+    api.put<{ registration: TaxRegistration }>(tax(merchantId), registration).then(r => r.data.registration),
+  remove: (merchantId: string) => api.delete(tax(merchantId)),
+  exportCsv: (merchantId: string, month: string) => download(`${tax(merchantId)}/documents.csv`, { month }, `gst-${month}.csv`),
 }
 
 export const teamApi = {
@@ -442,13 +492,7 @@ export const transactionsApi = {
       items: r.data,
       total: Number(r.headers['x-total-count'] ?? r.data.length),
     })),
-  exportCsv: async (params: TransactionQuery = {}) => {
-    const { data } = await api.get('/transactions/export.csv', { params, responseType: 'blob' })
-    const url = URL.createObjectURL(data)
-    const link = Object.assign(document.createElement('a'), { href: url, download: 'agentsetu-transactions.csv' })
-    link.click()
-    setTimeout(() => URL.revokeObjectURL(url), 1000)
-  },
+  exportCsv: (params: TransactionQuery = {}) => download('/transactions/export.csv', params, 'agentsetu-transactions.csv'),
 }
 
 const basketItem = (merchantId: string, productId: string) => `/basket/${id(merchantId)}/${id(productId)}`

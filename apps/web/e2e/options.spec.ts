@@ -13,7 +13,7 @@ test('a store adds another size, and a buyer picks it', async ({ page, browser }
   await dialog.getByRole('button', { name: 'Save product' }).click()
   await expect(dialog.getByRole('alert')).toHaveText(/Write options like this/)
   await dialog.getByLabel('Options of the new one').fill('Size: Large')
-  await dialog.getByLabel('Price').fill('450')
+  await dialog.getByLabel('Price (₹)').fill('450')
   await dialog.getByRole('button', { name: 'Save product' }).click()
   await expect(page.getByText(`${store.word} Lamp (Small)`)).toBeVisible()
   await expect(page.getByText(`${store.word} Lamp (Large)`)).toBeVisible()

@@ -26,7 +26,9 @@ from errors import APIError, ErrorCode
 from models.merchant import Merchant, Product
 from models.merchant_user import MerchantUser, MerchantUserRole
 from models.product_option import ProductOption
+from models.tax import ProductTax
 from models.user import User, UserRole
+from services import tax
 from services.options import forget_option, option_fields, options_of, save_option
 from utils.numbers import MAX_NUMBER
 from utils.time import iso_utc, utc_now
@@ -53,7 +55,7 @@ def _get_product(session: Session, merchant_id: str, product_id: str) -> Product
     ).first()
 
 
-def _product_out(p: Product, option: ProductOption | None) -> dict:
+def _product_out(p: Product, option: ProductOption | None, product_tax: ProductTax | None = None) -> dict:
     return {
         "product_id": p.product_id,
         "name": p.name,
@@ -67,6 +69,7 @@ def _product_out(p: Product, option: ProductOption | None) -> dict:
         "description": p.description,
         "image_url": p.image_url,
         **option_fields(option),
+        **tax.product_fields(product_tax),
     }
 
 
@@ -105,6 +108,8 @@ def _save_product(session: Session, merchant_id: str, data: ProductInput, user: 
     if "group_id" in fields or "options" in fields:
         save_option(session, merchant_id, data.product_id, data.group_id, data.options)
         fields.pop("group_id", None), fields.pop("options", None)
+    if tax_changes := {name: fields.pop(name) for name in ("gst_percent", "hsn_code") if name in fields}:
+        tax.save_product_tax(session, merchant_id, data.product_id, tax_changes)
     if delivery := fields.pop("delivery_sla_days", None):
         fields["delivery_sla_days_min"], fields["delivery_sla_days_max"] = delivery
     if product is None:
@@ -262,8 +267,9 @@ def get_arm(merchant_id: str, session: Session = Depends(get_session)):
 def get_merchant(merchant_id: str, session: Session = Depends(get_session)):
     merchant = _get_merchant(session, merchant_id)
     products = session.exec(select(Product).where(Product.merchant_id == merchant_id).order_by(Product.id)).all()
-    options = options_of(session, merchant_id)
-    return {**_merchant_out(merchant), "products": [_product_out(p, options.get(p.product_id)) for p in products]}
+    options, taxes = options_of(session, merchant_id), tax.product_taxes(session, merchant_id)
+    return {**_merchant_out(merchant), "products": [
+        _product_out(p, options.get(p.product_id), taxes.get(p.product_id)) for p in products]}
 
 
 @router.patch("/{merchant_id}", summary="Update store details, or pause and resume sales")
@@ -319,7 +325,7 @@ def save_product(
     with _one_at_a_time(session):
         session.commit()
     get_or_generate_arm(merchant_id, session, force_refresh=True)
-    return _product_out(product, options_of(session, merchant_id).get(product_id))
+    return _product_out(product, options_of(session, merchant_id).get(product_id), tax.product_taxes(session, merchant_id).get(product_id))
 
 
 @router.delete("/{merchant_id}/products/{product_id}", summary="Remove a product from the catalog")
@@ -336,6 +342,7 @@ def delete_product(
         raise APIError(ErrorCode.PRODUCT_NOT_FOUND, "Product not found.", 404)
     session.delete(product)
     forget_option(session, merchant_id, product_id)
+    tax.forget_product_tax(session, merchant_id, product_id)
     merchant.updated_at = utc_now()
     session.add(merchant)
     session.commit()

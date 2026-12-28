@@ -21,6 +21,7 @@ from models.merchant import Merchant, Product
 from models.merchant_user import MerchantUser, MerchantUserRole
 from models.order_line import BasketItem, OrderLine
 from models.refund import Refund
+from models.tax import StoreTax, TaxDocument
 from models.transaction import Transaction, TransactionState
 from models.user import BuyerProfile, User, UserRole
 from payments.razorpay_adapter import PaymentStatus, RefundResult, razorpay_adapter
@@ -240,3 +241,25 @@ def test_the_last_use_of_a_code_goes_to_one_order(db):
         s, s.exec(select(User).where(User.user_id == f"b{i}")).one(), orders[i]) for i in range(4)]
     results = together(db, "buyer", jobs)
     assert sum(isinstance(r, dict) for r in results) == 1 and results.count("PRICE_CHANGED") == 3, results
+
+
+def test_invoice_numbers_are_never_shared_or_skipped(db):
+    with Session(db) as s:
+        s.add(StoreTax(merchant_id="shop", gstin="27AAPFU0939F1ZV", legal_name="Shop", address="Mumbai", default_rate_bp=1800))
+        s.commit()
+    orders = [new_order(db) for _ in range(6)]
+    with Session(db) as s:
+        for txn in s.exec(select(Transaction)).all():
+            txn.state = TransactionState.PAYMENT_LINK_CREATED
+        s.commit()
+
+    def settle(transaction_id):
+        def job(s, u):
+            txn = load_transaction(s, u, transaction_id, lock=True)
+            settlement.apply_payment_status(s, txn, PaymentStatus.PAID, actor="test", amount_inr=400, payment_id=f"pay_{transaction_id}")
+            s.commit()
+            return "paid"
+        return job
+    assert together(db, "buyer", [settle(txn) for txn in orders]) == ["paid"] * 6
+    with Session(db) as s:
+        assert sorted(s.exec(select(TaxDocument.serial)).all()) == [1, 2, 3, 4, 5, 6]

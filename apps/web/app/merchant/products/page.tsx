@@ -7,7 +7,7 @@ import StorePage from '@/components/merchant/StorePage'
 import Dialog from '@/components/ui/Dialog'
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews'
 import { extractErrorMessage, merchantsApi, type CatalogProduct, type Merchant } from '@/lib/api'
-import { deliveryText, inr, optionText } from '@/lib/orders'
+import { GST_PERCENTS, deliveryText, inr, optionText } from '@/lib/orders'
 
 export default function ProductsPage() {
   return (
@@ -181,6 +181,8 @@ function ProductForm({ merchantId, product, sibling, existingIds, onClose, onSav
         return_policy: text('returns') === '0' ? 'no_returns' : `${text('returns')}_days`,
         description: text('description'),
         image_url: text('image_url'),
+        gst_percent: text('gst') === '' ? null : Number(text('gst')),
+        hsn_code: text('hsn'),
       })
       toast.success(product ? 'Product updated.' : 'Product added.')
       onSaved()
@@ -215,6 +217,18 @@ function ProductForm({ merchantId, product, sibling, existingIds, onClose, onSav
           {field('Delivery from (days)', 'days_min', { type: 'number', min: 0, max: 365, step: 1, defaultValue: start?.delivery_sla_days[0] ?? 1 })}
           {field('Delivery to (days)', 'days_max', { type: 'number', min: 0, max: 365, step: 1, defaultValue: start?.delivery_sla_days[1] ?? 3 })}
           {field('Returns (days)', 'returns', { type: 'number', min: 0, max: 365, step: 1, defaultValue: returnDays })}
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <label className="block text-xs text-[var(--text-secondary)]">
+            GST rate, included in the price
+            <select name="gst" defaultValue={start?.gst_percent ?? ''} className="neo-input text-sm mt-1">
+              <option value="">Store default</option>
+              {GST_PERCENTS.map(percent => <option key={percent} value={percent}>{percent}%</option>)}
+            </select>
+          </label>
+          {field('HSN code (optional)', 'hsn', {
+            required: false, defaultValue: start?.hsn_code, inputMode: 'numeric', maxLength: 8, pattern: '\\d{4}|\\d{6}|\\d{8}', title: '4, 6 or 8 digits',
+          })}
         </div>
         <label className="block text-xs text-[var(--text-secondary)]">
           Description

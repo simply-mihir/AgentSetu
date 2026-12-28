@@ -13,6 +13,7 @@ from models.order_line import BasketItem, OrderLine  # noqa: F401
 from models.product_option import ProductOption  # noqa: F401
 from models.refresh_token import RefreshToken  # noqa: F401
 from models.refund import Refund, RefundStatus  # noqa: F401
+from models.tax import ProductTax, StoreTax, TaxDocument  # noqa: F401
 from models.transaction import Transaction, TransactionState  # noqa: F401
 from models.user import BuyerProfile, User, UserRole, UserStatus  # noqa: F401
 from models.webhook import WebhookEvent  # noqa: F401

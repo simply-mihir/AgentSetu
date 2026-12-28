@@ -51,6 +51,16 @@ export const FILTER_STATES = [
 export const orderState = (state: string) =>
   ORDER_STATES[state] || { label: state.replace(/_/g, ' ').toLowerCase(), chip: 'chip chip-neutral' }
 
+export const GST_PERCENTS = [0, 0.25, 1.5, 3, 5, 12, 18, 28, 40]
+
+export const INDIAN_STATES = [
+  'Andaman and Nicobar Islands', 'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chandigarh', 'Chhattisgarh',
+  'Dadra and Nagar Haveli and Daman and Diu', 'Delhi', 'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh', 'Jammu and Kashmir',
+  'Jharkhand', 'Karnataka', 'Kerala', 'Ladakh', 'Lakshadweep', 'Madhya Pradesh', 'Maharashtra', 'Manipur', 'Meghalaya',
+  'Mizoram', 'Nagaland', 'Odisha', 'Puducherry', 'Punjab', 'Rajasthan', 'Sikkim', 'Tamil Nadu', 'Telangana', 'Tripura',
+  'Uttar Pradesh', 'Uttarakhand', 'West Bengal',
+]
+
 /** 'M, Red' */
 export const optionText = (options?: Record<string, string>) => Object.values(options ?? {}).join(', ')
 

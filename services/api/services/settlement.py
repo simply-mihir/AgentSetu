@@ -24,7 +24,7 @@ from models.refund import Refund, RefundStatus
 from models.transaction import Transaction, TransactionState
 from models.user import User
 from payments.razorpay_adapter import PaymentStatus, razorpay_adapter
-from services import order_email
+from services import order_email, tax
 from services.access import load_transaction, lock_transaction
 from services.charges import charge_dict, charges_of
 from services.delivery import delivery_for, find_delivery
@@ -95,6 +95,7 @@ def apply_payment_status(
         in_stock = _change_stock(session, txn, -1)
         if not in_stock:
             record("stock.short", "sold_more_than_in_stock", by="agentsetu")
+        tax.issue_invoice(session, txn)
         order_email.order_paid(session, txn, written(lines_of(session, txn)), in_stock)
     elif status in (PaymentStatus.CANCELLED, PaymentStatus.EXPIRED):
         record("payment.status", f"payment_link_{status.value}", "PAYMENT_FAILED")
@@ -291,6 +292,7 @@ def build_receipt(session: Session, user: User, transaction_id: str) -> dict:
         "receipt_hash": hashlib.sha256(json.dumps(receipt, sort_keys=True, default=str).encode()).hexdigest(),
         "refund": refund_dict(refund) if refund else None,
         "delivery": delivery_for(session, user, txn),
+        "tax_documents": tax.documents_of(session, transaction_id),
         "audit_trail": [{
             "event_id": e.event_id,
             "event_type": e.event_type,
@@ -379,8 +381,10 @@ def _pay_refund(session: Session, txn: Transaction, refund: Refund, decided_by: 
     if not result.success:
         logger.error("Refund %s failed: %s", refund.refund_id, result.error)
         refund.decision_note = NOTE_REFUND_FAILED
-    elif _stock_was_returned(session, txn, refund):
-        _change_stock(session, txn, 1)
+    else:
+        if _stock_was_returned(session, txn, refund):
+            _change_stock(session, txn, 1)
+        tax.issue_credit_note(session, txn, refund)
     session.add_all([txn, refund])
     _record_refund(session, txn, refund, decided_by, "refund.processed" if result.success else "refund.failed")
 
@@ -488,6 +492,9 @@ def apply_refund_webhook(session: Session, entity: dict, processed: bool) -> boo
                 refund.amount_inr = entity["amount"] // 100
             if _stock_was_returned(session, txn, refund):
                 _change_stock(session, txn, 1)
+            tax.issue_credit_note(session, txn, refund)
+        else:
+            tax.cancel_credit_note(session, txn.transaction_id)
         session.add(refund)
         _record_refund(session, txn, refund, "razorpay", "refund.processed" if processed else "refund.failed")
         if not processed:  # it was accepted before, so nobody would notice

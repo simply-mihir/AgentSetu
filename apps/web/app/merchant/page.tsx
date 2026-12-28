@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import toast from 'react-hot-toast'
-import { Code, CreditCard, Package, Pause, Pencil, Play, RotateCcw, Shield, ShoppingBag, Tag, Upload, Users } from 'lucide-react'
+import { Code, CreditCard, Package, Pause, Pencil, Percent, Play, RotateCcw, Shield, ShoppingBag, Tag, Upload, Users } from 'lucide-react'
 import StorePage from '@/components/merchant/StorePage'
 import SalesChart from '@/components/merchant/SalesChart'
 import StoreForm from '@/components/merchant/StoreForm'
@@ -118,6 +118,7 @@ function Dashboard({ store, reload }: { store: Merchant; reload: () => void }) {
           { icon: ShoppingBag, label: 'Orders and refunds', desc: 'What agents bought', href: `/merchant/orders${query}` },
           { icon: Shield, label: 'Agent policy', desc: 'Limits and refunds', href: `/merchant/policy${query}` },
           { icon: Tag, label: 'Delivery and discounts', desc: 'Delivery fee and codes', href: `/merchant/pricing${query}` },
+          ...(canManage ? [{ icon: Percent, label: 'GST and invoices', desc: 'GSTIN, rates and exports', href: `/merchant/tax${query}` }] : []),
           { icon: Users, label: 'Team', desc: 'Who works for your store', href: `/merchant/team${query}` },
           ...(canManage ? [{ icon: Upload, label: 'Import catalog', desc: 'Add many products at once', href: '/merchant/import' }] : []),
         ].map(item => (
