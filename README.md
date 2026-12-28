@@ -5,6 +5,9 @@
   </p>
   <p><i>Razorpay payments · MCP · Policy engine · Tamper-evident audit trail</i></p>
   <p>
+    <a href="https://agentsetu-mu.vercel.app">
+      <img src="https://img.shields.io/badge/Live_demo-Open-2E8B57?style=for-the-badge" alt="Live demo">
+    </a>
     <a href="https://github.com/simply-mihir/AgentSetu">
       <img src="https://img.shields.io/badge/Repo-GitHub-181717?style=for-the-badge&logo=github&logoColor=white" alt="GitHub">
     </a>
@@ -55,6 +58,10 @@ Agents can already pick products. Letting them pay raises four questions, and ea
 | What if the model is wrong or manipulated? | It only turns words into a search. `policy/engine.py` decides, and checks again when the payment link is created |
 | What if the order changes after approval? | The approval is bound to product, price and quantity by a hash. It works once and expires |
 | How can anyone check what happened? | Each event is sealed with a keyed hash that includes the event before it. The receipt says whether the trail is intact |
+
+### Try it online
+
+**<https://agentsetu-mu.vercel.app>**: choose *Try as buyer* or *Try as merchant*. No account and no real money. The free server sleeps when nobody visits, so the first page may take about a minute.
 
 ### Run it
 
