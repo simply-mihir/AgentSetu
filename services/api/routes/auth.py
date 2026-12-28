@@ -13,7 +13,7 @@ import logging
 import re
 import uuid
 from datetime import timedelta
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -38,7 +38,7 @@ from models.email_token import EmailTokenPurpose
 from models.merchant_user import MerchantUser
 from models.refresh_token import RefreshToken
 from models.user import BuyerProfile, User, UserRole, UserStatus
-from services import account, account_email, agent_keys, two_step
+from services import account, account_email, agent_keys, demo, two_step
 from utils.rate_limit import limiter
 from utils.time import utc_now
 
@@ -250,20 +250,29 @@ def signup(request: Request, body: SignupRequest, session: Session = Depends(get
     return _start_session(request, session, user)
 
 
-@router.post("/demo", response_model=TokenResponse, summary="Start a throwaway buyer session (demo mode only)")
-@limiter.limit("5/minute")
-def demo_session(request: Request, session: Session = Depends(get_session)):
-    """A real account with a random password nobody knows, so every feature works as usual."""
+class DemoRequest(BaseModel):
+    role: Literal["buyer", "store"] = "buyer"
+
+
+@router.post("/demo", response_model=TokenResponse, summary="Start a throwaway session (demo mode only)")
+@limiter.limit("10/minute")
+def demo_session(request: Request, body: DemoRequest | None = None, session: Session = Depends(get_session)):
+    """A real account with a random password nobody knows, so every feature works as usual.
+    As a store, it owns one with a month of invented sales, and can also buy from it."""
     if not settings.is_demo:
         raise APIError(ErrorCode.NOT_FOUND, "Not found.", 404)
+    with_store = body is not None and body.role == "store"
     user = User(
         email=f"demo-{uuid.uuid4().hex[:12]}@demo.invalid",
-        display_name="Demo Buyer",
+        display_name="Demo Store" if with_store else "Demo Buyer",
         hashed_password=pwd_context.hash(uuid.uuid4().hex),
+        role=UserRole.MERCHANT_OWNER if with_store else UserRole.BUYER,
     )
     session.add(user)
     session.flush()
     session.add(BuyerProfile(user_id=user.user_id))
+    if with_store:
+        demo.create_store(session, user)
     return _start_session(request, session, user)
 
 

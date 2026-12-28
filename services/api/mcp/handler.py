@@ -27,7 +27,7 @@ from models.transaction import Transaction
 from models.user import User, UserRole
 from services import agent_keys, delivery, purchase, settlement
 from services.access import load_transaction, merchant_ids_for
-from services.catalog import search_products
+from services.catalog import search_products, shown_to
 from services.charges import charge_dict, charges_of
 from services.lines import OrderRequest, line_dicts, lines_of
 
@@ -106,7 +106,7 @@ def _list_merchants(args: Args, session: Session) -> Args:
     rows = session.exec(
         select(Merchant, func.count(Product.id))
         .outerjoin(Product, Product.merchant_id == Merchant.merchant_id)
-        .where(Merchant.is_active.is_(True))
+        .where(Merchant.is_active.is_(True), shown_to())
         .group_by(Merchant.id)
         .order_by(Merchant.id)
     ).all()

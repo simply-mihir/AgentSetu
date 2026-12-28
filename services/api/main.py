@@ -19,6 +19,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from config import settings
 from database import create_db_and_tables, engine
 from routes import api_router
+from services.demo_staff import start_demo_staff
 from services.payouts import start_automatic_payouts
 from services.reconcile import start_payment_checks
 from utils.rate_limit import limiter
@@ -109,13 +110,16 @@ async def lifespan(app: FastAPI):
         except IntegrityError:
             logger.info("Demo merchants were seeded by another worker")
 
-    jobs = [start_payment_checks(), start_automatic_payouts()]
+    jobs = [start_payment_checks(), start_automatic_payouts(), start_demo_staff(DEMO_STORES)]
     logger.info("AgentSetu API ready ✓")
     yield
     for job in jobs:
         if job:
             job.set()
     logger.info("AgentSetu API shutting down")
+
+
+DEMO_STORES = ["organickart-01", "techmart-01", "spiceworld-01"]
 
 
 def seed_demo_merchants():

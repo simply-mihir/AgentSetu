@@ -172,24 +172,21 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Build API image
-        run: |
-          docker build -t agentsetu-api:ci -f services/api/Dockerfile services/api/
+      - name: Start the whole system
+        run: docker compose up -d --build
 
-      - name: Verify image runs
+      - name: Web app and API answer, also after a restart
         run: |
-          docker run --rm -d --name agentsetu-ci \
-            -e DATABASE_URL=sqlite:///./test.db \
-            -e APP_MODE=demo \
-            -e SECRET_KEY=ci-docker-key \
-            -e OPENAI_API_KEY=sk-demo \
-            -e RAZORPAY_KEY_ID=rzp_test_demo \
-            -e RAZORPAY_KEY_SECRET=demo_secret \
-            -p 8099:8000 \
-            agentsetu-api:ci
-          for _ in $(seq 30); do curl -sf http://localhost:8099/ready && break; sleep 1; done
-          curl -sf http://localhost:8099/ready || { docker logs agentsetu-ci; exit 1; }
-          docker stop agentsetu-ci
+          answers() {
+            for _ in $(seq 60); do
+              curl -sf http://localhost:8000/ready && curl -sf -o /dev/null http://localhost:3000 && return 0
+              sleep 1
+            done
+            docker compose logs; return 1
+          }
+          answers
+          curl -sf -o /dev/null -X POST http://localhost:8000/v1/auth/demo -H 'Content-Type: application/json' -d '{"role":"store"}'
+          docker compose restart api && sleep 2 && answers
 
   # ── Frontend ──────────────────────────────────────────────────────────────────
   frontend:

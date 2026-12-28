@@ -4,6 +4,7 @@ Every material agent and money action must be recorded here.
 """
 import json
 import logging
+from datetime import datetime
 
 from sqlmodel import Session, select
 
@@ -11,6 +12,7 @@ from audit.seals import add_seal
 from models.audit import AuditEvent
 from models.transaction import Transaction
 from services.access import hold
+from utils.time import utc_now
 
 logger = logging.getLogger(__name__)
 
@@ -33,12 +35,14 @@ class AuditService:
         error_code: str | None = None,
         metadata: dict | None = None,
         flush_only: bool = False,
+        timestamp: datetime | None = None,
     ) -> AuditEvent:
         """Record an audit event.
 
         L2 FIX: When flush_only=True, the event is flushed to the DB but not
         committed — the caller's enclosing transaction handles the commit.
         Use this inside payment/webhook handlers that already commit at the end.
+        `timestamp` is only for the invented history of demo stores.
         Default (flush_only=False) commits immediately for standalone audit events.
         """
         event = AuditEvent(
@@ -55,6 +59,7 @@ class AuditService:
             result=result,
             error_code=error_code,
             metadata_json=json.dumps(metadata or {}),
+            timestamp=timestamp or utc_now(),
         )
         session.add(event)
         session.flush()

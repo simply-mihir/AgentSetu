@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
-import { authApi, setSessionExpiredHandler, teamApi, type InvitePreview, type TokenResponse } from './api'
+import { authApi, setSessionExpiredHandler, teamApi, type DemoRole, type InvitePreview, type TokenResponse } from './api'
 import { SESSION_KEYS, clearSession, loadSession, saveSession, type AuthUser, type Session } from './session'
 
 interface AuthContextType {
@@ -11,13 +11,11 @@ interface AuthContextType {
   isAuthenticated: boolean
   /** True while signed in with a throwaway demo account. */
   isDemoMode: boolean
-  /** Whether this device can still start a demo. */
-  demoAvailable: boolean
   /** `code` is for accounts with two-step sign-in. The server asks for it with TWO_STEP_REQUIRED. */
   login: (email: string, password: string, code?: string) => Promise<void>
   signup: (email: string, password: string, role: string, displayName?: string) => Promise<void>
-  /** Creates a demo account and signs in. Throws if the server refuses. */
-  startDemo: () => Promise<void>
+  /** Signs in with a new demo account, unless this one can do the same. Throws if the server refuses. */
+  startDemo: (role: DemoRole) => Promise<void>
   logout: () => Promise<void>
   updateName: (displayName: string) => Promise<void>
   /** Accepts an invitation. A buyer's account becomes a merchant account. */
@@ -37,12 +35,7 @@ export function useAuth(): AuthContextType {
   return context
 }
 
-const DEMO_USED_KEY = 'agentsetu_demo_used'
 const PUBLIC_ROUTES = ['/', '/auth', '/auth/forgot', '/auth/reset', '/auth/verify', '/auth/join']
-
-function demoUnused(): boolean {
-  try { return typeof window === 'undefined' || !localStorage.getItem(DEMO_USED_KEY) } catch { return true }
-}
 
 const subscribeNever = () => () => {}
 
@@ -50,9 +43,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // The server cannot see localStorage, so the first render must look signed out in the browser too.
   const loading = useSyncExternalStore(subscribeNever, () => false, () => true)
   const [storedSession, setSession] = useState(loadSession)
-  const [storedDemoAvailable, setDemoAvailable] = useState(demoUnused)
   const session = loading ? null : storedSession
-  const demoAvailable = loading || storedDemoAvailable
   const router = useRouter()
   const pathname = usePathname()
   const leaving = useRef(false) // already navigating away, so don't also redirect to sign-in
@@ -103,11 +94,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }), email)
   }, [start])
 
-  const startDemo = useCallback(async () => {
-    if (loadSession()) return
-    start(await authApi.demo(), '', true)
-    try { localStorage.setItem(DEMO_USED_KEY, new Date().toISOString()) } catch {}
-    setDemoAvailable(false)
+  const startDemo = useCallback(async (role: DemoRole) => {
+    const current = loadSession()
+    if (current && (!current.demo || role === 'buyer' || current.user.role !== 'BUYER')) return
+    start(await authApi.demo(role), '', true)
   }, [start])
 
   const signOutHere = useCallback(() => {
@@ -163,7 +153,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       loading,
       isAuthenticated: !!session,
       isDemoMode: !!session?.demo,
-      demoAvailable,
       login, signup, startDemo, logout, updateName, joinStore, changePassword, deleteAccount, resetPassword,
     }}>
       {children}

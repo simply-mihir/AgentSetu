@@ -86,3 +86,7 @@ export function isApiErrorCode(err: unknown, code: string): boolean {
   const detail = extractApiError(err)
   return detail?.code === code
 }
+
+/** The HTTP status of a failed request, if the server answered at all. */
+export const errorStatus = (error: unknown): number | undefined =>
+  (error as { response?: { status?: number } } | null)?.response?.status

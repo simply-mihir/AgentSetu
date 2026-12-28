@@ -59,17 +59,19 @@ python3 -c "import secrets; print(secrets.token_hex(64))"   # → ENCRYPTION_KEY
 
 ### Run migrations
 
-Your `Dockerfile` CMD already runs migrations before starting the server:
+The API's `Dockerfile` brings the database up to date before starting the server:
 
 ```
-sh -c "alembic upgrade head && uvicorn main:app --host 0.0.0.0 --port 8000"
+python migrate.py && uvicorn main:app --host 0.0.0.0 --port 8000 --workers 2
 ```
 
 To run manually against the production DB:
 
 ```bash
-DATABASE_URL="postgresql://user:pass@host/agentsetu" alembic upgrade head
+DATABASE_URL="postgresql://user:pass@host/agentsetu" python migrate.py
 ```
+
+`migrate.py` also accepts a database that the app created by itself in demo or sandbox mode, if it matches the current models. Otherwise it stops and lists the differences.
 
 > ⚠️ Every future schema change needs a new Alembic migration:
 > `alembic revision --autogenerate -m "describe change"` — review the generated file before running in production.
@@ -377,7 +379,7 @@ If you charge a platform service fee (e.g. a % commission on each transaction), 
 python3 -c "import secrets; print(secrets.token_hex(64))"
 
 # Run migrations manually
-DATABASE_URL="postgresql://..." alembic upgrade head
+DATABASE_URL="postgresql://..." python migrate.py
 
 # Create a new migration after schema change
 alembic revision --autogenerate -m "add column X to table Y"

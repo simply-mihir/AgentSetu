@@ -29,6 +29,7 @@ from models.product_option import ProductOption
 from models.tax import ProductTax
 from models.user import User, UserRole
 from services import closing, tax
+from services.catalog import shown_to
 from services.options import forget_option, option_fields, options_of, save_option
 from utils.numbers import MAX_NUMBER
 from utils.time import iso_utc, utc_now
@@ -229,7 +230,7 @@ def list_merchants(
     offset: int = Query(default=0, ge=0, le=MAX_NUMBER, description="Pagination offset"),
 ):
     """Public catalog. Spending policies are left out of the list (Phase 10)."""
-    query = select(Merchant)
+    query = select(Merchant).where(shown_to())
     if active_only:
         query = query.where(Merchant.is_active.is_(True))
     if category:

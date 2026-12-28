@@ -2,11 +2,12 @@
 Catalog queries shared by the REST and MCP layers.
 Deterministic: the LLM only supplies constraints, it never picks products.
 """
-from sqlmodel import Session, and_, func, or_, select
+from sqlmodel import Session, and_, col, func, or_, select
 
 from ai.intent_parser import content_words, normalize_word, tokenize
 from ai.synonyms import Term, alternatives
 from models.charges import StoreCharges
+from models.demo_store import DemoStore
 from models.merchant import Merchant, Product
 from models.product_option import ProductOption
 from models.review import ProductRating
@@ -62,6 +63,14 @@ def _mentions(terms: set[Term], include_description: bool = False):
     return or_(*(_starts_like(c, max(term, key=len)) for term in terms for c in columns))
 
 
+def shown_to(viewer: str | None = None):
+    """Leaves out the demo stores of other people."""
+    others = select(DemoStore.merchant_id)
+    if viewer:
+        others = others.where(DemoStore.owner_id != viewer)
+    return col(Merchant.merchant_id).not_in(others)
+
+
 def search_products(
     session: Session,
     *,
@@ -72,10 +81,12 @@ def search_products(
     merchant_id: str | None = None,
     min_stock: int = 1,
     where=None,
+    viewer: str | None = None,
 ) -> list[dict]:
     """
     Purchasable products of active merchants that match every filter. A keyword
     also finds other names for the same thing. `where` is an extra SQL condition.
+    Demo stores are found by their own `viewer` only.
     """
     query = (
         select(Product, Merchant, ProductOption, StoreCharges, ProductRating)  # type: ignore[call-overload]  # typed for up to four
@@ -86,6 +97,7 @@ def search_products(
             ProductRating.merchant_id == Product.merchant_id, ProductRating.product_id == Product.product_id))
         .where(Product.merchant_id == Merchant.merchant_id)
         .where(Merchant.is_active.is_(True), Product.availability.is_(True), Product.inventory_count >= max(min_stock, 1))
+        .where(shown_to(viewer))
         .order_by(Product.id)
     )
     if max_price is not None:
@@ -142,7 +154,7 @@ def _wanted(constraints: dict) -> dict[str, set[Term]]:
     return wanted
 
 
-def match_intent(session: Session, constraints: dict) -> list[dict]:
+def match_intent(session: Session, constraints: dict, viewer: str | None = None) -> list[dict]:
     """
     Products that satisfy a parsed intent, each with a `_relevance` from 0 to 1.
     `_loose` marks a product that has none of the keywords, nor another name for
@@ -166,7 +178,7 @@ def match_intent(session: Session, constraints: dict) -> list[dict]:
     elif category:
         where = _starts_like(Product.category, category)
     candidates = search_products(
-        session, delivery_sla=constraints.get("delivery_sla_days"), min_stock=quantity, where=where,
+        session, delivery_sla=constraints.get("delivery_sla_days"), min_stock=quantity, where=where, viewer=viewer,
         max_price=budget // quantity if budget else None,
     )
 

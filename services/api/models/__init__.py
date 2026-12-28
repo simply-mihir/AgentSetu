@@ -5,6 +5,7 @@ from models.capability import AuthorizationCapability, CapabilityStatus  # noqa:
 from models.charges import DiscountCode, OrderCharges, StoreCharges  # noqa: F401
 from models.closed_store import ClosedStore  # noqa: F401
 from models.delivery import Delivery, DeliveryStatus  # noqa: F401
+from models.demo_store import DemoStore  # noqa: F401
 from models.email_token import EmailToken, EmailTokenPurpose  # noqa: F401
 from models.idempotency import IdempotencyRecord  # noqa: F401
 from models.image import Image  # noqa: F401

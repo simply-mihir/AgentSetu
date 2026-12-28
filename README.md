@@ -1,9 +1,9 @@
 <div align="center">
   <h1>AgentSetu</h1>
   <p>
-    <b>The next-generation, policy-driven payment orchestration platform for autonomous AI commerce.</b>
+    <b>AI agents that shop and pay, within rules they cannot change.</b>
   </p>
-  <p><i>Merchant Manifests · Autonomous AI Buyers · Bounded Payments · Append-only Auditing</i></p>
+  <p><i>Razorpay payments · MCP · Policy engine · Tamper-evident audit trail</i></p>
   <p>
     <a href="https://github.com/simply-mihir/AgentSetu">
       <img src="https://img.shields.io/badge/Repo-GitHub-181717?style=for-the-badge&logo=github&logoColor=white" alt="GitHub">
@@ -35,14 +35,63 @@
 
 ---
 
-**AgentSetu** is a high-performance, policy-driven payment orchestration engine built around four architectural pillars:
+**AgentSetu lets AI agents shop and pay without being trusted with money.** An agent finds products and prepares an order. Fixed rules, not the language model, decide whether it may be paid. The payment runs through Razorpay, and every step is recorded in a trail that shows tampering.
 
-1. **Policy Engine** — per-merchant spend limits, category blocks, daily caps, and approval thresholds evaluated deterministically
-2. **Capability Tokens** — cryptographically-bound, single-use, expiring authorization tokens that gate every payment
-3. **AI Orchestration** — an OpenAI-compatible model turns free-form requests into typed constraints; built-in rules take over when no model is available
-4. **Audit Trail** — transaction states, policy decisions, payments and refunds are recorded as events, each sealed with a keyed hash that also covers the event before it
+It is a complete simulation of agentic commerce, for buyers, stores and agents. It runs with simulated money or with Razorpay test keys.
 
-The LLM **never** directly authorizes money movement. The deterministic policy engine is the final gate — always.
+![A shopping request with ranked products](docs/images/buyer.png)
+
+| Store console with a month of sales | Audit trail with verified seals |
+| :---: | :---: |
+| ![Store console](docs/images/merchant.png) | ![Audit trail](docs/images/audit.png) |
+
+### The problem
+
+Agents can already pick products. Letting them pay raises four questions, and each has an answer here:
+
+| Question | Answer in AgentSetu |
+| :--- | :--- |
+| What may the agent spend? | Limits per order and per day, blocked stores and categories, and approval by the buyer above a limit |
+| What if the model is wrong or manipulated? | It only turns words into a search. `policy/engine.py` decides, and checks again when the payment link is created |
+| What if the order changes after approval? | The approval is bound to product, price and quantity by a hash. It works once and expires |
+| How can anyone check what happened? | Each event is sealed with a keyed hash that includes the event before it. The receipt says whether the trail is intact |
+
+### Run it
+
+With Docker, no keys and no setup:
+
+```bash
+git clone https://github.com/simply-mihir/AgentSetu.git && cd AgentSetu && docker compose up --build
+```
+
+Open <http://localhost:3000>. If a port is taken: `WEB_PORT=3002 API_PORT=8002 docker compose up --build`. To run it without Docker, see [Quick Start](#9-quick-start--local-development).
+
+### Three-minute tour
+
+1. **Buy.** Choose *Try as buyer* and ask for "organic honey under 500". Select a product, enter any address and pay on the simulated Razorpay page.
+2. **Hit a rule.** Lower the automatic limit in Settings and order again. The order now waits for your approval.
+3. **Follow the order.** The demo store sends it within two minutes and delivers it soon after. Ask for a refund and it is approved the same way.
+4. **Switch sides.** *See the store side* opens a store with a month of orders: send one, decide a refund, look at payouts.
+5. **Check the trail.** Open the audit center. Then change a row of `audit_events` in the database and reload: the change is reported.
+
+### Connect your own agent
+
+Create an agent key in Settings, with its own limits, and add the MCP server to any client that supports HTTP. For Claude Code:
+
+```bash
+claude mcp add --transport http agentsetu http://localhost:8000/v1/mcp --header "Authorization: Bearer YOUR_AGENT_KEY"
+```
+
+Then ask it to buy something. It can search, select, set the address and create the payment link. A person pays.
+
+### What is simulated
+
+| Part | Without keys | With Razorpay test keys |
+| :--- | :--- | :--- |
+| Payments and refunds | Simulated page | Razorpay's test mode |
+| Payouts to stores | Simulated bank | Simulated bank |
+| Shipping | The three built-in stores send orders by themselves | Same |
+| Understanding requests | Built-in rules, or a model if you set a key | Same |
 
 ---
 
@@ -61,7 +110,7 @@ The LLM **never** directly authorizes money movement. The deterministic policy e
 5. [API Reference](#5-api-reference)
 6. [Security Architecture](#6-security-architecture)
 7. [Analytics & Visibility Scoring](#7-analytics--visibility-scoring)
-8. [CI/CD Workflow](#8-cicd-workflow)
+8. [CI Workflow](#8-ci-workflow)
 9. [Quick Start — Local Development](#9-quick-start--local-development)
 10. [Running Tests](#10-running-tests)
 11. [Project Structure](#11-project-structure)
@@ -137,7 +186,8 @@ The LLM **never** directly authorizes money movement. The deterministic policy e
 | **Webhooks** | HMAC-SHA256 verified and deduplicated by provider event ID. |
 | **Sessions** | Access tokens (24 h by default) with rotating refresh tokens, both revocable. |
 | **RBAC** | `BUYER`, `MERCHANT_OWNER`, `MERCHANT_ADMIN`, `MERCHANT_OPERATOR`, `PLATFORM_ADMIN`. |
-| **Demo mode** | Three seeded merchants and simulated payments. No API keys needed. |
+| **Demo mode** | Three seeded stores that send orders and approve refunds by themselves, and simulated payments. Visitors try it as a buyer or as a store with a month of invented sales. No API keys needed. |
+| **Migrations** | `python migrate.py` brings any database up to date at every start, also with several servers. |
 | **Offline tests** | In-memory SQLite and a fake Razorpay. No external services needed. |
 
 ---
@@ -629,6 +679,11 @@ erDiagram
         string code_hash UK
     }
 
+    DEMO_STORES {
+        int id PK
+        string merchant_id FK
+        string owner_id FK
+    }
     AUDIT_SEALS {
         int id PK
         string event_id FK
@@ -856,6 +911,7 @@ erDiagram
     USERS ||--o{ WISHLIST_ITEMS : "saves"
     AUDIT_EVENTS ||--o| AUDIT_SEALS : "is sealed by"
     MERCHANTS ||--o| CLOSED_STORES : "ends as"
+    MERCHANTS ||--o| DEMO_STORES : "may be"
     MERCHANTS ||--o{ IMAGES : "uploads"
     MERCHANTS ||--o| STOCK_ALERTS : "is warned by"
     MERCHANTS ||--o{ REVIEWS : "is reviewed in"
@@ -898,6 +954,7 @@ erDiagram
 | `order_fees` | The platform's share of an order | `rate_bp` | Fixed when the buyer pays. Orders without a row are free of it |
 | `payouts` | Transfers to stores | `amount_inr`, `status`, `reference` | At most one `PENDING` per store |
 | `closed_stores` | Stores that were closed for good | `closed_by`, `closed_at` | The store's row stays, because orders point to it. Its catalog, bank account and team are deleted |
+| `demo_stores` | Stores made for demo visitors | `merchant_id`, `owner_id` | Only the visitor who tries one sees it in search |
 | `images` | Pictures that stores upload | `content_type`, `data` | JPEG, PNG or WebP up to 1 MB. Unused ones are removed after a day |
 | `stock_alerts` | When a store gets an email about low stock | `low_stock_at` | Without a row: 5. Empty: never |
 | `reviews` | What buyers think of products they received | `rating`, `comment`, `reply` | One per buyer and product |
@@ -932,7 +989,7 @@ All paths except health start with `/v1`. The running API has full request and r
 | :--- | :--- | :---: | :--- |
 | `POST` | `/auth/signup` | No | Create a buyer or merchant account |
 | `POST` | `/auth/login` | No | Get access and refresh tokens. `code` is needed with two-step sign-in |
-| `POST` | `/auth/demo` | No | Start a throwaway buyer session (demo mode only) |
+| `POST` | `/auth/demo` | No | Start a throwaway session (demo mode only). `role` is `buyer` or `store`, which comes with a month of invented sales |
 | `POST` | `/auth/refresh` | No | Swap a refresh token for new tokens |
 | `POST` | `/auth/logout` | Yes | Revoke this access token and all refresh tokens |
 | `GET` `PATCH` | `/auth/me` | Yes | Read or update your profile |
@@ -1132,7 +1189,7 @@ The visibility score runs from 0 to 100. It uses only stored data, never the LLM
 | Tests | The full pytest suite on in-memory SQLite |
 | PostgreSQL | Migrations up, `alembic check`, down and up again, then concurrency tests with real row locks |
 | Dependency audit | pip-audit (a warning, not a failure) |
-| Docker | Builds the image and waits for `/ready` |
+| Docker | Starts everything with `docker compose` and checks the web app and API, also after a restart |
 | Frontend | `tsc`, ESLint and `next build` |
 
 There is no deployment step. See [DEPLOY.md](DEPLOY.md).
@@ -1149,7 +1206,7 @@ cd AgentSetu
 ./start.sh
 ```
 
-Web app: <http://localhost:3001> · API docs: <http://localhost:8000/docs>. Set `FRONTEND_PORT` or `BACKEND_PORT` if a port is taken.
+Web app: <http://localhost:3001> · API docs: <http://localhost:8000/docs>. If a port is taken, the next free one is used and printed. Set `FRONTEND_PORT` or `BACKEND_PORT` to choose.
 
 ### By hand
 
@@ -1169,15 +1226,17 @@ npm install
 npm run dev
 ```
 
-### API with PostgreSQL and Redis in Docker
+### Everything in Docker
 
 ```bash
 docker compose up --build
 ```
 
+Starts the web app, API, PostgreSQL and Redis, and applies migrations. Put Razorpay test keys or a model key in a `.env` file next to `docker-compose.yml` to use them.
+
 ### Real payments and AI
 
-Set your Razorpay **test** keys and an OpenAI-compatible key in `services/api/.env`. Live keys are refused unless `APP_MODE=production`. Missing tables are created automatically outside production. In production, run `alembic upgrade head` first.
+Set your Razorpay **test** keys and an OpenAI-compatible key in `services/api/.env`. Live keys are refused unless `APP_MODE=production`. Missing tables are created automatically outside production. In production, run `python migrate.py` first. The Docker image does it at every start.
 
 ---
 
@@ -1213,7 +1272,7 @@ npm run test:browser
 ```text
 AgentSetu/
 ├── start.sh                    # Runs the API and the web app
-├── docker-compose.yml          # API, PostgreSQL and Redis
+├── docker-compose.yml          # Web app, API, PostgreSQL and Redis
 ├── apps/web/                   # Next.js 16 + Tailwind + Three.js
 │   ├── app/                    # Pages: buyer, orders, receipt, payment, merchant, audit, settings, auth
 │   ├── components/             # ui, buyer, orders, merchant, audit, agent, landing
@@ -1284,5 +1343,5 @@ Copyright (c) 2026 Prateek Raushan. This software may not be copied, modified, d
 ---
 
 <div align="center">
-  <sub>Built by <a href="https://github.com/simply-mihir">@simply-mihir</a> · AI-native · Policy-driven · Production-ready</sub>
+  <sub>Built by <a href="https://github.com/simply-mihir">@simply-mihir</a></sub>
 </div>

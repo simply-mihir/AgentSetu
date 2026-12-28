@@ -19,6 +19,7 @@ import ApprovalSheet, { type PendingOrder } from '@/components/buyer/ApprovalShe
 import PaymentStatus from '@/components/buyer/PaymentStatus'
 import ConstraintChips from '@/components/buyer/ConstraintChips'
 import AmbientBackground from '@/components/ui/AmbientBackground'
+import DemoBanner from '@/components/ui/DemoBanner'
 import AgentComposer from '@/components/ui/AgentComposer'
 
 const AgentSetuOrb = dynamic(() => import('@/components/agent/AgentSetuOrb'), {
@@ -85,7 +86,7 @@ const railItems = [
 const savedKey = (product: { merchant_id: string; product_id: string }) => `${product.merchant_id}/${product.product_id}`
 
 function BuyerContent() {
-  const { user, isDemoMode, logout } = useAuth()
+  const { user, logout } = useAuth()
   const searchParams = useSearchParams()
   const initialIntent = searchParams.get('intent')
   const resumeTxn = searchParams.get('txn')
@@ -316,13 +317,7 @@ function BuyerContent() {
 
   return (
     <div className="h-screen flex flex-col overflow-hidden relative">
-      {/* Demo mode banner */}
-      {isDemoMode && (
-        <div className="shrink-0 bg-linear-to-r from-[var(--sea-green)] to-[var(--mint)] text-white text-center text-xs py-1.5 px-4 flex items-center justify-center gap-3 relative z-50">
-          <span>🎮 Demo mode</span>
-          <Link href="/auth?mode=signup" className="underline font-semibold">Create a free account →</Link>
-        </div>
-      )}
+      <DemoBanner />
       <div className="flex-1 flex overflow-hidden relative">
       <AmbientBackground variant="subtle" />
 

@@ -182,7 +182,7 @@ def start_intent(
 
     # LLM calls happen before any write, so no lock is held while waiting for them.
     constraints = buyer_orchestrator.parse_intent(message)
-    ranked = buyer_orchestrator.score_candidates(match_intent(session, constraints), constraints)
+    ranked = buyer_orchestrator.score_candidates(match_intent(session, constraints, user.user_id), constraints)
     ranked, total_found = one_per_group(session, ranked, limit=5)
     top = ranked[:3]
     explanation = buyer_orchestrator.generate_comparison(top, constraints, top[0]) if top else ""
@@ -222,25 +222,25 @@ def start_intent(
         "total_found": total_found,
         "explanation": explanation,
         "no_results": not ranked,
-        "relaxation_hint": None if ranked else _relaxation_hint(session, constraints),
+        "relaxation_hint": None if ranked else _relaxation_hint(session, constraints, user.user_id),
     }
 
 
-def _relaxation_hint(session: Session, constraints: dict) -> str:
+def _relaxation_hint(session: Session, constraints: dict, viewer: str) -> str:
     """Suggest a change only if it would actually produce a result."""
     quantity = constraints.get("quantity") or 1
     budget, days = constraints.get("max_budget_inr"), constraints.get("delivery_sla_days")
     if budget:
-        found = match_intent(session, {**constraints, "max_budget_inr": None})
+        found = match_intent(session, {**constraints, "max_budget_inr": None}, viewer)
         if found:
             cheapest = min(c["price_inr"] for c in found) * quantity
             return f"Nothing matches within ₹{budget}. The closest match costs ₹{cheapest}."
     if days:
-        found = match_intent(session, {**constraints, "delivery_sla_days": None})
+        found = match_intent(session, {**constraints, "delivery_sla_days": None}, viewer)
         if found:
             fastest = min(c["delivery_sla_days_max"] for c in found)
             return f"Nothing arrives within {days} day{'s' if days != 1 else ''}. The fastest match takes {fastest} days."
-    if quantity > 1 and match_intent(session, {**constraints, "quantity": 1}):
+    if quantity > 1 and match_intent(session, {**constraints, "quantity": 1}, viewer):
         return f"No merchant has {quantity} in stock within your limits. Try a smaller quantity."
     return "No merchant sells that yet. Try different words, or browse a category such as grocery or electronics."
 
