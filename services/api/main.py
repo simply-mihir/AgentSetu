@@ -19,6 +19,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from config import settings
 from database import create_db_and_tables, engine
 from routes import api_router
+from services.reconcile import start_payment_checks
 from utils.rate_limit import limiter
 
 
@@ -98,8 +99,11 @@ async def lifespan(app: FastAPI):
         except IntegrityError:
             logger.info("Demo merchants were seeded by another worker")
 
+    payment_checks = start_payment_checks()
     logger.info("AgentSetu API ready ✓")
     yield
+    if payment_checks:
+        payment_checks.set()
     logger.info("AgentSetu API shutting down")
 
 

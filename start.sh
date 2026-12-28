@@ -23,8 +23,24 @@ for venv in .venv venv; do
   fi
 done
 
-# Install dependencies if any import the app needs is missing
-if ! python3 -c "import fastapi, sqlmodel, jwt, razorpay, slowapi, argon2" 2>/dev/null; then
+# Install dependencies if one is missing or is not the version requirements.txt pins
+if ! python3 - <<'PY'
+import re, sys
+from importlib.metadata import PackageNotFoundError, version
+
+for line in open("requirements.txt"):
+    match = re.match(r"([A-Za-z0-9._-]+)(?:\[[^]]*\])?==([^\s;#]+)", line)
+    if not match:
+        continue
+    try:
+        installed = version(match[1])
+    except PackageNotFoundError:
+        installed = None
+    if installed != match[2]:
+        print(f"  {match[1]}: {installed or 'not installed'}, needs {match[2]}")
+        sys.exit(1)
+PY
+then
   echo "  Installing Python dependencies…"
   python3 -m pip install -r requirements.txt -q
 fi
@@ -88,10 +104,10 @@ cd "$ROOT/apps/web"
 # Set API URL env var for frontend
 export NEXT_PUBLIC_API_URL="http://localhost:$BACKEND_PORT"
 
-# Install dependencies if needed
-if [ ! -d "node_modules" ]; then
+# Install dependencies if there are none, or if the lock file changed since they were installed
+if [ ! -f "node_modules/.package-lock.json" ] || [ "package-lock.json" -nt "node_modules/.package-lock.json" ]; then
   echo "  Installing Node.js dependencies…"
-  npm install -q
+  npm ci --no-audit --no-fund --loglevel=error
 fi
 
 # Start frontend
