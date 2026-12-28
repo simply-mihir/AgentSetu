@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import toast from 'react-hot-toast'
 import { Code, CreditCard, Landmark, Package, Pause, Pencil, Percent, Play, RotateCcw, Shield, ShoppingBag, Star, Tag, Upload, Users } from 'lucide-react'
+import CloseStore from '@/components/merchant/CloseStore'
 import StorePage from '@/components/merchant/StorePage'
 import SalesChart from '@/components/merchant/SalesChart'
 import StoreForm from '@/components/merchant/StoreForm'
@@ -172,6 +173,8 @@ function Dashboard({ store, reload }: { store: Merchant; reload: () => void }) {
           </span>
         </div>
       )}
+
+      {store.role === 'OWNER' && <CloseStore store={store} onClosed={reload} />}
 
       {arm !== null && (
         <Dialog title="Agent-readable manifest" onClose={() => setArm(null)}>

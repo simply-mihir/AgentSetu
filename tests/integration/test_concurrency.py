@@ -39,6 +39,7 @@ from routes.merchants import (
 from services import (
     account,
     basket,
+    closing,
     order_email,
     payouts,
     purchase,
@@ -365,3 +366,20 @@ def test_simultaneous_sales_send_one_low_stock_email(db, monkeypatch):
         return job
     together(db, "buyer", [sell(txn) for txn in orders])
     assert sent == [[("P", 5)]]
+
+
+def test_a_store_does_not_close_while_someone_pays(db):
+    txn = new_order(db)
+    with Session(db) as s:
+        owner = s.exec(select(User).where(User.user_id == "owner")).one()
+        s.expunge(owner)
+    paying, closed = together(db, "buyer", [
+        lambda s, u: purchase.create_payment_link(s, u, txn),
+        lambda s, u: closing.close(s, owner, "shop") or "closed",
+    ])
+    with Session(db) as s:
+        state = s.exec(select(Transaction)).one().state
+    if closed == "closed":
+        assert not isinstance(paying, dict) and state != TransactionState.PAYMENT_LINK_CREATED
+    else:
+        assert closed == "STORE_IN_USE" and state == TransactionState.PAYMENT_LINK_CREATED

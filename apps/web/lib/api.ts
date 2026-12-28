@@ -435,6 +435,10 @@ export const merchantsApi = {
     api.put(`/merchants/${id(merchantId)}/policy`, policy).then(r => r.data),
   saveProduct: (merchantId: string, product: Partial<CatalogProduct> & Pick<CatalogProduct, 'product_id' | 'name' | 'category' | 'price_inr'>) =>
     api.put<CatalogProduct>(`/merchants/${id(merchantId)}/products/${id(product.product_id)}`, product).then(r => r.data),
+  /** Why the store cannot be closed for good yet. Empty if it can. */
+  closingProblems: (merchantId: string) =>
+    api.get<{ problems: string[] }>(`/merchants/${id(merchantId)}/closing`).then(r => r.data.problems),
+  close: (merchantId: string, password: string) => api.post(`/merchants/${id(merchantId)}/close`, { password }),
   /** Returns the picture's address. */
   uploadImage: (merchantId: string, picture: Blob) =>
     api.post<{ url: string }>(`/merchants/${id(merchantId)}/images`, picture, { headers: { 'Content-Type': picture.type } }).then(r => r.data.url),

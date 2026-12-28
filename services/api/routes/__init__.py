@@ -7,6 +7,7 @@ from routes import (
     auth,
     basket,
     buyers,
+    closing,
     delivery,
     discovery,
     images,
@@ -32,6 +33,7 @@ api_router.include_router(two_step.router, prefix="/auth/two-step", tags=["Auth"
 api_router.include_router(merchants.router, prefix="/merchants", tags=["Merchants"])
 api_router.include_router(pricing.router, prefix="/merchants", tags=["Merchants"])
 api_router.include_router(tax.router, prefix="/merchants", tags=["Merchants"])
+api_router.include_router(closing.router, prefix="/merchants", tags=["Merchants"])
 api_router.include_router(images.store_router, prefix="/merchants", tags=["Merchants"])
 api_router.include_router(images.router, prefix="/images", tags=["Merchants"])
 api_router.include_router(stock_alerts.router, prefix="/merchants", tags=["Merchants"])
