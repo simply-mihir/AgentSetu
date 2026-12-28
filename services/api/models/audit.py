@@ -1,6 +1,6 @@
 import uuid
-from datetime import datetime
 
+from pydantic import NaiveDatetime
 from sqlmodel import Field, SQLModel
 
 from utils.time import utc_now
@@ -17,7 +17,7 @@ class AuditEvent(SQLModel, table=True):
     )
     transaction_id: str = Field(index=True)
     correlation_id: str = Field(index=True)
-    timestamp: datetime = Field(default_factory=utc_now)
+    timestamp: NaiveDatetime = Field(default_factory=utc_now)
 
     actor: str = Field(index=True)  # agentsetu | buyer | merchant | razorpay
     event_type: str = Field(index=True)  # intent.received | catalog.discovered | etc.

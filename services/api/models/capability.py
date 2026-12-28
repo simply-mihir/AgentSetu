@@ -4,9 +4,9 @@ A capability is a bounded, one-time, expiring authorization token
 that gates payment execution. It cannot be replayed or transferred.
 """
 import uuid
-from datetime import datetime
 from enum import Enum
 
+from pydantic import NaiveDatetime
 from sqlmodel import Field, SQLModel
 
 from utils.time import utc_now
@@ -46,9 +46,9 @@ class AuthorizationCapability(SQLModel, table=True):
 
     # Lifecycle
     status: CapabilityStatus = CapabilityStatus.ACTIVE
-    expires_at: datetime
-    consumed_at: datetime | None = None
-    revoked_at: datetime | None = None
+    expires_at: NaiveDatetime
+    consumed_at: NaiveDatetime | None = None
+    revoked_at: NaiveDatetime | None = None
     revoke_reason: str | None = None
 
-    created_at: datetime = Field(default_factory=utc_now)
+    created_at: NaiveDatetime = Field(default_factory=utc_now)

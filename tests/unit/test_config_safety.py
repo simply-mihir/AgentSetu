@@ -106,3 +106,18 @@ class TestDemoModeSettings:
         s = Settings(app_mode="production", secret_key="")
         with pytest.raises(ValueError, match="SECRET_KEY must be set"):
             _ = s.effective_secret_key
+
+
+@pytest.mark.parametrize("url, expected", [
+    ("postgresql://u:p@db.example.com/shop?sslmode=require", "postgresql+psycopg2://u:p@db.example.com/shop?sslmode=require"),
+    ("postgres://u:p@db.example.com/shop", "postgresql+psycopg2://u:p@db.example.com/shop"),
+    ("postgresql+psycopg://u:p@db.example.com/shop", "postgresql+psycopg://u:p@db.example.com/shop"),
+    ("sqlite:///./shop.db", "sqlite:///./shop.db"),
+])
+def test_postgres_addresses_use_the_installed_driver(url, expected):
+    from sqlalchemy import create_engine
+
+    from config import Settings
+    assert Settings(database_url=url).database_url == expected
+    if "psycopg://" not in expected:
+        create_engine(expected)  # fails if the driver is not installed

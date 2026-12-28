@@ -3,11 +3,18 @@ Application configuration — loaded from environment variables.
 Never hard-code secrets. Use .env for local dev, managed secrets in production.
 """
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEMO_RAZORPAY_KEY = "rzp_test_demo"
 DEMO_WEBHOOK_SECRET = "demo_webhook"
 DEMO_LLM_KEY = "sk-demo"
+
+
+def with_driver(url: str) -> str:
+    """Name the PostgreSQL driver we install. Otherwise the SQLAlchemy version decides which one it looks for."""
+    scheme, separator, rest = url.partition("://")
+    return f"postgresql+psycopg2://{rest}" if separator and scheme in ("postgres", "postgresql") else url
 
 
 class Settings(BaseSettings):
@@ -69,6 +76,11 @@ class Settings(BaseSettings):
     @property
     def cors_origins_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+    @field_validator("database_url")
+    @classmethod
+    def _name_the_driver(cls, value: str) -> str:
+        return with_driver(value)
 
     @property
     def is_demo(self) -> bool:

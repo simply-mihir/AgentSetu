@@ -1,7 +1,7 @@
 """MerchantUser join table — links users to merchants with a role."""
-from datetime import datetime
 from enum import Enum
 
+from pydantic import NaiveDatetime
 from sqlalchemy import UniqueConstraint
 from sqlmodel import Field, SQLModel
 
@@ -24,4 +24,4 @@ class MerchantUser(SQLModel, table=True):
     merchant_id: str = Field(foreign_key="merchants.merchant_id", index=True)
     user_id: str = Field(foreign_key="users.user_id", index=True)
     role: MerchantUserRole = MerchantUserRole.OPERATOR
-    created_at: datetime = Field(default_factory=utc_now)
+    created_at: NaiveDatetime = Field(default_factory=utc_now)

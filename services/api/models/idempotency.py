@@ -1,6 +1,6 @@
 """Idempotency-Key support — prevents duplicate side-effects from retried requests."""
-from datetime import datetime
 
+from pydantic import NaiveDatetime
 from sqlalchemy import UniqueConstraint
 from sqlmodel import Field, SQLModel
 
@@ -19,7 +19,7 @@ class IdempotencyRecord(SQLModel, table=True):
     user_id: str                           # scoped per user
     status_code: int = 200
     response_body: str = ""                # JSON-serialized response
-    created_at: datetime = Field(default_factory=utc_now)
+    created_at: NaiveDatetime = Field(default_factory=utc_now)
 
     # Auto-expire after 24h for cleanup (enforced in query, not TTL)
-    expires_at: datetime | None = None
+    expires_at: NaiveDatetime | None = None

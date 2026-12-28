@@ -1,7 +1,7 @@
 import json
-from datetime import datetime
 from typing import Optional
 
+from pydantic import NaiveDatetime
 from sqlalchemy import UniqueConstraint
 from sqlmodel import Field, Relationship, SQLModel
 
@@ -33,8 +33,8 @@ class Product(SQLModel, table=True):
     # M4 FIX: payment_link_id REMOVED — payment links are per-transaction, not per-product.
     # Kept as Optional column for backward DB compat but never populated.
 
-    created_at: datetime = Field(default_factory=utc_now)
-    updated_at: datetime = Field(default_factory=utc_now)
+    created_at: NaiveDatetime = Field(default_factory=utc_now)
+    updated_at: NaiveDatetime = Field(default_factory=utc_now)
 
     merchant: Optional["Merchant"] = Relationship(back_populates="products")
 
@@ -61,8 +61,8 @@ class Merchant(SQLModel, table=True):
     arm_version: str = "arm-0.1"
     is_active: bool = True
 
-    created_at: datetime = Field(default_factory=utc_now)
-    updated_at: datetime = Field(default_factory=utc_now)
+    created_at: NaiveDatetime = Field(default_factory=utc_now)
+    updated_at: NaiveDatetime = Field(default_factory=utc_now)
 
     products: list[Product] = Relationship(back_populates="merchant")
 

@@ -2,6 +2,7 @@
 UTC time helpers.
 
 Datetimes are stored as naive UTC for compatibility with the existing columns.
+Models declare them as `NaiveDatetime`; SQLModel wants a timezone for a plain `datetime`.
 Anything sent to a client must go through `iso_utc`, which adds the "Z" that
 tells browsers the value is UTC and not local time.
 """

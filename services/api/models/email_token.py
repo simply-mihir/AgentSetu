@@ -1,6 +1,6 @@
 """Single-use links sent by email, to reset a password or confirm an address."""
-from datetime import datetime
 
+from pydantic import NaiveDatetime
 from sqlmodel import Field, SQLModel
 
 from utils.time import utc_now
@@ -20,6 +20,6 @@ class EmailToken(SQLModel, table=True):
     user_id: str = Field(foreign_key="users.user_id", index=True)
     purpose: str
     email: str  # the address it was sent to
-    expires_at: datetime
-    used_at: datetime | None = None
-    created_at: datetime = Field(default_factory=utc_now)
+    expires_at: NaiveDatetime
+    used_at: NaiveDatetime | None = None
+    created_at: NaiveDatetime = Field(default_factory=utc_now)

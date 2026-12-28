@@ -1,7 +1,7 @@
 import uuid
-from datetime import datetime
 from enum import Enum
 
+from pydantic import NaiveDatetime
 from sqlmodel import Field, SQLModel
 
 from utils.time import utc_now
@@ -119,7 +119,7 @@ class Transaction(SQLModel, table=True):
     # Approval
     approval_id: str | None = None
     approved_by: str | None = "buyer"
-    approved_at: datetime | None = None
+    approved_at: NaiveDatetime | None = None
 
     # Razorpay
     razorpay_payment_link_id: str | None = None
@@ -137,5 +137,5 @@ class Transaction(SQLModel, table=True):
     recovery_action: str | None = None
     failure_reason: str | None = None
 
-    created_at: datetime = Field(default_factory=utc_now)
-    updated_at: datetime = Field(default_factory=utc_now, sa_column_kwargs={"onupdate": utc_now})
+    created_at: NaiveDatetime = Field(default_factory=utc_now)
+    updated_at: NaiveDatetime = Field(default_factory=utc_now, sa_column_kwargs={"onupdate": utc_now})
