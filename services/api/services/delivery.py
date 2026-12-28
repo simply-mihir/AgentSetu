@@ -16,6 +16,7 @@ from models.delivery import Delivery, DeliveryStatus
 from models.refund import Refund, RefundStatus
 from models.transaction import Transaction, TransactionState
 from models.user import User, UserRole
+from services import order_email
 from services.access import load_transaction, merchant_ids_for
 from utils.time import iso_utc, utc_now
 
@@ -161,12 +162,15 @@ def ship(session: Session, user: User, transaction_id: str, shipment: Shipment) 
     if fully_refunded and delivery.status == DeliveryStatus.PENDING:
         raise APIError(ErrorCode.INVALID_STATE, "This order was refunded, so it should not be sent.", 409)
 
+    first_time = delivery.status == DeliveryStatus.PENDING
     delivery.sqlmodel_update(shipment.model_dump())
     delivery.status, delivery.updated_at = DeliveryStatus.SHIPPED, utc_now()
     delivery.shipped_at = delivery.shipped_at or utc_now()
     session.add(delivery)
     _record(session, txn, user.user_id, "delivery.shipped",
             carrier=shipment.carrier, tracking_number=shipment.tracking_number)
+    if first_time:  # correcting a tracking number is not worth another email
+        order_email.order_shipped(session, txn, delivery)
     session.commit()
     return delivery_for(session, user, txn)
 
