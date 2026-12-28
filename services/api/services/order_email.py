@@ -9,6 +9,7 @@ from sqlmodel import Session, select
 from config import settings
 from models.delivery import Delivery
 from models.merchant_user import MerchantUser, MerchantUserRole
+from models.payout import Payout
 from models.refund import Refund
 from models.transaction import Transaction
 from models.user import User, UserStatus
@@ -37,11 +38,11 @@ def _buyer(session: Session, txn: Transaction) -> list[User]:
     return list(session.exec(select(User).where(User.user_id == txn.buyer_id)).all())
 
 
-def _managers(session: Session, txn: Transaction) -> list[User]:
-    """The people who may decide about refunds."""
+def _managers(session: Session, merchant_id: str | None) -> list[User]:
+    """The people who decide about the store and its money."""
     return list(session.exec(
         select(User).join(MerchantUser, MerchantUser.user_id == User.user_id).where(
-            MerchantUser.merchant_id == txn.merchant_id,
+            MerchantUser.merchant_id == merchant_id,
             MerchantUser.role.in_((MerchantUserRole.OWNER, MerchantUserRole.ADMIN)),
         )
     ).all())
@@ -58,7 +59,7 @@ def order_paid(session: Session, txn: Transaction, items: list[str], in_stock: b
         f"{item}: {total}, paid.",
         f"Order {txn.transaction_id}",
     ], "View receipt", f"/buyer/receipt?txn={txn.transaction_id}")
-    _send(session, _managers(session, txn), f"New order: {short}", [
+    _send(session, _managers(session, txn.merchant_id), f"New order: {short}", [
         f"{txn.merchant_name} sold {item} for {total}.",
         *([] if in_stock else ["You had fewer than that in stock. If you cannot send it, please refund the buyer."]),
         "The delivery address is on your orders page.",
@@ -70,7 +71,7 @@ def paid_after_closing(session: Session, txn: Transaction, refund: Refund) -> No
     if not settings.email_configured:
         return
     amount, order = _inr(refund.amount_inr), f"Order {txn.transaction_id}"
-    _send(session, _managers(session, txn), f"Payment for a closed order: {txn.product_name}", [
+    _send(session, _managers(session, txn.merchant_id), f"Payment for a closed order: {txn.product_name}", [
         f"{amount} arrived for {txn.product_name} after the order was closed. Please refund it.",
         order,
     ], "Refund it", "/merchant/orders")
@@ -101,13 +102,13 @@ def refund_changed(session: Session, txn: Transaction, refund: Refund, event: st
     note = [f"Note from the store: {refund.decision_note}"] if refund.decision_note else []
     order = f"Order {txn.transaction_id}"
     if event == "refund.requested":
-        _send(session, _managers(session, txn), f"Refund requested: {txn.product_name}", [
+        _send(session, _managers(session, txn.merchant_id), f"Refund requested: {txn.product_name}", [
             f"A buyer wants money back for {txn.product_name}: {amount}.",
             f"Their reason: {refund.reason}" if refund.reason else "They gave no reason.",
             order,
         ], "Decide", "/merchant/orders")
     elif event == "refund.failed":
-        _send(session, _managers(session, txn), f"Refund failed: {txn.product_name}", [
+        _send(session, _managers(session, txn.merchant_id), f"Refund failed: {txn.product_name}", [
             f"The payment provider could not refund {amount} for {txn.product_name}, so the buyer has not been paid.",
             "You can try again on your orders page.",
             order,
@@ -123,3 +124,22 @@ def refund_changed(session: Session, txn: Transaction, refund: Refund, event: st
             f"{txn.merchant_name} declined your refund for {txn.product_name}: {amount}.",
             *note, order,
         ], "View receipt", receipt)
+
+
+def payout_account_changed(session: Session, merchant_id: str, last4: str) -> None:
+    """Everyone who manages the store hears of it, in case someone got into the owner's account."""
+    if not settings.email_configured:
+        return
+    _send(session, _managers(session, merchant_id), "Your store's bank account was changed", [
+        f"Payouts for your store now go to the bank account ending in {last4}.",
+        "If the owner did not do this, change the password at once and tell us.",
+    ], "Check it", "/merchant/payouts")
+
+
+def payout_sent(session: Session, payout: Payout) -> None:
+    if not settings.email_configured:
+        return
+    _send(session, _managers(session, payout.merchant_id), f"{_inr(payout.amount_inr)} is on its way to you", [
+        f"We transferred {_inr(payout.amount_inr)} to {payout.destination}.",
+        f"Bank reference: {payout.reference}",
+    ], "See your payouts", "/merchant/payouts")

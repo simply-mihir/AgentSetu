@@ -42,6 +42,7 @@ class Settings(BaseSettings):
     razorpay_webhook_base_url: str = ""     # Phase 8: separate URL for webhooks (public-facing)
     razorpay_payment_callback_url: str = ""  # M9: browser redirect after payment (frontend URL)
     payment_check_minutes: int = 5  # how often to ask about unpaid orders, in case a webhook was missed; 0 = never
+    payout_hold_days: int = 7  # a store's money can be paid out this long after it sent the order
     razorpay_oauth_client_id: str = ""
     razorpay_oauth_client_secret: str = ""
 
@@ -59,8 +60,8 @@ class Settings(BaseSettings):
     email_from: str = ""              # e.g. "AgentSetu <orders@example.com>"
     email_file_dir: str = ""          # Development: save emails here instead of sending them
 
-    # ── Encryption (for stored tokens) ───────────────────────────────────────
-    encryption_key: str = ""
+    # ── Encryption (bank account numbers) ────────────────────────────────────
+    encryption_key: str = ""          # empty = derived from SECRET_KEY
 
     # ── Observability ────────────────────────────────────────────────────────
     sentry_dsn: str = ""
@@ -158,9 +159,6 @@ class Settings(BaseSettings):
         issues = []
         if not self.secret_key:
             issues.append("SECRET_KEY not set")
-        # L9 FIX: encryption_key is reserved for future use (stored token encryption).
-        # Don't fail production validation for an unused feature.
-        # Re-enable when an encryption consumer is added.
         if not self.razorpay_configured:
             issues.append("RAZORPAY_KEY_ID is still demo value")
         if self.razorpay_webhook_secret in ("", DEMO_WEBHOOK_SECRET) or "XXXX" in self.razorpay_webhook_secret:

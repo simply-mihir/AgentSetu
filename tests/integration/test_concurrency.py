@@ -8,6 +8,7 @@ import os
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
 
 import pytest
 from fastapi import HTTPException
@@ -20,14 +21,17 @@ from models.charges import DiscountCode
 from models.merchant import Merchant, Product
 from models.merchant_user import MerchantUser, MerchantUserRole
 from models.order_line import BasketItem, OrderLine
+from models.payout import Payout, PayoutAccount
 from models.refund import Refund
 from models.tax import StoreTax, TaxDocument
 from models.transaction import Transaction, TransactionState
 from models.user import BuyerProfile, User, UserRole
 from payments.razorpay_adapter import PaymentStatus, RefundResult, razorpay_adapter
 from routes.merchants import MerchantImportRequest, ProductInput, import_merchant, save_product
-from services import account, basket, purchase, settlement, team
+from services import account, basket, payouts, purchase, settlement, team
 from services.access import load_transaction
+from utils.crypto import encrypt
+from utils.time import utc_now
 
 
 @pytest.fixture
@@ -263,3 +267,23 @@ def test_invoice_numbers_are_never_shared_or_skipped(db):
     assert together(db, "buyer", [settle(txn) for txn in orders]) == ["paid"] * 6
     with Session(db) as s:
         assert sorted(s.exec(select(TaxDocument.serial)).all()) == [1, 2, 3, 4, 5, 6]
+
+
+def test_the_same_money_is_paid_out_once(db):
+    with Session(db) as s:
+        s.add(PayoutAccount(merchant_id="shop", holder_name="Shop", ifsc="TEST0000001", account_encrypted=encrypt("000011112222"),
+                            last4="2222", updated_by="owner"))
+        s.commit()
+    order = new_order(db)
+    with Session(db) as s:
+        txn = s.exec(select(Transaction).where(Transaction.transaction_id == order)).one()
+        txn.state, txn.created_at = TransactionState.RECEIPT_ISSUED, utc_now() - timedelta(days=30)
+        s.commit()
+
+    def start_and_finish(s, u):
+        payout = payouts.start(s, u, "shop")
+        return payouts.settle(s, payout["payout_id"], "PAID", "UTR12345")["status"]
+    results = together(db, "owner", [start_and_finish] * 5)
+    assert results.count("PAID") == 1 and set(results) <= {"PAID", "CONFLICT", "INVALID_STATE"}
+    with Session(db) as s:
+        assert [p.amount_inr for p in s.exec(select(Payout)).all()] == [400]

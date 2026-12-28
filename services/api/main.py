@@ -189,6 +189,7 @@ _openapi_tags = [
     {"name": "Agents", "description": "Keys that let an AI agent shop within limits of its own"},
     {"name": "Refunds", "description": "Refund requests and merchant decisions"},
     {"name": "Payments", "description": "Payment gate — policy → capability → Razorpay (server-side only)"},
+    {"name": "Payouts", "description": "What the platform owes its stores"},
     {"name": "Audit", "description": "Audit trail — every material agent and money action is recorded"},
     {"name": "Webhooks", "description": "Payment provider webhook handlers (Razorpay)"},
     {"name": "Health", "description": "Liveness and readiness probes"},

@@ -95,6 +95,7 @@ The LLM **never** directly authorizes money movement. The deterministic policy e
 | **Store controls** | Edit store details, pause and reopen the store, set agent limits and restricted categories. |
 | **Delivery fee and discounts** | A fee per order, free from an amount you choose. Codes for a percentage or amount off, with a minimum order, a last day and a number of uses. |
 | **GST invoices** | Enter your GSTIN and rates, and every paid order gets a numbered invoice with CGST and SGST, or IGST. Refunds get a credit note. Download each month as CSV. |
+| **Payouts** | See what you are owed and give a bank account. Money is ready some days after you send an order, less refunds. |
 | **Shipping** | See the address of a paid order, mark it as sent with tracking details, then as delivered. |
 | **Team** | Invite people with a single-use link, as a manager or for orders only. The owner changes roles, removes people and can hand the store over. |
 | **Refund decisions** | Decide each refund, pay less than the buyer asked for, or let refunds inside the return period, counted from delivery, go through automatically. Unsent items go back into stock. |
@@ -107,6 +108,13 @@ The LLM **never** directly authorizes money movement. The deterministic policy e
 | **ARM manifest** | Public JSON per merchant: products, prices, stock and policies. |
 | **MCP** | 17 tools over JSON-RPC 2.0 at `POST /v1/mcp`, behind the same policy checks as the web app. |
 | **Own keys** | A key works only for MCP, reaches only the orders it started, and approves orders only if the buyer allowed it. |
+
+### For the platform
+
+| Feature | Description |
+| :--- | :--- |
+| **Paying stores** | See what each store is owed, make the transfer at your bank and enter its reference. The app keeps the books; it never moves this money itself. |
+| **Admins** | `python make_admin.py you@example.com` in `services/api` makes an account a platform admin. The API cannot. |
 
 ### Engineering
 
@@ -564,6 +572,30 @@ erDiagram
         string data_json
     }
 
+    PAYOUT_ACCOUNTS {
+        int id PK
+        string merchant_id FK
+        string holder_name
+        string ifsc
+        string account_encrypted
+        string last4
+        string updated_by
+        datetime updated_at
+    }
+
+    PAYOUTS {
+        int id PK
+        string payout_id UK
+        string merchant_id FK
+        int amount_inr
+        string status
+        string destination
+        string reference
+        string created_by
+        datetime created_at
+        datetime settled_at
+    }
+
     BASKET_ITEMS {
         int id PK
         string user_id FK
@@ -722,6 +754,8 @@ erDiagram
     TRANSACTIONS ||--o{ ORDER_LINES : "contains"
     TRANSACTIONS ||--o| ORDER_CHARGES : "adds up by"
     TRANSACTIONS ||--o{ TAX_DOCUMENTS : "invoiced by"
+    MERCHANTS ||--o| PAYOUT_ACCOUNTS : "is paid to"
+    MERCHANTS ||--o{ PAYOUTS : "receives"
     MERCHANTS ||--o| STORE_TAX : "registered with"
     MERCHANTS ||--o{ PRODUCT_TAX : "taxes products with"
     MERCHANTS ||--o| STORE_CHARGES : "charges"
@@ -753,6 +787,8 @@ erDiagram
 | `store_tax` | GST registration of a store | `gstin`, `invoice_prefix`, `default_rate_bp` | No row means no invoices |
 | `product_tax` | GST rate and HSN code of a product | `rate_bp`, `hsn_code` | Rates are hundredths of a percent. No rate means the store's default |
 | `tax_documents` | Invoices and credit notes | `number`, `serial`, `data_json` | Numbers have no gaps per store, kind and financial year. The content is kept as issued |
+| `payout_accounts` | Bank account of a store | `account_encrypted`, `last4` | The number is encrypted. Only the store's owner can change it |
+| `payouts` | Transfers to stores | `amount_inr`, `status`, `reference` | At most one `PENDING` per store |
 | `basket_items` | Products put aside | `merchant_id`, `product_id`, `quantity` | Prices are always read from the catalog |
 | `authorization_capabilities` | Payment gates | `payload_hash`, `nonce`, `status` | Cryptographically bound |
 | `audit_events` | Append-only log | `event_type`, `decision`, `reason_codes` | Never updated after insert |
@@ -808,6 +844,10 @@ All paths except health start with `/v1`. The running API has full request and r
 | `PUT` `DELETE` | `/merchants/{id}/pricing/discounts/{code}` | Manager | Save or remove a discount code |
 | `GET` `PUT` `DELETE` | `/merchants/{id}/tax` | Manager | GST details. With them, paid orders get invoices |
 | `GET` | `/merchants/{id}/tax/documents.csv` | Manager | Invoices and credit notes of one month |
+| `GET` | `/merchants/{id}/payouts` | Manager | Balance, bank account and payouts |
+| `PUT` | `/merchants/{id}/payouts/account` | Owner | Set the bank account |
+| `GET` `POST` | `/payouts/` | Platform admin | Stores that are owed money, and start a payout |
+| `POST` | `/payouts/{id}/paid`, `/payouts/{id}/cancel` | Platform admin | Enter the bank's reference, or give the money back to the balance |
 | `GET` | `/merchants/{id}/team` | Store | People who work for the store |
 | `POST` `DELETE` | `/merchants/{id}/team/invites` | Owner | Create or cancel an invitation link |
 | `PATCH` `DELETE` | `/merchants/{id}/team/{user_id}` | Owner | Change a role, or remove someone (anyone but the owner can leave) |
@@ -1079,6 +1119,7 @@ Copy `services/api/.env.example` to `.env`. Everything is optional in demo mode.
 | `APP_MODE` | `demo`, `sandbox` or `production` | `demo` |
 | `DATABASE_URL` | SQLite or PostgreSQL URL | `sqlite:///./agentsetu.db` |
 | `SECRET_KEY` | Signs tokens. Required outside demo mode | — |
+| `ENCRYPTION_KEY` | Encrypts bank account numbers. If it changes, stores have to enter them again | Derived from `SECRET_KEY` |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | Access token lifetime | `1440` |
 | `BASE_URL` | Public address of the API | `http://localhost:8000` |
 | `FRONTEND_URL` | Where buyers return after paying | First CORS origin |
@@ -1086,6 +1127,7 @@ Copy `services/api/.env.example` to `.env`. Everything is optional in demo mode.
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Without them, demo payments are simulated | Demo values |
 | `RAZORPAY_WEBHOOK_SECRET` | Verifies webhooks | Demo value |
 | `PAYMENT_CHECK_MINUTES` | How often to ask Razorpay about unpaid orders, in case a webhook was missed. `0` turns it off | `5` |
+| `PAYOUT_HOLD_DAYS` | A store's money is ready this many days after it sent the order | `7` |
 | `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL` | Any OpenAI-compatible provider. Without a key, built-in rules parse requests | `gpt-4o-mini` |
 | `REDIS_URL` | Shares rate limits and signed-out tokens between server processes. If it is unreachable, each process counts on its own | — |
 | `SENTRY_DSN` | Error tracking | — |
