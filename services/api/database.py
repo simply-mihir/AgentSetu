@@ -50,9 +50,9 @@ def create_db_and_tables():
     # Import all models so their metadata is registered
     import models  # noqa: F401 — side-effect: registers all table metadata
     with engine.begin() as connection:
-        if not settings.is_sqlite:
-            # Uvicorn starts several workers at once; let one create the tables while the rest wait.
-            connection.execute(text("SELECT pg_advisory_xact_lock(7215001)"))
+        # Uvicorn starts several workers at once; let one create the tables while the rest wait.
+        lock = "BEGIN IMMEDIATE" if settings.is_sqlite else "SELECT pg_advisory_xact_lock(7215001)"
+        connection.execute(text(lock))
         SQLModel.metadata.create_all(connection)
 
 
