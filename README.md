@@ -99,6 +99,8 @@ The LLM **never** directly authorizes money movement. The deterministic policy e
 | **Delivery fee and discounts** | A fee per order, free from an amount you choose. Codes for a percentage or amount off, with a minimum order, a last day and a number of uses. |
 | **GST invoices** | Enter your GSTIN and rates, and every paid order gets a numbered invoice with CGST and SGST, or IGST. Refunds get a credit note. Download each month as CSV. |
 | **Reviews** | Read what buyers say about your products and answer. Stores cannot remove reviews; the platform can. |
+| **Pictures** | Upload product pictures and a logo from your device, or link to them. Photos are made smaller first. |
+| **Stock emails** | Get an email when a product runs low or sells out. Choose the number, or turn it off. |
 | **Payouts** | See what you are owed and give a bank account. Money is ready some days after you send an order, less refunds. |
 | **Shipping** | See the address of a paid order, mark it as sent with tracking details, then as delivered. |
 | **Team** | Invite people with a single-use link, as a manager or for orders only. The owner changes roles, removes people and can hand the store over. |
@@ -618,6 +620,21 @@ erDiagram
         string code_hash UK
     }
 
+    IMAGES {
+        int id PK
+        string image_id UK
+        string merchant_id FK
+        string content_type
+        bytes data
+        datetime created_at
+    }
+
+    STOCK_ALERTS {
+        int id PK
+        string merchant_id FK
+        int low_stock_at
+    }
+
     REVIEWS {
         int id PK
         string review_id UK
@@ -810,6 +827,8 @@ erDiagram
     USERS ||--o{ RECOVERY_CODES : "keeps"
     USERS ||--o{ REVIEWS : "writes"
     USERS ||--o{ WISHLIST_ITEMS : "saves"
+    MERCHANTS ||--o{ IMAGES : "uploads"
+    MERCHANTS ||--o| STOCK_ALERTS : "is warned by"
     MERCHANTS ||--o{ REVIEWS : "is reviewed in"
     MERCHANTS ||--o{ PRODUCT_RATINGS : "is rated by"
     MERCHANTS ||--o| PAYOUT_ACCOUNTS : "is paid to"
@@ -847,6 +866,8 @@ erDiagram
 | `tax_documents` | Invoices and credit notes | `number`, `serial`, `data_json` | Numbers have no gaps per store, kind and financial year. The content is kept as issued |
 | `payout_accounts` | Bank account of a store | `account_encrypted`, `last4` | The number is encrypted. Only the store's owner can change it |
 | `payouts` | Transfers to stores | `amount_inr`, `status`, `reference` | At most one `PENDING` per store |
+| `images` | Pictures that stores upload | `content_type`, `data` | JPEG, PNG or WebP up to 1 MB. Unused ones are removed after a day |
+| `stock_alerts` | When a store gets an email about low stock | `low_stock_at` | Without a row: 5. Empty: never |
 | `reviews` | What buyers think of products they received | `rating`, `comment`, `reply` | One per buyer and product |
 | `product_ratings` | Sum of a product's reviews | `review_count`, `average` | Sizes and colours share theirs. Ranking starts at 4 stars and moves with reviews |
 | `wishlist_items` | Products saved for later | `price_inr` | The price when it was saved |
@@ -918,6 +939,9 @@ All paths except health start with `/v1`. The running API has full request and r
 | `DELETE` | `/reviews/{id}` | Author, platform admin | Delete a review |
 | `GET` | `/wishlist` | Yes | Saved products |
 | `PUT` `DELETE` | `/wishlist/{merchant}/{product}` | Yes | Save or remove a product |
+| `POST` | `/merchants/{id}/images` | Owner, admin | Upload a picture. The body is the file |
+| `GET` | `/images/{image_id}` | No | Show an uploaded picture |
+| `GET` `PUT` | `/merchants/{id}/stock-alert` | Store | When you get an email about low stock |
 | `GET` | `/merchants/{id}/payouts` | Manager | Balance, bank account and payouts |
 | `PUT` | `/merchants/{id}/payouts/account` | Owner | Set the bank account |
 | `GET` `POST` | `/payouts/` | Platform admin | Stores that are owed money, and start a payout |
@@ -1195,7 +1219,7 @@ Copy `services/api/.env.example` to `.env`. Everything is optional in demo mode.
 | `SECRET_KEY` | Signs tokens. Required outside demo mode | — |
 | `ENCRYPTION_KEY` | Encrypts bank account numbers and two-step sign-in. If it changes, stores enter their account again, and people with two-step sign-in need a recovery code | Derived from `SECRET_KEY` |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | Access token lifetime | `1440` |
-| `BASE_URL` | Public address of the API | `http://localhost:8000` |
+| `BASE_URL` | Public address of the API. Links to uploaded pictures start with it, so set it before stores upload any | `http://localhost:8000` |
 | `FRONTEND_URL` | Where buyers return after paying | First CORS origin |
 | `CORS_ORIGINS` | Allowed web origins, comma-separated | `http://localhost:3000,http://localhost:3001` |
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Without them, demo payments are simulated | Demo values |

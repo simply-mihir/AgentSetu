@@ -435,6 +435,13 @@ export const merchantsApi = {
     api.put(`/merchants/${id(merchantId)}/policy`, policy).then(r => r.data),
   saveProduct: (merchantId: string, product: Partial<CatalogProduct> & Pick<CatalogProduct, 'product_id' | 'name' | 'category' | 'price_inr'>) =>
     api.put<CatalogProduct>(`/merchants/${id(merchantId)}/products/${id(product.product_id)}`, product).then(r => r.data),
+  /** Returns the picture's address. */
+  uploadImage: (merchantId: string, picture: Blob) =>
+    api.post<{ url: string }>(`/merchants/${id(merchantId)}/images`, picture, { headers: { 'Content-Type': picture.type } }).then(r => r.data.url),
+  stockAlert: (merchantId: string) =>
+    api.get<{ low_stock_at: number | null }>(`/merchants/${id(merchantId)}/stock-alert`).then(r => r.data.low_stock_at),
+  setStockAlert: (merchantId: string, low_stock_at: number | null) =>
+    api.put<{ low_stock_at: number | null }>(`/merchants/${id(merchantId)}/stock-alert`, { low_stock_at }).then(r => r.data.low_stock_at),
   deleteProduct: (merchantId: string, productId: string) =>
     api.delete(`/merchants/${id(merchantId)}/products/${id(productId)}`).then(r => r.data),
 }

@@ -39,10 +39,12 @@ from routes.merchants import (
 from services import (
     account,
     basket,
+    order_email,
     payouts,
     purchase,
     reviews,
     settlement,
+    stock_alerts,
     team,
     two_step,
 )
@@ -343,3 +345,23 @@ def test_a_sign_in_code_works_once_at_the_same_moment(db, monkeypatch):
 
     for typed in (code, recovery):
         assert sorted(together(db, "buyer", [sign_in(typed)] * 5)) == ["INVALID_CODE"] * 4 + ["in"]
+
+
+def test_simultaneous_sales_send_one_low_stock_email(db, monkeypatch):
+    sent = []
+    monkeypatch.setattr(stock_alerts.settings, "smtp_host", "smtp.example.com")
+    monkeypatch.setattr(order_email, "stock_low", lambda session, merchant_id, products: sent.append(products))
+    with Session(db) as s:
+        s.exec(select(Product).where(Product.product_id == "p")).one().inventory_count = 9
+        s.commit()
+    orders = [new_order(db) for _ in range(6)]
+
+    def sell(transaction_id):
+        def job(s, u):
+            txn = s.exec(select(Transaction).where(Transaction.transaction_id == transaction_id)).one()
+            settlement._change_stock(s, txn, -1)
+            stock_alerts.after_sale(s, txn)
+            s.commit()
+        return job
+    together(db, "buyer", [sell(txn) for txn in orders])
+    assert sent == [[("P", 5)]]

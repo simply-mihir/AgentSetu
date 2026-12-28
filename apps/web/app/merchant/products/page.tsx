@@ -3,8 +3,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import { CopyPlus, Pencil, Plus, Trash2 } from 'lucide-react'
+import ImageField from '@/components/merchant/ImageField'
+import StockAlert from '@/components/merchant/StockAlert'
 import StorePage from '@/components/merchant/StorePage'
 import Dialog from '@/components/ui/Dialog'
+import RemoteImage from '@/components/ui/RemoteImage'
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews'
 import { extractErrorMessage, merchantsApi, type CatalogProduct, type Merchant } from '@/lib/api'
 import { GST_PERCENTS, deliveryText, inr, optionText } from '@/lib/orders'
@@ -25,11 +28,13 @@ function Products({ store }: { store: Merchant }) {
   // A new size or colour of this product
   const [extending, setExtending] = useState<CatalogProduct | null>(null)
   const [deleting, setDeleting] = useState<CatalogProduct | null>(null)
+  const [lowStockAt, setLowStockAt] = useState<number | null>() // null: no emails
   const canManage = store.role !== 'OPERATOR'
 
   const load = useCallback(() => {
     merchantsApi.get(store.merchant_id).then(m => { setError(null); setProducts(m.products || []) })
       .catch(err => setError(extractErrorMessage(err, 'Could not load products.')))
+    merchantsApi.stockAlert(store.merchant_id).then(setLowStockAt).catch(() => {})
   }, [store.merchant_id])
   useEffect(load, [load])
 
@@ -59,6 +64,10 @@ function Products({ store }: { store: Merchant }) {
         )}
       </div>
 
+      {canManage && lowStockAt !== undefined && (
+        <StockAlert merchantId={store.merchant_id} lowStockAt={lowStockAt} onSaved={setLowStockAt} />
+      )}
+
       {!visible.length ? (
         <EmptyState message={products.length ? 'No products match your search.' : 'No products yet.'} />
       ) : (
@@ -67,11 +76,12 @@ function Products({ store }: { store: Merchant }) {
             const available = p.availability && p.inventory_count > 0
             return (
               <li key={p.product_id} className="neo-card p-4 flex items-center gap-4 flex-wrap">
+                <RemoteImage src={p.image_url} className="w-12 h-12" />
                 <div className="flex-1 min-w-[200px]">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-medium text-sm text-[var(--text-primary)]">{title(p)}</span>
                     {!available && <span className="chip chip-danger" style={{ fontSize: 10 }}>{p.availability ? 'Out of stock' : 'Hidden'}</span>}
-                    {available && p.inventory_count <= 5 && <span className="chip chip-warning" style={{ fontSize: 10 }}>Low stock</span>}
+                    {available && p.inventory_count <= (lowStockAt || 5) && <span className="chip chip-warning" style={{ fontSize: 10 }}>Low stock</span>}
                   </div>
                   <p className="text-xs text-[var(--text-muted)] mt-1">
                     {p.category} · {p.inventory_count} in stock · {deliveryText(p.delivery_sla_days[0], p.delivery_sla_days[1])}
@@ -234,9 +244,7 @@ function ProductForm({ merchantId, product, sibling, existingIds, onClose, onSav
           Description
           <textarea name="description" rows={3} maxLength={2000} defaultValue={start?.description} className="neo-input text-sm mt-1" />
         </label>
-        {field('Image link (optional)', 'image_url', {
-          type: 'url', required: false, defaultValue: start?.image_url, maxLength: 2000, pattern: 'https?://.+', placeholder: 'https://…',
-        })}
+        <ImageField label="Image link (optional)" name="image_url" merchantId={merchantId} defaultValue={start?.image_url} />
         <label className="flex items-center gap-2 text-sm text-[var(--text-primary)]">
           <input type="checkbox" name="available" defaultChecked={product?.availability ?? true} className="accent-[var(--accent)]" />
           Visible to agents

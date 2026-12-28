@@ -67,6 +67,16 @@ def order_paid(session: Session, txn: Transaction, items: list[str], in_stock: b
     ], "Open orders", "/merchant/orders")
 
 
+def stock_low(session: Session, merchant_id: str, products: list[tuple[str, int]]) -> None:
+    """`products` are names and how many are left."""
+    name, left = products[0]
+    subject = "Running low: several products" if len(products) > 1 else f"{'Running low' if left else 'Sold out'}: {name}"
+    _send(session, _managers(session, merchant_id), subject, [
+        *(f"{name}: {left} left." if left else f"{name}: sold out. Buyers cannot find it until you add stock." for name, left in products),
+        "You can change when you get this email on your products page.",
+    ], "Open products", "/merchant/products")
+
+
 def paid_after_closing(session: Session, txn: Transaction, refund: Refund) -> None:
     if not settings.email_configured:
         return

@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import toast from 'react-hot-toast'
+import ImageField from '@/components/merchant/ImageField'
 import Dialog from '@/components/ui/Dialog'
 import { extractErrorMessage, merchantsApi, type Merchant } from '@/lib/api'
 
@@ -50,13 +51,7 @@ export default function StoreForm({ store, onClose, onSaved }: Props) {
           Description
           <textarea name="description" rows={3} maxLength={2000} defaultValue={store.description} className="neo-input text-sm mt-1" />
         </label>
-        <label className={label}>
-          Logo link (optional)
-          <input
-            name="logo_url" type="url" pattern="https?://.+" maxLength={2000} placeholder="https://…"
-            defaultValue={store.logo_url} className="neo-input text-sm mt-1"
-          />
-        </label>
+        <ImageField label="Logo link (optional)" name="logo_url" merchantId={store.merchant_id} defaultValue={store.logo_url} />
         {error && <p role="alert" className="text-sm text-[var(--danger)]">{error}</p>}
         <button type="submit" disabled={saving} className="btn-primary w-full">{saving ? 'Saving…' : 'Save details'}</button>
       </form>
