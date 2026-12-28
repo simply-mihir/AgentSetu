@@ -59,7 +59,7 @@ export default function Nav({ active }: { active: NavKey }) {
                 aria-current={isActive ? 'page' : undefined}
                 className={`flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-xl text-sm font-medium transition-all duration-200 ${
                   isActive
-                    ? 'bg-[var(--accent-soft)] text-[var(--accent)] shadow-sm'
+                    ? 'glass-key text-[var(--accent)]'
                     : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-soft)]'
                 }`}
               >

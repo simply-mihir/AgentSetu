@@ -12,7 +12,7 @@ import { inr } from '@/lib/orders'
 
 export default function PayoutsPage() {
   return (
-    <StorePage title="Payouts" subtitle="Buyers pay AgentSetu, and we transfer your share to your bank" back="/merchant">
+    <StorePage title="Payouts" subtitle="Buyers pay AgentSetu, and we transfer your share to your bank" back="/merchant" art="coins">
       {store => store.role === 'OPERATOR'
         ? <EmptyState message="Only the store's owner or an admin can see this." /> : <Payouts store={store} />}
     </StorePage>

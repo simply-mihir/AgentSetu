@@ -26,7 +26,7 @@ export default function Dialog({ title, onClose, children }: Props) {
       ref={ref}
       aria-label={title}
       onCancel={event => { event.preventDefault(); onClose() }}
-      className="fixed inset-0 m-auto h-fit max-h-[90vh] overflow-y-auto w-[calc(100%-2rem)] max-w-lg rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-0 shadow-xl backdrop:bg-black/30"
+      className="fixed inset-0 m-auto h-fit max-h-[90vh] overflow-y-auto w-[calc(100%-2rem)] max-w-lg rounded-3xl border border-white bg-[var(--surface)] p-0 shadow-xl backdrop:bg-[#0B2F28]/35 backdrop:backdrop-blur-sm"
     >
       <div className="p-6">
         <div className="flex items-center justify-between mb-4">

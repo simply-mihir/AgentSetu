@@ -128,7 +128,7 @@ function Dashboard({ store, reload }: { store: Merchant; reload: () => void }) {
           ...(canManage ? [{ icon: Upload, label: 'Import catalog', desc: 'Add many products at once', href: '/merchant/import' }] : []),
         ].map(item => (
           <Link key={item.label} href={item.href} className="neo-card neo-card-interactive p-5 block">
-            <item.icon size={18} className="text-[var(--accent)] mb-3" />
+            <span className="event-icon text-[var(--accent)] mb-3"><item.icon size={16} /></span>
             <h3 className="font-semibold text-[var(--text-primary)] text-sm">{item.label}</h3>
             <p className="text-[var(--text-muted)] text-xs mt-0.5">{item.desc}</p>
           </Link>

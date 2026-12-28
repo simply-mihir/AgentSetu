@@ -12,7 +12,7 @@ type StoreReview = Review & { product_name: string }
 
 export default function StoreReviewsPage() {
   return (
-    <StorePage title="Reviews" subtitle="From buyers whose order arrived" back="/merchant">
+    <StorePage title="Reviews" subtitle="From buyers whose order arrived" back="/merchant" art="star">
       {store => <Reviews store={store} />}
     </StorePage>
   )

@@ -42,6 +42,8 @@
 
 It is a complete simulation of agentic commerce, for buyers, stores and agents. It runs with simulated money or with Razorpay test keys.
 
+![The landing page: an order crosses a bridge from the agent to the store and stops at a gate](docs/images/home.png)
+
 ![A shopping request with ranked products](docs/images/buyer.png)
 
 | Store console with a month of sales | Audit trail with verified seals |
@@ -1285,7 +1287,7 @@ AgentSetu/
 ├── docker-compose.yml          # Web app, API, PostgreSQL and Redis
 ├── apps/web/                   # Next.js 16 + Tailwind + Three.js
 │   ├── app/                    # Pages: buyer, orders, receipt, payment, merchant, audit, settings, auth
-│   ├── components/             # ui, buyer, orders, merchant, audit, agent, landing
+│   ├── components/             # ui, buyer, orders, merchant, audit, landing, three (3D models)
 │   └── lib/                    # API client, session, auth context, order helpers
 ├── services/api/               # FastAPI
 │   ├── main.py                 # App, middleware, error handlers, demo seeding

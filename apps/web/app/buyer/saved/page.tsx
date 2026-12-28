@@ -33,7 +33,7 @@ export default function SavedPage() {
 
   return (
     <AppShell
-      active="buyer" title="Saved products" back="/buyer" width="narrow"
+      art="heart" active="buyer" title="Saved products" back="/buyer" width="narrow"
       actions={<Link href="/buyer/basket" className="btn-ghost text-sm py-1.5 px-3"><ShoppingCart size={14} /> Basket</Link>}
     >
       {error ? <ErrorState message={error} onRetry={() => { setError(null); load() }} />

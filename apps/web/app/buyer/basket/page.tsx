@@ -51,7 +51,7 @@ export default function BasketPage() {
   }
 
   return (
-    <AppShell active="orders" title="Your basket" subtitle="Each store is a separate order" back="/buyer" width="narrow"
+    <AppShell active="orders" title="Your basket" art="basket" subtitle="Each store is a separate order" back="/buyer" width="narrow"
       actions={<Link href="/buyer/saved" className="btn-ghost text-sm py-1.5 px-3"><Heart size={14} /> Saved products</Link>}
     >
       {error ? <ErrorState message={error} onRetry={() => { setError(null); load() }} />

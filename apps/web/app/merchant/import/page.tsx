@@ -2,11 +2,10 @@
 
 import { useState } from 'react'
 import { motion } from 'framer-motion'
-import { Upload, CheckCircle2, AlertCircle, ArrowLeft } from 'lucide-react'
+import { Upload, CheckCircle2, AlertCircle } from 'lucide-react'
 import Link from 'next/link'
 import toast from 'react-hot-toast'
-import Nav from '@/components/ui/Nav'
-import AmbientBackground from '@/components/ui/AmbientBackground'
+import AppShell from '@/components/ui/AppShell'
 import { extractErrorMessage, merchantsApi } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 
@@ -81,22 +80,7 @@ export default function ImportPage() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col relative">
-      <title>Import catalog · AgentSetu</title>
-      <AmbientBackground variant="subtle" />
-      <Nav active="merchant" />
-
-      <div className="max-w-3xl mx-auto w-full px-4 py-6 space-y-5 relative z-10">
-        <div className="flex items-center gap-3">
-          <Link href="/merchant" className="btn-ghost text-sm py-1.5 px-3">
-            <ArrowLeft size={14} /> Back
-          </Link>
-          <div>
-            <h1 className="text-xl font-bold text-[var(--text-primary)]">Import Catalog</h1>
-            <p className="text-[var(--text-muted)] text-sm">Upload your product catalog to generate an ARM manifest</p>
-          </div>
-        </div>
-
+    <AppShell active="merchant" title="Import catalog" subtitle="Upload your product catalog to generate an ARM manifest" back="/merchant" art="shelf">
         {/* Required fields */}
         <div className="neo-card p-5">
           <h3 className="text-sm font-semibold text-[var(--text-primary)] mb-3">Required Fields</h3>
@@ -165,11 +149,11 @@ export default function ImportPage() {
               <span className="font-semibold text-[var(--text-primary)]">{result.success ? 'Catalog imported' : 'Some products were skipped'}</span>
             </div>
             <div className="space-y-2 text-sm">
-              <p className="text-[var(--text-secondary)]">✅ {result.products_imported} products imported</p>
-              <p className="text-[var(--text-secondary)]">🔧 ARM manifest generated: {result.arm_generated ? 'Yes' : 'No'}</p>
+              <p className="text-[var(--text-secondary)]">{result.products_imported} products imported</p>
+              <p className="text-[var(--text-secondary)]">ARM manifest generated: {result.arm_generated ? 'Yes' : 'No'}</p>
               {result.errors?.length > 0 && (
                 <div>
-                  <p className="text-[var(--warning)]">⚠️ {result.errors.length} rows had errors:</p>
+                  <p className="text-[var(--warning)]">{result.errors.length} rows had errors:</p>
                   {result.errors.map((e: any, i: number) => (
                     <p key={i} className="text-[var(--text-muted)] text-xs pl-4">• {e.product_id}: {e.error}</p>
                   ))}
@@ -198,7 +182,6 @@ export default function ImportPage() {
             <><Upload size={16} /> Import & Generate ARM</>
           )}
         </button>
-      </div>
-    </div>
+    </AppShell>
   )
 }

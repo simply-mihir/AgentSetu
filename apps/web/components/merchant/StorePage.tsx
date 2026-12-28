@@ -4,6 +4,7 @@ import { Suspense, useCallback, useEffect, useState, type ReactNode } from 'reac
 import { useSearchParams } from 'next/navigation'
 import { Store } from 'lucide-react'
 import AppShell from '@/components/ui/AppShell'
+import type { ObjectName } from '@/components/ui/Object3D'
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews'
 import { extractErrorMessage, merchantsApi, type Merchant } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
@@ -13,6 +14,7 @@ interface Props {
   subtitle?: string
   back?: string
   width?: 'medium' | 'wide'
+  art?: ObjectName
   /** `reload` fetches the stores again after a change. */
   children: (store: Merchant, reload: () => void) => ReactNode
 }
@@ -20,7 +22,7 @@ interface Props {
 /** A merchant page for one of your stores. The store is kept in the address as `?id=`. */
 export default function StorePage(props: Props) {
   return (
-    <AppShell active="merchant" title={props.title} subtitle={props.subtitle} back={props.back} width={props.width}>
+    <AppShell active="merchant" title={props.title} subtitle={props.subtitle} back={props.back} width={props.width} art={props.art}>
       <Suspense fallback={<LoadingState />}><StoreContent {...props} /></Suspense>
     </AppShell>
   )

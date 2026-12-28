@@ -2,11 +2,11 @@
 
 /**
  * Reusable loading, empty, and error state components.
- * Green/mint themed with neumorphic styling.
  */
 
-import { Loader2, AlertTriangle, Inbox, RefreshCw } from 'lucide-react'
+import { Loader2, AlertTriangle, RefreshCw } from 'lucide-react'
 import { motion } from 'framer-motion'
+import Object3D from './Object3D'
 
 // ── Loading ────────────────────────────────────────────────────────────────
 
@@ -56,7 +56,7 @@ export function EmptyState({ icon, title, message, action }: EmptyProps) {
       className="neo-card p-12 text-center"
     >
       <div className="flex justify-center mb-4 text-[var(--text-muted)]">
-        {icon || <Inbox size={36} />}
+        {icon || <Object3D name="agent" size={120} float />}
       </div>
       {title && <h3 className="text-[var(--text-primary)] font-semibold mb-1">{title}</h3>}
       <p className="text-[var(--text-muted)] text-sm max-w-sm mx-auto">{message}</p>

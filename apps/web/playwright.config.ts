@@ -9,7 +9,7 @@ const web = `http://localhost:${WEB_PORT}`
  */
 export default defineConfig({
   testDir: './e2e',
-  // CI has no graphics card, so the 3D orb takes most of its processor: one test at a time, with more time.
+  // CI has no graphics card, so 3D takes most of its processor: one test at a time, with more time.
   timeout: process.env.CI ? 90_000 : 45_000,
   expect: { timeout: 10_000 },
   fullyParallel: true,

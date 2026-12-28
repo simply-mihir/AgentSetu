@@ -2,6 +2,9 @@
 
 import { motion } from 'framer-motion'
 import { format } from 'date-fns'
+import {
+  Activity, Ban, Banknote, Calculator, CircleCheck, CircleX, CreditCard, House, MessageSquare, PackageCheck, ReceiptText, RefreshCw, Repeat, Search, Shield, ShoppingBasket, ShoppingCart, Siren, Tag, Target, TriangleAlert, Truck, Undo2, Zap, type LucideIcon,
+} from 'lucide-react'
 import type { AuditEvent } from '@/lib/api'
 
 interface Props {
@@ -9,33 +12,33 @@ interface Props {
   compact?: boolean
 }
 
-const EVENT_ICONS: Record<string, string> = {
-  'intent.received': '💬',
-  'catalog.discovered': '🔍',
-  'recommendation.made': '🎯',
-  'policy.decision': '🛡️',
-  'product.selected': '🛒',
-  'price.changed': '🏷️',
-  'approval.granted': '✅',
-  'payment.created': '💳',
-  'payment.status': '📊',
-  'receipt.issued': '🧾',
-  'tax.invoice_issued': '🧮',
-  'tax.credit_note_issued': '🧮',
-  'recovery.proposed': '🔄',
-  'payment.cancelled': '🚫',
-  'payment.attempt_failed': '⚠️',
-  'payment.unexpected': '🚨',
-  'payment.amount_mismatch': '🚨',
-  'order.repeated': '🔁',
-  'order.started': '🧺',
-  'delivery.address_saved': '🏠',
-  'delivery.shipped': '🚚',
-  'delivery.delivered': '📬',
-  'refund.requested': '↩️',
-  'refund.processed': '💸',
-  'refund.rejected': '⛔',
-  'refund.failed': '⚠️',
+const EVENT_ICONS: Record<string, LucideIcon> = {
+  'intent.received': MessageSquare,
+  'catalog.discovered': Search,
+  'recommendation.made': Target,
+  'policy.decision': Shield,
+  'product.selected': ShoppingCart,
+  'price.changed': Tag,
+  'approval.granted': CircleCheck,
+  'payment.created': CreditCard,
+  'payment.status': Activity,
+  'receipt.issued': ReceiptText,
+  'tax.invoice_issued': Calculator,
+  'tax.credit_note_issued': Calculator,
+  'recovery.proposed': RefreshCw,
+  'payment.cancelled': Ban,
+  'payment.attempt_failed': TriangleAlert,
+  'payment.unexpected': Siren,
+  'payment.amount_mismatch': Siren,
+  'order.repeated': Repeat,
+  'order.started': ShoppingBasket,
+  'delivery.address_saved': House,
+  'delivery.shipped': Truck,
+  'delivery.delivered': PackageCheck,
+  'refund.requested': Undo2,
+  'refund.processed': Banknote,
+  'refund.rejected': CircleX,
+  'refund.failed': TriangleAlert,
 }
 
 const ACTOR_COLORS: Record<string, string> = {
@@ -61,7 +64,7 @@ export default function EventTimeline({ events, compact = false }: Props) {
   return (
     <div className="space-y-0">
       {events.map((event, i) => {
-        const icon = EVENT_ICONS[event.event_type] || '⚡'
+        const Icon = EVENT_ICONS[event.event_type] || Zap
         const actorColor = ACTOR_COLORS[event.actor] || 'var(--accent)'
         const decisionColor = event.decision ? DECISION_COLORS[event.decision] || 'var(--text-muted)' : undefined
 
@@ -75,10 +78,7 @@ export default function EventTimeline({ events, compact = false }: Props) {
           >
             {/* Timeline line */}
             <div className="flex flex-col items-center">
-              <div
-                className="timeline-dot"
-                style={{ background: actorColor }}
-              />
+              <div className="event-icon" style={{ color: actorColor }}><Icon size={14} /></div>
               {i < events.length - 1 && (
                 <div className="w-px flex-1 my-1" style={{ background: 'var(--border)' }} />
               )}
@@ -87,7 +87,6 @@ export default function EventTimeline({ events, compact = false }: Props) {
             {/* Content */}
             <div className={`pb-4 flex-1 ${compact ? 'pb-2' : ''}`}>
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-sm">{icon}</span>
                 <span className="text-sm text-[var(--text-primary)] font-medium">
                   {event.event_type.replace(/[._]/g, ' ')}
                 </span>

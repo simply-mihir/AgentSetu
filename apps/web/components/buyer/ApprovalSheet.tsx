@@ -1,7 +1,8 @@
 'use client'
 
 import { motion } from 'framer-motion'
-import { ShieldAlert, CheckCircle, ArrowLeft } from 'lucide-react'
+import { CheckCircle, ArrowLeft } from 'lucide-react'
+import Object3D from '@/components/ui/Object3D'
 import type { Charges, OrderLine } from '@/lib/api'
 import { chargeRows, inr } from '@/lib/orders'
 
@@ -44,11 +45,9 @@ export default function ApprovalSheet({ order, busy, onApprove, onBack, onCancel
       animate={{ opacity: 1, scale: 1 }}
       className="neo-card p-6"
     >
-      <div className="flex items-center gap-2 mb-5">
-        <div className="w-9 h-9 rounded-xl bg-[var(--warning-bg)] border border-[var(--warning-border)] flex items-center justify-center">
-          <ShieldAlert className="text-[var(--warning)]" size={18} />
-        </div>
-        <span className="font-semibold text-[var(--text-primary)] text-sm">Your approval is needed</span>
+      <div className="flex items-center gap-4 mb-5">
+        <Object3D name="gate" size={76} />
+        <h2 className="text-xl font-bold tracking-tight text-[var(--text-primary)]">Your approval is needed</h2>
       </div>
 
       <div className="text-center py-5 mb-5 rounded-2xl bg-[var(--surface-soft)] border border-[var(--border)]">
@@ -70,7 +69,7 @@ export default function ApprovalSheet({ order, busy, onApprove, onBack, onCancel
         This approval covers this exact amount, merchant and contents. You still pay yourself in the next step.
       </p>
 
-      <div className="flex gap-3">
+      <div className="flex flex-col-reverse sm:flex-row gap-3">
         {onBack && (
           <button onClick={onBack} disabled={busy} className="btn-ghost flex-1 justify-center py-3">
             <ArrowLeft size={16} /> Choose another

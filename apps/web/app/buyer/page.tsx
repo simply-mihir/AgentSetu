@@ -5,7 +5,6 @@ import { useSearchParams } from 'next/navigation'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Loader2, Heart, History, Sparkles, Package, Settings, FileText, ShoppingCart, Store, LogOut } from 'lucide-react'
 import Link from 'next/link'
-import dynamic from 'next/dynamic'
 import toast from 'react-hot-toast'
 import {
   basketApi, buyerApi, extractApiError, extractErrorMessage, paymentsApi, transactionsApi, wishlistApi,
@@ -21,15 +20,7 @@ import ConstraintChips from '@/components/buyer/ConstraintChips'
 import AmbientBackground from '@/components/ui/AmbientBackground'
 import DemoBanner from '@/components/ui/DemoBanner'
 import AgentComposer from '@/components/ui/AgentComposer'
-
-const AgentSetuOrb = dynamic(() => import('@/components/agent/AgentSetuOrb'), {
-  ssr: false,
-  loading: () => (
-    <div className="w-[160px] h-[160px] flex items-center justify-center">
-      <div className="w-24 h-24 rounded-full bg-linear-to-br from-[var(--green-200)] to-[var(--teal-200)] opacity-25 animate-pulse" />
-    </div>
-  ),
-})
+import Object3D, { type ObjectName } from '@/components/ui/Object3D'
 
 /** What the agent is doing. Finished orders stay in the chat, so a new request can start at any time. */
 type Step = 'idle' | 'searching' | 'choosing' | 'checking' | 'approving' | 'confirming' | 'addressing' | 'paying' | 'done' | 'failed'
@@ -49,28 +40,27 @@ interface ChatMessage {
   card?: Card
 }
 
-const QUICK_INTENTS = [
-  { emoji: '🍯', label: 'Best price', text: 'Buy organic honey under ₹500, deliver in 2 days' },
-  { emoji: '🛒', label: 'Groceries', text: 'Find turmeric powder under ₹200' },
-  { emoji: '📦', label: 'Under ₹500', text: 'USB-C cable under ₹400' },
-  { emoji: '🚀', label: 'Fast delivery', text: 'Garam masala under ₹200, deliver in 3 days' },
+const QUICK_INTENTS: { art: ObjectName; label: string; text: string }[] = [
+  { art: 'jar', label: 'Best price', text: 'Buy organic honey under ₹500, deliver in 2 days' },
+  { art: 'bowl', label: 'Groceries', text: 'Find turmeric powder under ₹200' },
+  { art: 'cable', label: 'Under ₹500', text: 'USB-C cable under ₹400' },
+  { art: 'parcel', label: 'Fast delivery', text: 'Garam masala under ₹200, deliver in 3 days' },
 ]
 
 const STEP_INFO: Record<Step, {
-  orb: 'idle' | 'thinking' | 'processing' | 'success' | 'error' | 'payment' | 'approval'
   label: string
   loading?: string
 }> = {
-  idle: { orb: 'idle', label: 'Ready' },
-  searching: { orb: 'thinking', label: 'Searching…', loading: 'Searching merchants…' },
-  choosing: { orb: 'idle', label: 'Choose a product' },
-  checking: { orb: 'processing', label: 'Checking…', loading: 'Checking your spending rules…' },
-  approving: { orb: 'approval', label: 'Waiting for your approval' },
-  confirming: { orb: 'processing', label: 'Working…', loading: 'One moment…' },
-  addressing: { orb: 'approval', label: 'Waiting for your address' },
-  paying: { orb: 'payment', label: 'Waiting for payment' },
-  done: { orb: 'success', label: 'Paid' },
-  failed: { orb: 'error', label: 'Not completed' },
+  idle: { label: 'Ready' },
+  searching: { label: 'Searching…', loading: 'Searching merchants…' },
+  choosing: { label: 'Choose a product' },
+  checking: { label: 'Checking…', loading: 'Checking your spending rules…' },
+  approving: { label: 'Waiting for your approval' },
+  confirming: { label: 'Working…', loading: 'One moment…' },
+  addressing: { label: 'Waiting for your address' },
+  paying: { label: 'Waiting for payment' },
+  done: { label: 'Paid' },
+  failed: { label: 'Not completed' },
 }
 
 /* ── Rail icons ─────────────────────────────────────────────── */
@@ -305,7 +295,7 @@ function BuyerContent() {
     setMessages([])
   }
 
-  const { orb: orbStatus, label: stepLabel, loading: loadingText } = STEP_INFO[step]
+  const { label: stepLabel, loading: loadingText } = STEP_INFO[step]
   const isLoading = !!loadingText
   const hasMessages = messages.length > 0
   const lastApproval = messages.filter(m => m.card?.type === 'approval').at(-1)?.id
@@ -316,10 +306,10 @@ function BuyerContent() {
   const userName = user?.display_name?.split(' ')[0] || 'there'
 
   return (
-    <div className="h-screen flex flex-col overflow-hidden relative">
+    <div className="h-dvh flex flex-col overflow-hidden relative">
       <DemoBanner />
       <div className="flex-1 flex overflow-hidden relative">
-      <AmbientBackground variant="subtle" />
+      <AmbientBackground />
 
       {/* ═══ LEFT RAIL ═══ */}
       <aside className="hidden lg:flex flex-col items-center py-6 px-3 gap-1 relative z-20 w-16">
@@ -413,36 +403,20 @@ function BuyerContent() {
                 <motion.div
                   initial={{ opacity: 0, y: 12 }}
                   animate={{ opacity: 1, y: 0 }}
-                  className="flex flex-col items-center justify-center pt-8 lg:pt-16 pb-8"
+                  className="flex flex-col items-center justify-center pt-4 lg:pt-8 pb-8"
                 >
-                  <AgentSetuOrb variant="compact" status={orbStatus} />
+                  <Object3D name="agent" size={208} float className="w-36 h-36 sm:w-52 sm:h-52" />
 
-                  <div className="text-center mt-4 mb-6">
-                    <h2 className="text-xl font-bold text-[var(--text-primary)] mb-1">
-                      {greeting}, {userName}.
-                    </h2>
-                    <p className="text-sm text-[var(--text-muted)]">
-                      What would you like me to find?
-                    </p>
-                  </div>
+                  <h1 className="mt-5 text-3xl sm:text-4xl font-bold tracking-tight text-center text-[var(--text-primary)]">
+                    {greeting}, {userName}.
+                  </h1>
+                  <p className="mt-2 mb-8 text-[var(--text-secondary)]">What would you like me to find?</p>
 
-                  {/* Quick chips */}
-                  <div className="flex flex-wrap gap-2 justify-center max-w-md">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 w-full">
                     {QUICK_INTENTS.map(q => (
-                      <button
-                        key={q.label}
-                        onClick={() => handleSubmit(q.text)}
-                        className="
-                          flex items-center gap-1.5 px-4 py-2
-                          bg-[var(--surface)] border border-[var(--border)]
-                          rounded-full text-xs font-medium text-[var(--text-secondary)]
-                          hover:border-[var(--accent)]/30 hover:text-[var(--accent)]
-                          hover:bg-[var(--accent-soft)] hover:shadow-sm
-                          transition-all duration-200
-                        "
-                      >
-                        <span>{q.emoji}</span>
-                        <span>{q.label}</span>
+                      <button key={q.label} type="button" onClick={() => handleSubmit(q.text)} title={q.text} className="neo-card neo-card-interactive px-3 pt-4 pb-3 flex flex-col items-center gap-2 text-sm font-medium text-[var(--text-primary)]">
+                        <Object3D name={q.art} size={64} />
+                        {q.label}
                       </button>
                     ))}
                   </div>
@@ -478,10 +452,9 @@ function BuyerContent() {
                           {/* User message */}
                           {msg.role === 'user' && (
                             <div className="
-                              bg-linear-to-r from-[var(--accent-soft)] to-[var(--green-50)]
-                              border border-[var(--accent)]/10
+                              btn-user
                               rounded-2xl rounded-br-md px-4 py-3
-                              text-sm text-[var(--text-primary)]
+                              text-sm
                             ">
                               {msg.content}
                             </div>
@@ -491,18 +464,10 @@ function BuyerContent() {
                           {msg.role === 'agent' && (
                             <div className="space-y-3">
                               <div className="flex items-start gap-2.5">
+                                <Object3D name="agent" size={32} className="shrink-0 mt-1" />
                                 <div className="
-                                  w-7 h-7 rounded-full shrink-0 mt-0.5
-                                  bg-linear-to-br from-[var(--green-200)] to-[var(--teal-200)]
-                                  flex items-center justify-center shadow-sm
-                                ">
-                                  <Sparkles size={11} className="text-[var(--accent)]" />
-                                </div>
-                                <div className="
-                                  bg-[var(--surface)] border border-[var(--border)]
-                                  rounded-2xl rounded-bl-md px-4 py-3
+                                  neo-card rounded-2xl! rounded-bl-md! px-4 py-3
                                   text-sm text-[var(--text-secondary)] flex-1
-                                  shadow-xs
                                 ">
                                   {msg.content}
                                 </div>
@@ -622,7 +587,6 @@ function BuyerContent() {
             <div className="max-w-2xl mx-auto">
               <AgentComposer
                 onSubmit={handleSubmit}
-                showQuickActions={false}
                 placeholder="What would you like to buy?"
                 loading={isLoading}
                 autoFocus
@@ -639,7 +603,7 @@ function BuyerContent() {
 export default function BuyerPage() {
   return (
     <Suspense fallback={
-      <div className="h-screen flex items-center justify-center" style={{ background: 'var(--bg)' }}>
+      <div className="h-dvh flex items-center justify-center" style={{ background: 'var(--bg)' }}>
         <Loader2 className="animate-spin text-[var(--accent)]" size={24} />
       </div>
     }>
