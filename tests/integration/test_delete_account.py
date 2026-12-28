@@ -33,7 +33,7 @@ def everything(session) -> str:
     return "\n".join(str(tuple(row)) for table in SQLModel.metadata.sorted_tables for row in session.execute(table.select()))
 
 
-def test_no_trace_of_the_person_is_left_but_the_store_keeps_its_records(client, session, owner):  # noqa: F811
+def test_no_trace_of_the_person_is_left_but_the_store_keeps_its_records(client, session, owner, caplog):  # noqa: F811
     headers = client.post("/v1/auth/signup", json={
         "email": "zubin.q@example.com", "password": PASSWORD, "display_name": "Zubin Q"}).json()
     user_id, headers = headers["user_id"], {"Authorization": f"Bearer {headers['access_token']}"}
@@ -53,6 +53,7 @@ def test_no_trace_of_the_person_is_left_but_the_store_keeps_its_records(client, 
     assert delete(client, headers).json() == {"success": True}
     left = everything(session).lower()
     assert [word for word in personal if word in left] == []
+    assert [word for word in personal if word in caplog.text.lower()] == []  # nor in the server log
 
     sale = client.get(f"/v1/transactions/{txn}", headers=owner).json()
     assert (sale["amount_inr"], sale["state"]) == (898, "RECEIPT_ISSUED")

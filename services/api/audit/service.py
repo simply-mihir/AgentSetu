@@ -61,7 +61,7 @@ class AuditService:
             session.refresh(event)
         logger.info(
             f"AUDIT [{event.event_id}] {event_type} | txn={transaction_id} | "
-            f"actor={actor} | decision={decision} | result={result}"
+            f"actor={actor} | decision={decision}"  # not the result: it can hold what a buyer wrote
         )
         return event
 
