@@ -1,5 +1,6 @@
 'use client'
 
+import { ViewTransition } from 'react'
 import Link from 'next/link'
 import { Landmark, ShoppingBag, Package, Store, FileText, LogOut, User } from 'lucide-react'
 import DemoBanner from './DemoBanner'
@@ -57,14 +58,15 @@ export default function Nav({ active }: { active: NavKey }) {
                 href={item.href}
                 aria-label={item.label}
                 aria-current={isActive ? 'page' : undefined}
-                className={`flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-xl text-sm font-medium transition-all duration-200 ${
+                className={`relative flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-xl text-sm font-medium transition-all duration-200 ${
                   isActive
-                    ? 'glass-key text-[var(--accent)]'
+                    ? 'text-[var(--accent)]'
                     : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-soft)]'
                 }`}
               >
-                <Icon size={15} />
-                <span className="hidden sm:inline">{item.label}</span>
+                {isActive && <ViewTransition name="menu-key" share="menu-key"><span className="glass-key absolute inset-0 rounded-xl" /></ViewTransition>}
+                <Icon size={15} className="relative" />
+                <span className="relative hidden sm:inline">{item.label}</span>
               </Link>
             )
           })}

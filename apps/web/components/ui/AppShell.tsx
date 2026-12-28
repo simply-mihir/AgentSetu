@@ -5,7 +5,8 @@ import Link from 'next/link'
 import { ArrowLeft } from 'lucide-react'
 import Nav, { type NavKey } from './Nav'
 import AmbientBackground from './AmbientBackground'
-import Object3D, { type ObjectName } from './Object3D'
+import LiveObject from './LiveObject'
+import type { ObjectName } from './Object3D'
 
 const ART: Record<NavKey, ObjectName> = { buyer: 'agent', orders: 'parcel', merchant: 'store', payouts: 'coins', audit: 'chain', settings: 'gate' }
 const WIDTHS = { narrow: 'max-w-2xl', medium: 'max-w-4xl', wide: 'max-w-6xl' }
@@ -29,7 +30,7 @@ export default function AppShell({ active, title, subtitle, back, art = ART[acti
       <title>{`${title} · AgentSetu`}</title>
       <AmbientBackground />
       <Nav active={active} />
-      <main className={`${WIDTHS[width]} mx-auto w-full px-4 py-6 space-y-6 relative z-10`}>
+      <main className={`${WIDTHS[width]} mx-auto w-full px-4 py-6 space-y-6 relative z-10 arrive`}>
         <header className="flex items-center gap-4 sm:gap-8">
           <div className="flex-1 min-w-0">
             {back && (
@@ -37,11 +38,11 @@ export default function AppShell({ active, title, subtitle, back, art = ART[acti
                 <ArrowLeft size={14} /> Back
               </Link>
             )}
-            <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-[var(--text-primary)] text-balance">{title}</h1>
+            <h1 className="text-4xl sm:text-6xl leading-[0.98] font-bold tracking-tight text-[var(--text-primary)] text-balance">{title}</h1>
             {subtitle && <p className="mt-2 text-[var(--text-secondary)] text-sm sm:text-base max-w-[56ch]">{subtitle}</p>}
             {actions && <div className="flex gap-2 flex-wrap mt-4">{actions}</div>}
           </div>
-          <Object3D name={art} size={168} float className="shrink-0 w-24 h-24 sm:w-[168px] sm:h-[168px]" />
+          <LiveObject name={art} size={184} className="w-24 h-24 sm:w-[184px] sm:h-[184px]" />
         </header>
         {children}
       </main>

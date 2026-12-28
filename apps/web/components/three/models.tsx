@@ -75,14 +75,14 @@ export function Store() {
   )
 }
 
-export function Parcel() {
+export function Parcel({ ribbon }: { ribbon?: THREE.Material }) {
   const shape = useMemo(() => new RoundedBoxGeometry(0.5, 0.42, 0.5, 3, 0.05), [])
   useEffect(() => () => shape.dispose(), [shape])
   return (
     <group>
       <mesh geometry={shape} castShadow><meshStandardMaterial color={C.white} roughness={0.5} /></mesh>
-      <mesh><boxGeometry args={[0.13, 0.43, 0.51]} /><meshStandardMaterial color={C.green} roughness={0.4} /></mesh>
-      <mesh><boxGeometry args={[0.51, 0.43, 0.13]} /><meshStandardMaterial color={C.green} roughness={0.4} /></mesh>
+      <mesh material={ribbon}><boxGeometry args={[0.13, 0.43, 0.51]} />{!ribbon && <meshStandardMaterial color={C.green} roughness={0.4} />}</mesh>
+      <mesh material={ribbon}><boxGeometry args={[0.51, 0.43, 0.13]} />{!ribbon && <meshStandardMaterial color={C.green} roughness={0.4} />}</mesh>
     </group>
   )
 }

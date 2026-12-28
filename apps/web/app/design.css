@@ -107,7 +107,7 @@ html {
 body {
   background: var(--bg);
   color: var(--text-primary);
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   min-height: 100vh;
@@ -367,15 +367,69 @@ body {
    LIGHT AND 3D OBJECTS
    ═══════════════════════════════════════════════════════════════════════════ */
 
-.ambient-bg {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
+.ambient-bg { position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
+/* Light that drifts in when a page opens, then rests: moving it all the time is costly without a graphics card. */
+.ambient-bg::before, .ambient-bg::after { content: ""; position: absolute; inset: -20%; }
+.ambient-bg::before {
   background:
-    radial-gradient(60vw 46vh at 88% -6%, rgba(103, 216, 181, 0.34), transparent 70%),
-    radial-gradient(52vw 52vh at -8% 34%, rgba(165, 235, 211, 0.40), transparent 70%),
-    radial-gradient(70vw 44vh at 62% 112%, rgba(103, 216, 181, 0.26), transparent 72%);
+    radial-gradient(44vw 40vh at 82% 14%, rgba(103, 216, 181, 0.42), transparent 70%),
+    radial-gradient(40vw 44vh at 14% 42%, rgba(165, 235, 211, 0.52), transparent 70%);
+}
+.ambient-bg::after { background: radial-gradient(56vw 40vh at 60% 92%, rgba(103, 216, 181, 0.34), transparent 72%); }
+@media (prefers-reduced-motion: no-preference) {
+  .ambient-bg::before { animation: wander 2.4s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+  .ambient-bg::after { animation: wander 2.4s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+}
+@keyframes wander { from { transform: translate(-9%, 7%) scale(1.16); } }
+
+/* The parts of a page arrive one after another. "backwards" leaves no transform behind, which dialogs inside need. */
+.score-bar-fill, .grow-bar { transform-origin: 0 100%; }
+@media (prefers-reduced-motion: no-preference) {
+  .arrive > * { animation: arrive 0.65s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+  .arrive > :nth-child(2) { animation-delay: 60ms; }
+  .arrive > :nth-child(3) { animation-delay: 120ms; }
+  .arrive > :nth-child(4) { animation-delay: 180ms; }
+  .arrive > :nth-child(5) { animation-delay: 240ms; }
+  .arrive > :nth-child(n+6) { animation-delay: 300ms; }
+  .grow-bar { animation: grow-bar 0.8s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+  .score-bar-fill { animation: fill-bar 1s cubic-bezier(0.16, 1, 0.3, 1) 0.25s backwards; }
+  .lively { transition: transform 450ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+  .neo-card-interactive:hover .lively { transform: translateY(-8px) rotate(-7deg) scale(1.14); }
+  .work-orbit { animation: orbit 2.6s linear infinite; }
+  .work-wait { animation: wait-hop 0.9s ease-in-out infinite; }
+  .work-middle { animation: object-float 2.6s ease-in-out infinite; }
+}
+@keyframes arrive { from { opacity: 0; transform: translateY(30px); } }
+@keyframes grow-bar { from { transform: scaleY(0); } }
+@keyframes fill-bar { from { transform: scaleX(0); } }
+
+/* Products on a flat circle around the agent: small and behind it at the far side. */
+.work-stage { position: relative; width: 150px; height: 96px; flex-shrink: 0; }
+.work-middle { position: absolute; left: 37px; top: 8px; z-index: 1; }
+.work-orbit, .work-wait { position: absolute; left: 56px; top: 34px; }
+.work-wait { left: 8px; top: 44px; z-index: 2; }
+@keyframes orbit {
+  0%, 100% { transform: translate(56px, 0) scale(0.9); z-index: 2; }
+  12.5%    { transform: translate(40px, 15px) scale(1.05); }
+  25%      { transform: translate(0, 22px) scale(1.12); }
+  37.5%    { transform: translate(-40px, 15px) scale(1.05); }
+  50%      { transform: translate(-56px, 0) scale(0.9); z-index: 0; }
+  62.5%    { transform: translate(-40px, -13px) scale(0.72); }
+  75%      { transform: translate(0, -19px) scale(0.64); }
+  87.5%    { transform: translate(40px, -13px) scale(0.72); }
+}
+@keyframes wait-hop { 50% { transform: translateY(-9px); } }
+
+.journey { position: relative; height: 104px; margin-bottom: 20px; }
+.journey img { max-width: none; }
+.journey-road { position: absolute; left: 12%; right: 12%; bottom: 10px; height: 6px; border-radius: 3px; background: var(--green-200); transform-origin: 0 50%; }
+.journey-stop { position: absolute; width: max-content; bottom: 14px; translate: -50% 0; transform-origin: 50% 100%; }
+
+/* From page to page: the object and the key of the menu move, the rest fades. */
+::view-transition-group(.page-object), ::view-transition-group(.menu-key) { animation-duration: 480ms; animation-timing-function: cubic-bezier(0.34, 1.3, 0.64, 1); }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 160ms; }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
 
 .object-3d { filter: drop-shadow(0 16px 14px rgba(15, 114, 99, 0.24)); }
@@ -400,22 +454,118 @@ body {
   box-shadow: var(--glass-edge), 0 40px 70px -40px rgba(15, 114, 99, 0.45);
 }
 
-/* A picture of the app that lies back in space. */
-.tilt-stage { perspective: 1400px; }
-.tilt-picture {
-  width: 100%;
-  height: auto;
-  border-radius: 16px;
-  box-shadow: 0 0 0 1px rgba(15, 114, 99, 0.08), 0 40px 70px -30px rgba(15, 114, 99, 0.45);
+.kinetic-title {
+  font-family: var(--font-display);
+  font-size: min(13vw, 8.2rem);
+  line-height: 0.9;
+  letter-spacing: -0.035em;
+  color: var(--text-primary);
+}
+.kinetic-word { display: inline-block; white-space: nowrap; }
+.kinetic-letter {
+  display: inline-block;
+  font-variation-settings: "wdth" 86, "wght" 640;
 }
 
+/* The scene fills the window. Its water fades into this sky. */
+.story-stage { background: linear-gradient(#EAF8F2, #BFEBDB 46%, #7FD6BC 75%); }
+/* Keeps the text readable where the scene comes close to it. */
+.story-veil {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(#E4F6EE 0%, rgba(228, 246, 238, 0.82) 46%, transparent 62%);
+}
+.story-panel {
+  position: absolute;
+  inset: 0 0 auto;
+  padding: 84px 20px 0;
+}
+.story-panel > * { pointer-events: auto; }
+.story-panel-off > * { pointer-events: none; }
+@media (min-width: 640px) { .story-panel { padding-inline: 40px; } }
 @media (min-width: 1024px) {
-  .story-stage { mask-image: linear-gradient(90deg, transparent 30%, #000 54%); }
+  .story-panel { padding-top: clamp(84px, 13vh, 150px); max-width: 52rem; }
+  .story-veil { background: radial-gradient(58% 62% at 12% 26%, rgba(228, 246, 238, 0.92) 0%, rgba(228, 246, 238, 0.66) 48%, transparent 78%); }
 }
-@media (max-width: 1023px) {
-  /* Text passes under the scene. */
-  .story-stage { background: linear-gradient(var(--bg) 86%, transparent); }
+
+.verdict { border-radius: 12px; padding: 7px 13px; font-size: 14px; overflow: hidden; transition: background-color 250ms, color 250ms; }
+.verdict-pay { background: #0F7263; color: #FFFFFF; }
+.verdict-wait { background: #FFD98A; color: #4A3000; }
+.verdict-refuse { background: #B32C3E; color: #FFFFFF; }
+
+.nav-link { background: linear-gradient(currentColor, currentColor) 0 100% / 0 2px no-repeat; padding-block: 4px; transition: background-size 300ms cubic-bezier(0.16, 1, 0.3, 1); }
+.nav-link:hover { background-size: 100% 2px; }
+
+.ask-belt { display: flex; margin-top: 4rem; width: max-content; }
+.ask-belt-half { display: flex; gap: 20px; padding-right: 20px; }
+.ask-parcel {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 14px 34px 14px 18px;
+  border-radius: 28px;
+  background: #A5EBD3;
+  color: #0A3A30;
+  font-family: var(--font-display);
+  font-size: clamp(1.4rem, 2.4vw, 2.1rem);
+  font-weight: 650;
+  white-space: nowrap;
+  transition: background-color 250ms;
 }
+.ask-parcel:hover, .ask-parcel:focus-visible { background: #FFFFFF; }
+
+.role-panel {
+  width: 100%;
+  max-width: 1400px;
+  margin-inline: auto;
+  border-radius: 28px;
+  padding: 32px 22px 22px;
+  display: grid;
+  gap: 32px;
+  overflow: hidden;
+}
+@media (min-width: 1024px) {
+  .role-panel { grid-template-columns: 5fr 8fr; align-items: center; gap: 56px; padding: 56px; min-height: 80dvh; }
+}
+.role-buyer { background: #8FE3C8; color: #082B23; }
+.role-merchant { background: #0C6B5B; color: #FFFFFF; }
+.role-auditor { background: #FCFEFD; color: #17231F; }
+.role-film { width: 100%; height: auto; border-radius: 16px; background: #F3FAF7; box-shadow: 0 40px 70px -30px rgba(4, 40, 32, 0.55); }
+.role-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 15px 26px;
+  border-radius: 16px;
+  background: #06281F;
+  color: #FFFFFF;
+  font-weight: 600;
+  transition: transform 250ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.role-merchant .role-button { background: #FFFFFF; color: #06281F; }
+.role-button:hover { transform: translateY(-3px); }
+.role-button:active { transform: translateY(1px); }
+.role-button svg { transition: transform 250ms; }
+.role-button:hover svg { transform: translateX(5px); }
+
+.typed-cursor { display: inline-block; width: 0.6em; height: 1.1em; margin-right: -0.6em; vertical-align: text-bottom; background: var(--soft-mint); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .kinetic-letter { animation: letter-rise 0.9s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+  .ask-belt-on { animation: belt 46s linear infinite; }
+  .ask-belt:hover, .ask-belt:focus-within { animation-play-state: paused; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ask-belt { width: auto; }
+  .ask-parcel { white-space: normal; text-align: left; }
+  .ask-belt-half { flex-wrap: wrap; padding-inline: 20px; }
+  .ask-belt-half[aria-hidden='true'] { display: none; }
+}
+@keyframes letter-rise {
+  from { opacity: 0; transform: translateY(0.75em) rotate(9deg); }
+}
+@keyframes belt { to { transform: translateX(-50%); } }
 
 .rule-slider {
   appearance: none;

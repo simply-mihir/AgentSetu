@@ -116,7 +116,7 @@ export default function OrderList({ scope, merchantId, emptyMessage, emptyAction
           />
         ) : <EmptyState message={emptyMessage} action={emptyAction} />
       ) : (
-        <div className={`space-y-2 transition-opacity ${loading ? 'opacity-60' : ''}`}>
+        <div className={`arrive space-y-2 transition-opacity ${loading ? 'opacity-60' : ''}`}>
           {data.items.map(txn => {
             const status = orderState(txn.state)
             const refund = txn.refund_status && refundState(txn.refund_status, txn.refund_amount_inr, txn.amount_inr)

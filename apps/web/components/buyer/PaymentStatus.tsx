@@ -6,6 +6,7 @@ import { motion } from 'framer-motion'
 import toast from 'react-hot-toast'
 import { ArrowRight, CheckCircle2, ExternalLink, Lock, RefreshCw } from 'lucide-react'
 import AddressDialog from '@/components/orders/AddressDialog'
+import Journey from './Journey'
 import { extractErrorMessage, paymentsApi, transactionsApi, type TransactionDetail } from '@/lib/api'
 import { UNPAID_STATES, chargeRows, inr, itemsText, orderState } from '@/lib/orders'
 
@@ -81,6 +82,8 @@ export default function PaymentStatus({ transactionId, onSettled }: Props) {
         </span>
         <span className={`${status.chip} ml-auto`} aria-live="polite">{status.label}</span>
       </div>
+
+      {(open || paid) && <Journey paid={paid} />}
 
       <div className="text-center py-5 mb-5 rounded-2xl bg-[var(--surface-soft)] border border-[var(--border)]">
         <div className="text-4xl font-extrabold text-[var(--text-primary)] tracking-tight">{inr(order.amount_inr)}</div>

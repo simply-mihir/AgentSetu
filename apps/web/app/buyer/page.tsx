@@ -16,10 +16,12 @@ import MerchantCard from '@/components/buyer/MerchantCard'
 import AddressDialog from '@/components/orders/AddressDialog'
 import ApprovalSheet, { type PendingOrder } from '@/components/buyer/ApprovalSheet'
 import PaymentStatus from '@/components/buyer/PaymentStatus'
+import AgentAtWork from '@/components/buyer/AgentAtWork'
 import ConstraintChips from '@/components/buyer/ConstraintChips'
 import AmbientBackground from '@/components/ui/AmbientBackground'
 import DemoBanner from '@/components/ui/DemoBanner'
 import AgentComposer from '@/components/ui/AgentComposer'
+import LiveObject from '@/components/ui/LiveObject'
 import Object3D, { type ObjectName } from '@/components/ui/Object3D'
 
 /** What the agent is doing. Finished orders stay in the chat, so a new request can start at any time. */
@@ -405,17 +407,17 @@ function BuyerContent() {
                   animate={{ opacity: 1, y: 0 }}
                   className="flex flex-col items-center justify-center pt-4 lg:pt-8 pb-8"
                 >
-                  <Object3D name="agent" size={208} float className="w-36 h-36 sm:w-52 sm:h-52" />
+                  <LiveObject name="agent" size={240} className="w-40 h-40 sm:w-60 sm:h-60" />
 
-                  <h1 className="mt-5 text-3xl sm:text-4xl font-bold tracking-tight text-center text-[var(--text-primary)]">
+                  <h1 className="mt-3 text-4xl sm:text-6xl font-bold tracking-tight text-center text-[var(--text-primary)]">
                     {greeting}, {userName}.
                   </h1>
                   <p className="mt-2 mb-8 text-[var(--text-secondary)]">What would you like me to find?</p>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 w-full">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 w-full arrive">
                     {QUICK_INTENTS.map(q => (
                       <button key={q.label} type="button" onClick={() => handleSubmit(q.text)} title={q.text} className="neo-card neo-card-interactive px-3 pt-4 pb-3 flex flex-col items-center gap-2 text-sm font-medium text-[var(--text-primary)]">
-                        <Object3D name={q.art} size={64} />
+                        <Object3D name={q.art} size={72} className="lively" />
                         {q.label}
                       </button>
                     ))}
@@ -443,9 +445,10 @@ function BuyerContent() {
                     {messages.map((msg) => (
                       <motion.div
                         key={msg.id}
-                        initial={{ opacity: 0, y: 8 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.2 }}
+                        initial={{ opacity: 0, y: 26, scale: 0.94 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        transition={{ type: 'spring', stiffness: 260, damping: 24 }}
+                        style={{ transformOrigin: msg.role === 'user' ? '100% 100%' : '0% 0%' }}
                         className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
                       >
                         <div className={`max-w-[90%] ${msg.role === 'user' ? 'w-auto' : 'w-full'}`}>
@@ -553,14 +556,8 @@ function BuyerContent() {
                     <motion.div
                       initial={{ opacity: 0 }}
                       animate={{ opacity: 1 }}
-                      className="flex items-center gap-3 ml-9"
                     >
-                      <div className="w-7 h-7 rounded-full bg-linear-to-br from-[var(--green-200)] to-[var(--teal-200)] flex items-center justify-center shadow-sm">
-                        <Loader2 size={11} className="animate-spin text-[var(--accent)]" />
-                      </div>
-                      <span className="text-xs text-[var(--text-muted)]">
-                        {loadingText}
-                      </span>
+                      <AgentAtWork text={loadingText} searching={step === 'searching'} />
                     </motion.div>
                   )}
 

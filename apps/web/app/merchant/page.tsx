@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import toast from 'react-hot-toast'
-import { Code, CreditCard, Landmark, Package, Pause, Pencil, Percent, Play, RotateCcw, Shield, ShoppingBag, Star, Tag, Upload, Users } from 'lucide-react'
+import { Code, CreditCard, Pause, Pencil, Play, RotateCcw } from 'lucide-react'
 import CloseStore from '@/components/merchant/CloseStore'
 import StorePage from '@/components/merchant/StorePage'
 import SalesChart from '@/components/merchant/SalesChart'
@@ -12,6 +12,8 @@ import Dialog from '@/components/ui/Dialog'
 import RemoteImage from '@/components/ui/RemoteImage'
 import { ErrorState } from '@/components/ui/StateViews'
 import { analyticsApi, extractErrorMessage, healthApi, merchantsApi, type Health, type Merchant, type Overview } from '@/lib/api'
+import CountUp from '@/components/ui/CountUp'
+import Object3D, { type ObjectName } from '@/components/ui/Object3D'
 import { inr } from '@/lib/orders'
 
 export default function MerchantPage() {
@@ -66,6 +68,18 @@ function Dashboard({ store, reload }: { store: Merchant; reload: () => void }) {
     ['Visibility score', `${overview.visibility_score.total}/100`, 'how well agents can use your store'],
   ]
 
+  const sections: { art: ObjectName; label: string; desc: string; href: string; owner?: boolean }[] = [
+    { art: 'shelf', label: 'Products', desc: 'Prices, stock and details', href: `/merchant/products${query}` },
+    { art: 'parcel', label: 'Orders and refunds', desc: 'What agents bought', href: `/merchant/orders${query}` },
+    { art: 'gate', label: 'Agent policy', desc: 'Limits and refunds', href: `/merchant/policy${query}` },
+    { art: 'coins', label: 'Delivery and discounts', desc: 'Delivery fee and codes', href: `/merchant/pricing${query}` },
+    { art: 'chain', label: 'GST and invoices', desc: 'GSTIN, rates and exports', href: `/merchant/tax${query}`, owner: true },
+    { art: 'coins', label: 'Payouts', desc: 'Your balance and bank account', href: `/merchant/payouts${query}`, owner: true },
+    { art: 'star', label: 'Reviews', desc: 'What buyers say', href: `/merchant/reviews${query}` },
+    { art: 'store', label: 'Team', desc: 'Who works for your store', href: `/merchant/team${query}` },
+    { art: 'shelf', label: 'Import catalog', desc: 'Add many products at once', href: '/merchant/import', owner: true },
+  ]
+
   return (
     <>
       <div className="neo-card p-5 flex items-center gap-4 flex-wrap">
@@ -106,29 +120,17 @@ function Dashboard({ store, reload }: { store: Merchant; reload: () => void }) {
           {(stats || Array.from({ length: 4 }, () => null)).map((stat, i) => stat ? (
             <div key={stat[0]} className="neo-card p-4">
               <div className="text-xs text-[var(--text-muted)]">{stat[0]}</div>
-              <div className="text-2xl font-bold text-[var(--text-primary)] my-1">{stat[1]}</div>
+              <div className="font-display text-4xl font-bold tracking-tight text-[var(--text-primary)] my-1"><CountUp value={stat[1]} /></div>
               <div className="text-xs text-[var(--text-secondary)]">{stat[2]}</div>
             </div>
           ) : <div key={i} className="neo-card h-24 shimmer" />)}
         </div>
       )}
 
-      <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
-        {[
-          { icon: Package, label: 'Products', desc: 'Prices, stock and details', href: `/merchant/products${query}` },
-          { icon: ShoppingBag, label: 'Orders and refunds', desc: 'What agents bought', href: `/merchant/orders${query}` },
-          { icon: Shield, label: 'Agent policy', desc: 'Limits and refunds', href: `/merchant/policy${query}` },
-          { icon: Tag, label: 'Delivery and discounts', desc: 'Delivery fee and codes', href: `/merchant/pricing${query}` },
-          ...(canManage ? [
-            { icon: Percent, label: 'GST and invoices', desc: 'GSTIN, rates and exports', href: `/merchant/tax${query}` },
-            { icon: Landmark, label: 'Payouts', desc: 'Your balance and bank account', href: `/merchant/payouts${query}` },
-          ] : []),
-          { icon: Star, label: 'Reviews', desc: 'What buyers say', href: `/merchant/reviews${query}` },
-          { icon: Users, label: 'Team', desc: 'Who works for your store', href: `/merchant/team${query}` },
-          ...(canManage ? [{ icon: Upload, label: 'Import catalog', desc: 'Add many products at once', href: '/merchant/import' }] : []),
-        ].map(item => (
+      <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 arrive">
+        {sections.filter(item => !item.owner || canManage).map(item => (
           <Link key={item.label} href={item.href} className="neo-card neo-card-interactive p-5 block">
-            <span className="event-icon text-[var(--accent)] mb-3"><item.icon size={16} /></span>
+            <Object3D name={item.art} size={76} className="lively mb-2 -ml-1" />
             <h3 className="font-semibold text-[var(--text-primary)] text-sm">{item.label}</h3>
             <p className="text-[var(--text-muted)] text-xs mt-0.5">{item.desc}</p>
           </Link>

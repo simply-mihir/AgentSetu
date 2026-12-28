@@ -71,16 +71,16 @@ export default function EventTimeline({ events, compact = false }: Props) {
         return (
           <motion.div
             key={event.event_id}
-            initial={{ opacity: 0, x: -8 }}
+            initial={{ opacity: 0, x: -18 }}
             animate={{ opacity: 1, x: 0 }}
-            transition={{ delay: i * 0.04 }}
+            transition={{ delay: Math.min(i, 12) * 0.09, type: 'spring', stiffness: 200, damping: 22 }}
             className="flex gap-3"
           >
             {/* Timeline line */}
             <div className="flex flex-col items-center">
               <div className="event-icon" style={{ color: actorColor }}><Icon size={14} /></div>
               {i < events.length - 1 && (
-                <div className="w-px flex-1 my-1" style={{ background: 'var(--border)' }} />
+                <motion.div initial={{ scaleY: 0 }} animate={{ scaleY: 1 }} transition={{ delay: Math.min(i, 12) * 0.09 + 0.15, duration: 0.25 }} className="w-0.5 flex-1 my-1 origin-top bg-[var(--green-200)]" />
               )}
             </div>
 

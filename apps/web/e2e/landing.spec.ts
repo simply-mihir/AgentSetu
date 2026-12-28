@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { failOnPageError } from './helpers'
 
 test('the landing page works without 3D graphics', async ({ page }) => {
@@ -16,16 +16,34 @@ test('the landing page works without 3D graphics', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Select' }).first()).toBeVisible()
 })
 
-test('the example order follows the limits', async ({ page }) => {
+/** Scroll to a step of the story: 1 to 4. */
+const showStep = (page: Page, step: number) => page.evaluate(step => {
+  const story = document.querySelector<HTMLElement>('.story-stage')!.parentElement!
+  window.scrollTo({ top: story.offsetTop + (story.offsetHeight - window.innerHeight) * step / 4, behavior: 'instant' })
+}, step)
+
+test('the example orders follow the limit', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
-  const amount = page.getByLabel('Order total')
-  const answer = page.locator('#features').getByRole('status')
-  for (const [value, title] of [['499', 'May be paid'], ['549', 'Waits for you'], ['1499', 'Waits for you'], ['1549', 'Refused']]) {
-    await amount.fill(value)
-    await expect(answer).toContainText(title)
+  await showStep(page, 2)
+  const limit = page.getByLabel('Buy without asking, up to')
+  const orders = page.getByRole('status', { name: 'Example orders' })
+  for (const [value, answers] of [['0', ['₹120 waits', '₹1,240 waits']], ['500', ['₹349 paid', '₹898 waits']], ['1500', ['₹1,240 paid', '₹2,199 refused']]] as const) {
+    await limit.fill(value)
+    for (const answer of answers) await expect(orders).toContainText(answer)
   }
 })
+
+for (const graphics of [true, false]) {
+  test(`an order at the gate waits until the visitor approves it, ${graphics ? 'with' : 'without'} 3D graphics`, async ({ page }) => {
+    failOnPageError(page)
+    if (!graphics) await page.addInitScript(() => { HTMLCanvasElement.prototype.getContext = () => null })
+    await page.goto('/')
+    await showStep(page, 3)
+    await page.getByRole('button', { name: /^Approve ₹/ }).click({ timeout: 20_000 })
+    await expect(page.getByText(/^You approved 1/)).toBeVisible()
+  })
+}
 
 test('on a phone nothing is wider than the screen', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 })

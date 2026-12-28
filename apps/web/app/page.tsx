@@ -1,16 +1,19 @@
 'use client'
 
 import { useState } from 'react'
-import Image, { type StaticImageData } from 'next/image'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { MotionConfig, motion } from 'framer-motion'
+import { motion, useScroll } from 'framer-motion'
 import { ArrowRight, Play } from 'lucide-react'
 import toast from 'react-hot-toast'
-import AmbientBackground from '@/components/ui/AmbientBackground'
 import AgentComposer from '@/components/ui/AgentComposer'
-import RuleDemo from '@/components/landing/RuleDemo'
+import AskBelt from '@/components/landing/AskBelt'
+import KineticTitle from '@/components/landing/KineticTitle'
+import Roles, { type Role } from '@/components/landing/Roles'
 import Story from '@/components/landing/Story'
+import TypedCommand from '@/components/landing/TypedCommand'
+import Wordmark from '@/components/landing/Wordmark'
+import Words from '@/components/landing/Words'
 import auditPicture from '@/components/landing/images/audit.webp'
 import buyerPicture from '@/components/landing/images/buyer.webp'
 import merchantPicture from '@/components/landing/images/merchant.webp'
@@ -20,30 +23,6 @@ import { homeFor } from '@/lib/session'
 import { API_URL } from '@/lib/wake'
 
 const REPO = 'https://github.com/simply-mihir/AgentSetu'
-
-const reveal = {
-  initial: { opacity: 0, y: 28 },
-  whileInView: { opacity: 1, y: 0 },
-  viewport: { once: true, amount: 0.2 },
-  transition: { duration: 0.7, ease: [0.16, 1, 0.3, 1] },
-} as const
-
-interface Role { title: string; demo: DemoRole; href: string; picture: StaticImageData; alt: string; text: string }
-
-const ROLES: Role[] = [
-  {
-    title: 'Buyer', demo: 'buyer', href: '/buyer', picture: buyerPicture, alt: 'The shop: a request for organic honey under 500 rupees and the best match',
-    text: 'Ask for something, see why it was chosen, and pay on a simulated page. Then change your limits and watch the next order wait for you.',
-  },
-  {
-    title: 'Merchant', demo: 'store', href: '/merchant', picture: merchantPicture, alt: 'The store console with sales, orders and settings',
-    text: 'A store with a month of sales. Send an order, decide a refund, and set what agents may buy.',
-  },
-  {
-    title: 'Auditor', demo: 'store', href: '/audit', picture: auditPicture, alt: 'The audit center with a list of paid orders',
-    text: 'Open any order and see who did what, when and why, with its seals checked.',
-  },
-]
 
 function Logo({ size = 36 }: { size?: number }) {
   return (
@@ -61,6 +40,7 @@ export default function Home() {
   const router = useRouter()
   const { user, isDemoMode, startDemo } = useAuth()
   const [starting, setStarting] = useState(false)
+  const { scrollYProgress } = useScroll()
 
   /** Go to a page of the app, with a demo account if nobody is signed in. */
   const open = async (target: string, role: DemoRole = 'buyer') => {
@@ -86,112 +66,94 @@ export default function Home() {
   const openBuyer = (intent?: string) => open(intent ? `/buyer?intent=${encodeURIComponent(intent)}` : '/buyer')
   const demoLabel = user ? (isDemoMode ? 'Continue the demo' : 'Open the buyer agent') : 'Try the demo without an account'
 
-  const view = (role: Role) => (
-    <button type="button" onClick={() => open(role.href, role.demo)} disabled={starting} className="btn-primary text-sm py-2.5 px-5 mt-6 self-start">
-      {user && !isDemoMode ? `Open ${role.title.toLowerCase()} view` : `Try as ${role.title.toLowerCase()}`} <ArrowRight size={14} />
+  const view = (title: string, href: string, role: DemoRole) => (
+    <button type="button" onClick={() => open(href, role)} disabled={starting} className="role-button mt-7">
+      {user && !isDemoMode ? `Open ${title.toLowerCase()} view` : `Try as ${title.toLowerCase()}`} <ArrowRight size={16} />
     </button>
   )
-  const [buyer, ...others] = ROLES
+  const roles: Role[] = [
+    {
+      title: 'Buyer', look: 'role-buyer', film: '/films/buyer.mp4', poster: buyerPicture, alt: 'Recording of the shop: a request, the best match, and an order that waits for approval',
+      text: 'Ask for something, see why it was chosen, and pay on a simulated page.', action: view('Buyer', '/buyer', 'buyer'),
+    },
+    {
+      title: 'Merchant', look: 'role-merchant', film: '/films/merchant.mp4', poster: merchantPicture, alt: 'Recording of the store console: sales, orders and settings',
+      text: 'Run a store with a month of sales. Send an order, decide a refund, set what agents may buy.', action: view('Merchant', '/merchant', 'store'),
+    },
+    {
+      title: 'Auditor', look: 'role-auditor', film: '/films/audit.mp4', poster: auditPicture, alt: 'Recording of the audit center: an order opens and shows its sealed events',
+      text: 'Open any order and see who did what, when and why, with its seals checked.', action: view('Auditor', '/audit', 'store'),
+    },
+  ]
 
   return (
-    <MotionConfig reducedMotion="user">
-      {/* "clip", because "hidden" would keep the menu from staying at the top. */}
-      <div className="min-h-dvh relative overflow-x-clip">
+    <>
+      {/* "clip", because "hidden" would keep the menu and the scene from staying in place. */}
+      <div className="min-h-dvh relative overflow-x-clip bg-[#E4F6EE]">
         <title>AgentSetu: Agentic Commerce Infrastructure</title>
-        <AmbientBackground />
 
-        <nav className="sticky top-0 z-50 backdrop-blur-xl bg-[var(--bg)]/80 border-b border-[var(--border)]">
-          <div className="max-w-7xl mx-auto px-6 h-[60px] flex items-center justify-between">
+        <nav className="fixed top-0 inset-x-0 z-50 h-[60px] flex items-center bg-[#E4F6EE]">
+          <div className="w-full max-w-[1400px] mx-auto px-5 sm:px-10 flex items-center justify-between">
             <Link href="/" className="flex items-center gap-2.5 font-bold text-[var(--text-primary)]"><Logo /> AgentSetu</Link>
             <div className="flex items-center gap-6">
               {[['#how-it-works', 'How It Works'], ['#features', 'Features'], ['#get-started', 'Get Started']].map(([href, label]) => (
-                <a key={href} href={href} className="hidden md:block text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors">{label}</a>
+                <a key={href} href={href} className="nav-link hidden md:block text-sm font-medium text-[var(--text-primary)]">{label}</a>
               ))}
               <Link href={user && !isDemoMode ? homeFor(user.role) : '/auth'} className="btn-primary text-sm py-2 px-4">
                 {user && !isDemoMode ? 'Open app' : 'Sign In'} <ArrowRight size={14} />
               </Link>
             </div>
           </div>
+          <motion.div className="absolute bottom-0 inset-x-0 h-[3px] bg-[var(--sea-green)] origin-left" style={{ scaleX: scrollYProgress }} aria-hidden="true" />
         </nav>
 
         <main className="relative">
           <Story>
-            <h1 className="text-[2.5rem] sm:text-6xl lg:text-[3.3rem] xl:text-[3.6rem] font-extrabold tracking-tight leading-[1.05] text-[var(--text-primary)]">
-              Let AI shop. <span className="block text-[var(--sea-green)]">You stay in control.</span>
-            </h1>
-            <p className="mt-5 text-base sm:text-lg leading-relaxed text-[var(--text-secondary)] max-w-[44ch]">
+            <KineticTitle lines={[{ text: 'Let AI shop.' }, { text: 'You stay in control.', className: 'text-[var(--accent)]' }]} />
+            <p className="mt-4 text-base sm:text-lg leading-relaxed text-[#2F3F39] max-w-[44ch]">
               Agents find the product. Fixed rules decide if it may be paid. Every step is sealed, so any change shows.
             </p>
-            <div className="mt-8 max-w-xl">
+            <div className="mt-6 max-w-md">
               <AgentComposer onSubmit={openBuyer} loading={starting} placeholder="organic honey under ₹500" />
+              <button type="button" onClick={() => openBuyer()} disabled={starting} className="mt-4 flex items-center gap-2 text-sm font-semibold text-[var(--accent-hover)] hover:underline underline-offset-4">
+                <Play size={14} /> {demoLabel}
+              </button>
             </div>
-            <button type="button" onClick={() => openBuyer()} disabled={starting} className="mt-5 self-start flex items-center gap-2 text-sm font-semibold text-[var(--accent-hover)] hover:underline underline-offset-4">
-              <Play size={14} /> {demoLabel}
-            </button>
           </Story>
 
-          <section id="features" className="scroll-mt-16 py-24 lg:py-32 px-6">
-            <motion.div {...reveal} className="max-w-4xl mx-auto">
-              <h2 className="text-3xl lg:text-5xl font-bold tracking-tight text-[var(--text-primary)]">Try the rule yourself</h2>
-              <p className="mt-4 mb-10 text-base lg:text-lg text-[var(--text-secondary)] max-w-[60ch]">
-                Move the order past each limit. These are example limits; the decision is the one the <a href={`${REPO}/blob/main/services/api/policy/engine.py`} className="font-semibold text-[var(--accent-hover)] underline underline-offset-4">policy engine</a> makes.
-              </p>
-              <RuleDemo />
-            </motion.div>
+          <section className="bg-[#0C6B5B] text-white py-20 lg:py-28 overflow-hidden">
+            <h2 className="max-w-[1400px] mx-auto px-5 sm:px-10 font-display text-5xl lg:text-8xl font-bold tracking-[-0.03em] leading-[0.95]"><Words text="Send the agent shopping" /></h2>
+            <AskBelt onAsk={openBuyer} disabled={starting} />
           </section>
 
-          <section id="get-started" className="scroll-mt-16 py-16 lg:py-24 px-6">
-            <div className="max-w-7xl mx-auto">
-              <motion.div {...reveal}>
-                <h2 className="text-3xl lg:text-5xl font-bold tracking-tight text-[var(--text-primary)]">See it from every side</h2>
-                <p className="mt-4 text-base lg:text-lg text-[var(--text-secondary)]">The demo needs no account and moves no real money.</p>
-              </motion.div>
-
-              <motion.article {...reveal} className="glass-panel mt-12 overflow-hidden lg:grid lg:grid-cols-[2fr_3fr]">
-                <div className="p-7 lg:p-12 flex flex-col justify-center">
-                  <h3 className="text-2xl lg:text-3xl font-bold text-[var(--text-primary)]">{buyer.title}</h3>
-                  <p className="mt-3 text-[var(--text-secondary)] leading-relaxed">{buyer.text}</p>
-                  {view(buyer)}
-                </div>
-                <div className="tilt-stage px-6 pb-8 lg:p-12 lg:pl-4"><Image src={buyer.picture} alt={buyer.alt} sizes="(min-width: 1024px) 700px, 100vw" className="tilt-picture" /></div>
-              </motion.article>
-
-              <div className="mt-6 grid gap-6 md:grid-cols-2">
-                {others.map(role => (
-                  <motion.article key={role.title} {...reveal} className="glass-panel overflow-hidden flex flex-col">
-                    <div className="p-7 lg:p-10 flex flex-col flex-1">
-                      <h3 className="text-2xl font-bold text-[var(--text-primary)]">{role.title}</h3>
-                      <p className="mt-3 text-[var(--text-secondary)] leading-relaxed flex-1">{role.text}</p>
-                      {view(role)}
-                    </div>
-                    <Image src={role.picture} alt={role.alt} sizes="(min-width: 768px) 600px, 100vw" className="ml-7 lg:ml-10 w-full max-w-none rounded-tl-2xl border-t border-l border-[var(--border)] h-56 lg:h-72 object-cover object-left-top" />
-                  </motion.article>
-                ))}
-              </div>
+          <section id="get-started" className="scroll-mt-0 pt-24 lg:pt-32">
+            <div className="max-w-[1400px] mx-auto px-5 sm:px-10 pb-10">
+              <h2 className="font-display text-5xl lg:text-8xl font-bold tracking-[-0.03em] leading-[0.95] text-[var(--text-primary)]"><Words text="See it from every side" /></h2>
+              <p className="mt-5 text-base lg:text-lg text-[var(--text-secondary)]">The demo needs no account and moves no real money.</p>
             </div>
+            <Roles roles={roles} />
           </section>
 
-          <section className="py-24 lg:py-32 px-6">
-            <motion.div {...reveal} className="max-w-3xl mx-auto text-center">
-              <h2 className="text-3xl lg:text-5xl font-bold tracking-tight text-[var(--text-primary)]">Bring your own agent</h2>
-              <p className="mt-4 text-base lg:text-lg text-[var(--text-secondary)]">
+          <section className="py-28 lg:py-40 px-5 sm:px-10">
+            <div className="max-w-5xl mx-auto">
+              <h2 className="font-display text-5xl lg:text-8xl font-bold tracking-[-0.03em] leading-[0.95] text-[var(--text-primary)]"><Words text="Bring your own agent" /></h2>
+              <p className="mt-5 mb-10 text-base lg:text-lg leading-relaxed text-[var(--text-secondary)] max-w-[60ch]">
                 Create an agent key with its own limits in Settings, then connect any MCP client. It can shop and prepare the payment. A person pays.
               </p>
-              <pre tabIndex={0} aria-label="Command for Claude Code" className="mt-8 text-left text-xs sm:text-sm font-mono leading-relaxed text-[var(--text-primary)] bg-[var(--surface-inset)] rounded-2xl p-5 overflow-x-auto">{`claude mcp add --transport http agentsetu \\
-  ${API_URL}/v1/mcp \\
-  --header "Authorization: Bearer YOUR_AGENT_KEY"`}</pre>
-              <a href={REPO} className="btn-ghost text-sm py-2.5 px-5 mt-8">Read the code on GitHub <ArrowRight size={14} /></a>
-            </motion.div>
+              <TypedCommand label="Command for Claude Code" text={`claude mcp add --transport http agentsetu \\\n  ${API_URL}/v1/mcp \\\n  --header "Authorization: Bearer YOUR_AGENT_KEY"`} />
+              <a href={REPO} className="btn-ghost text-sm py-3 px-6 mt-8">Read the code on GitHub <ArrowRight size={14} /></a>
+            </div>
           </section>
         </main>
 
-        <footer className="relative py-10 px-6 border-t border-[var(--border)]">
-          <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-[var(--text-secondary)]">
-            <span className="flex items-center gap-2.5"><Logo size={28} /> <b className="font-semibold text-[var(--text-primary)]">AgentSetu</b> Razorpay AI Buildathon 2025</span>
+        <footer className="relative bg-[#0C6B5B] text-white overflow-hidden">
+          <div className="max-w-[1400px] mx-auto px-5 sm:px-10 pt-14 flex flex-col sm:flex-row justify-between gap-3 text-sm text-[#D8F7ED]">
+            <span>Razorpay AI Buildathon 2025</span>
             <span>Every financial action is auditable and idempotent</span>
           </div>
+          <Wordmark />
         </footer>
       </div>
-    </MotionConfig>
+    </>
   )
 }

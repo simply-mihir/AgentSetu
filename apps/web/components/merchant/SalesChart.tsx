@@ -82,8 +82,8 @@ export default function SalesChart({ merchantId }: { merchantId: string }) {
                     className="flex-1 h-full flex items-end justify-center" style={{ padding: days > 30 ? '0 0.5px' : '0 1px' }}
                   >
                     <div
-                      className="w-full max-w-[24px] rounded-t-[4px] bg-[var(--accent)] transition-opacity"
-                      style={{ height: `${(d.revenue_inr / max) * 100}%`, opacity: hovered === null || hovered === i ? 1 : 0.45 }}
+                      className="grow-bar w-full max-w-[24px] rounded-t-[4px] bg-[var(--accent)] transition-opacity"
+                      style={{ animationDelay: `${(i / series.length) * 0.5}s`, height: `${(d.revenue_inr / max) * 100}%`, opacity: hovered === null || hovered === i ? 1 : 0.45 }}
                     />
                   </div>
                 ))}
