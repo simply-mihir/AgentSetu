@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test'
-import { failOnPageError } from './helpers'
+import { MOVING, failOnPageError } from './helpers'
+
+test.use(MOVING)
 
 test('try the demo as a buyer, then as a store with sales', async ({ page }) => {
   failOnPageError(page)

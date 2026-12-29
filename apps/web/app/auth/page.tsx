@@ -4,14 +4,13 @@ import { useState, useEffect, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { motion } from 'framer-motion'
 import { Mail, Lock, User, ArrowRight, Loader2, AlertCircle, ShieldCheck } from 'lucide-react'
-import Image from 'next/image'
 import Link from 'next/link'
 import { useAuth } from '@/lib/auth'
 import { extractErrorMessage, healthApi, isApiErrorCode } from '@/lib/api'
 import { PASSWORD_RULES } from '@/lib/password'
 import { homeFor, safeRedirect } from '@/lib/session'
-import bridge from '@/components/landing/images/bridge.webp'
 import AmbientBackground from '@/components/ui/AmbientBackground'
+import { useWorld } from '@/components/world/place'
 import Object3D, { type ObjectName } from '@/components/ui/Object3D'
 
 type Mode = 'login' | 'signup'
@@ -63,11 +62,11 @@ function AuthForm() {
     }
   }
 
+  useWorld('sign-in', 'sign-in', loading ? 'busy' : 'calm')
+
   return (
     <main className="min-h-dvh relative overflow-hidden grid items-center p-4 sm:p-8 lg:px-[max(3rem,calc(50vw-38rem))] lg:grid-cols-[minmax(0,1fr)_28rem] lg:gap-16">
       <AmbientBackground />
-      {/* A still picture: starting 3D graphics would hold up typing. */}
-      <Image src={bridge} alt="" fill sizes="100vw" className="hidden lg:block object-cover object-left-bottom" />
 
       <p className="hidden lg:block relative self-start pt-10 font-display text-6xl xl:text-7xl font-bold tracking-[-0.03em] leading-[0.94] text-[var(--text-primary)] text-balance pointer-events-none">
         AI commerce, still under your control.

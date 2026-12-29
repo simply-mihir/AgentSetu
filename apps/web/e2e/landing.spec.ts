@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
-import { failOnPageError } from './helpers'
+import { MOVING, failOnPageError } from './helpers'
+
+test.use(MOVING)
 
 test('the landing page works without 3D graphics', async ({ page }) => {
   failOnPageError(page)

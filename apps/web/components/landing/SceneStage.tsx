@@ -4,15 +4,12 @@ import { useEffect, useState } from 'react'
 import dynamic from 'next/dynamic'
 import Image from 'next/image'
 import type { MotionValue } from 'framer-motion'
+import { hasWebGL, webGLDelay } from '@/lib/webgl'
 import type { Traffic } from './traffic'
 import bridge from './images/bridge.webp'
 
 const load = () => import('./BridgeScene')
 const BridgeScene = dynamic(load, { ssr: false })
-
-let webgl: boolean | undefined
-// Not on a device that would draw with its processor: the page would stutter.
-const hasWebGL = () => webgl ??= !!document.createElement('canvas').getContext('webgl2', { failIfMajorPerformanceCaveat: true })
 
 interface Props {
   progress: MotionValue<number>
@@ -26,8 +23,7 @@ export default function SceneStage(scene: Props) {
   const [ready, setReady] = useState(false)
   useEffect(() => {
     load().catch(() => {}) // the component below reports it
-    // While the browser draws the page for the first time, the question for WebGL would block it for up to a second.
-    const timer = setTimeout(() => setShown(hasWebGL() ? 'scene' : 'picture'), webgl === undefined ? 900 : 0)
+    const timer = setTimeout(() => setShown(hasWebGL() ? 'scene' : 'picture'), webGLDelay())
     return () => clearTimeout(timer)
   }, [])
   const { traffic } = scene

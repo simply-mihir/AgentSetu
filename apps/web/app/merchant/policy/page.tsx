@@ -10,7 +10,7 @@ import { inr } from '@/lib/orders'
 
 export default function PolicyPage() {
   return (
-    <StorePage title="Agent policy" subtitle="What AI agents may buy from you, and when a person must approve" back="/merchant" art="gate">
+    <StorePage title="Agent policy" subtitle="What AI agents may buy from you, and when a person must approve" back="/merchant" place="policy">
       {(store, reload) => <PolicyForm store={store} reload={reload} />}
     </StorePage>
   )

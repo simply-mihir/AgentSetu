@@ -80,7 +80,7 @@ export default function ImportPage() {
   }
 
   return (
-    <AppShell active="merchant" title="Import catalog" subtitle="Upload your product catalog to generate an ARM manifest" back="/merchant" art="shelf">
+    <AppShell active="merchant" title="Import catalog" subtitle="Upload your product catalog to generate an ARM manifest" back="/merchant" place="import">
         {/* Required fields */}
         <div className="neo-card p-5">
           <h3 className="text-sm font-semibold text-[var(--text-primary)] mb-3">Required Fields</h3>

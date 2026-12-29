@@ -67,7 +67,7 @@ function Checkout() {
 
 export default function SimulatePage() {
   return (
-    <AppShell active="orders" title="Payment" width="narrow">
+    <AppShell active="orders" title="Payment" place="payment" width="narrow">
       <Suspense fallback={<LoadingState rows={1} />}><Checkout /></Suspense>
     </AppShell>
   )

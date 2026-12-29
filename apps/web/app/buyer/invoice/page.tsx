@@ -126,7 +126,7 @@ function Invoice({ document, transactionId }: { document: TaxDocument; transacti
 
 export default function InvoicePage() {
   return (
-    <AppShell active="orders" title="GST invoice">
+    <AppShell active="orders" title="GST invoice" place="tax">
       <Suspense fallback={<LoadingState message="Loading invoice…" />}><Invoices /></Suspense>
     </AppShell>
   )

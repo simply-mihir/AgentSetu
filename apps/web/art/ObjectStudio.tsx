@@ -3,17 +3,13 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { Canvas, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { Agent, C, Cup, Jar, Parcel, Store, reflect } from '@/components/three/models'
+import { Agent, Basket, C, Cup, Heart, Jar, Parcel, Star, Store, reflect } from '@/components/three/models'
 
 /**
  * Makes the pictures in public/objects. It is not part of the site: to change a picture, render
  * <ObjectStudio name="gate" /> on a temporary page, save the canvas with toDataURL() and crop it.
  */
 const glass = (color: string, opacity = 1) => <meshPhysicalMaterial color={color} roughness={0.12} clearcoat={1} transparent={opacity < 1} opacity={opacity} />
-const outline = (draw: (shape: THREE.Shape) => void) => { const shape = new THREE.Shape(); draw(shape); return shape }
-const solid = { depth: 0.22, bevelEnabled: true, bevelSize: 0.08, bevelThickness: 0.1, bevelSegments: 10, curveSegments: 32 }
-const heart = outline(s => { s.moveTo(0, -0.5); s.bezierCurveTo(-0.75, 0, -0.65, 0.55, -0.3, 0.55); s.bezierCurveTo(-0.1, 0.55, 0, 0.4, 0, 0.3); s.bezierCurveTo(0, 0.4, 0.1, 0.55, 0.3, 0.55); s.bezierCurveTo(0.65, 0.55, 0.75, 0, 0, -0.5) })
-const star = outline(s => { for (let i = 0; i <= 10; i++) { const a = Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 0.3 : 0.62; s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r) } })
 
 const OBJECTS: Record<string, ReactNode> = {
   agent: <group rotation={[0.1, 0.5, 0]}><Agent /></group>,
@@ -74,16 +70,13 @@ const OBJECTS: Record<string, ReactNode> = {
   ),
   basket: (
     <group>
-      <mesh castShadow><cylinderGeometry args={[0.62, 0.48, 0.55, 48, 1, true]} /><meshPhysicalMaterial color={C.aqua} roughness={0.1} clearcoat={1} transparent opacity={0.8} side={THREE.DoubleSide} /></mesh>
-      <mesh position={[0, -0.27, 0]}><cylinderGeometry args={[0.48, 0.48, 0.05, 48]} />{glass(C.green)}</mesh>
-      <mesh position={[0, 0.28, 0]} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[0.62, 0.05, 16, 64]} />{glass(C.green)}</mesh>
-      <mesh position={[0, 0.28, 0]}><torusGeometry args={[0.6, 0.045, 16, 64, Math.PI]} />{glass(C.deep)}</mesh>
+      <Basket />
       <group position={[-0.2, 0.16, 0.12]}><Jar /></group>
       <group position={[0.22, 0.14, -0.05]} rotation={[0, 0.5, 0.15]} scale={0.8}><Parcel /></group>
     </group>
   ),
-  heart: <mesh castShadow><extrudeGeometry args={[heart, solid]} />{glass(C.mint)}</mesh>,
-  star: <mesh castShadow><extrudeGeometry args={[star, solid]} />{glass('#E9A93A')}</mesh>,
+  heart: <Heart />,
+  star: <Star />,
 }
 
 function Fit({ children }: { children: ReactNode }) {

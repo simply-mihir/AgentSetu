@@ -28,6 +28,8 @@ const fragment = /* glsl */`
   uniform float time;
   uniform vec4 ripples[${RIPPLES}];
   uniform vec3 deep, middle, light, foam;
+  uniform vec2 haze; // where the water begins to fade, and where it ends
+  uniform float row; // distance between the piers of the app's long bridge, or 0 for the two piers of the landing page
 
   float waves(vec2 q) {
     q += 0.55 * vec2(sin(q.y * 1.3 + time * 0.55), cos(q.x * 1.1 - time * 0.45));
@@ -49,37 +51,49 @@ const fragment = /* glsl */`
     vec3 color = mix(deep, middle, smoothstep(-1.0, 1.1, h));
 
     // Bright lines where the waves focus the light. They fade in the distance, where they would flicker.
-    float near = 1.0 - smoothstep(12.0, 30.0, d);
+    float near = 1.0 - smoothstep(haze.x * 0.75, haze.y * 0.75, d);
     color = mix(color, light, smoothstep(0.16, 0.0, abs(waves(q * 0.8 + 3.0) + rings * 0.7)) * 0.55 * near);
     color = mix(color, foam, smoothstep(0.35, 0.9, rings) * 0.9);
 
+    float shade, pier;
+    if (row > 0.0) {
+      float x = mod(q.x + row * 0.5, row) - row * 0.5;
+      pier = min(distance(vec2(x, q.y), vec2(0.0)), distance(vec2(x, q.y), vec2(0.0, -1.75)) + 0.35);
+      shade = smoothstep(0.8, 0.5, abs(q.y + 2.85 + h * 0.05)) + smoothstep(1.5, 0.9, distance(vec2(x, q.y), vec2(0.5, -0.8)));
+    } else {
     // Shadow of the deck. The light comes from (-4, 9, 6).
     float x = q.x - 1.0;
     float height = 1.44 + 1.15 * (1.0 - pow(clamp(x / 4.4, -1.0, 1.0), 2.0));
-    float shade = smoothstep(1.0, 0.72, abs(q.y + height * 0.67 + h * 0.05)) * smoothstep(5.6, 5.0, abs(x));
+    shade = smoothstep(1.0, 0.72, abs(q.y + height * 0.67 + h * 0.05)) * smoothstep(5.6, 5.0, abs(x));
     // Foam around the two piers.
-    float pier = min(distance(q, vec2(-5.35, 0.0)), distance(q, vec2(5.38, 0.0)));
-    color = mix(color, deep * 0.72, shade * 0.6);
+    pier = min(distance(q, vec2(-5.35, 0.0)), distance(q, vec2(5.38, 0.0)));
+    }
+    color = mix(color, deep * 0.72, min(shade, 1.0) * 0.6);
     color = mix(color, foam, smoothstep(0.12, 0.02, abs(pier - 0.95 - 0.07 * sin(time * 1.4 + q.x * 5.0 + q.y * 4.0))) * 0.85);
 
-    gl_FragColor = vec4(color, 1.0 - smoothstep(16.0, 40.0, d));
+    gl_FragColor = vec4(color, 1.0 - smoothstep(haze.x, haze.y, d));
     #include <colorspace_fragment>
   }`
 
 /** The water. It answers to the pointer and to what falls in. */
-export default function Sea({ ripples, still }: { ripples: Ripples; still: boolean }) {
+export default function Sea({ ripples, still, row = 0 }: { ripples: Ripples; still: boolean; row?: number }) {
+  const water = useRef<THREE.Mesh>(null)
   const last = useRef(0)
   const material = useRef<THREE.ShaderMaterial>(null)
   const uniforms = useMemo(() => ({
-      time: { value: 0 }, ripples: { value: ripples.list },
+      time: { value: 0 }, row: { value: row }, haze: { value: new THREE.Vector2(16, 40) }, ripples: { value: ripples.list },
       deep: { value: new THREE.Color('#0B6A5A') }, middle: { value: new THREE.Color('#23A387') },
       light: { value: new THREE.Color('#8FEBCF') }, foam: { value: new THREE.Color('#F2FFFA') },
-  }), [ripples])
+  }), [ripples, row])
 
-  useFrame(({ clock }) => {
+  useFrame(({ clock, camera }) => {
     const time = still ? 4 : clock.elapsedTime
     ripples.tick(time)
     material.current!.uniforms.time.value = time
+    if (row) {
+      water.current!.position.x = camera.position.x
+      material.current!.uniforms.haze.value.set(camera.position.z + 3, camera.position.z + 21) // it ends in front of the hills
+    }
   })
 
   const touch = (event: ThreeEvent<PointerEvent>, strength: number) => {
@@ -88,7 +102,7 @@ export default function Sea({ ripples, still }: { ripples: Ripples; still: boole
     ripples.add(event.point.x, event.point.z, strength)
   }
   return (
-    <mesh position={[0, SEA, 0]} rotation={[-Math.PI / 2, 0, 0]}
+    <mesh ref={water} position={[0, SEA, 0]} rotation={[-Math.PI / 2, 0, 0]}
       onPointerMove={event => touch(event, 0.32)} onPointerDown={event => touch(event, 1.1)}>
       <planeGeometry args={[110, 80]} />
       <shaderMaterial ref={material} vertexShader={vertex} fragmentShader={fragment} uniforms={uniforms} transparent />

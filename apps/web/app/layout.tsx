@@ -4,6 +4,7 @@ import './globals.css'
 import { Toaster } from 'react-hot-toast'
 import WakeNotice from '@/components/ui/WakeNotice'
 import { AuthProvider } from '@/lib/auth'
+import World from '@/components/world/World'
 import CalmMotion from '@/components/ui/CalmMotion'
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary'
 
@@ -27,7 +28,7 @@ export default function RootLayout({
       <body>
         <ErrorBoundary>
           <AuthProvider>
-            <CalmMotion>{children}</CalmMotion>
+            <CalmMotion><World />{children}</CalmMotion>
           </AuthProvider>
         </ErrorBoundary>
         <WakeNotice />

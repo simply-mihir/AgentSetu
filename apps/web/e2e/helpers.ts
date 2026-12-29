@@ -21,6 +21,9 @@ export const API_ENV = {
 }
 const API = `http://localhost:${API_PORT}/v1`
 
+/** For test.use: the scenes and animations move, as they do for most visitors. */
+export const MOVING = { contextOptions: { reducedMotion: 'no-preference' as const } }
+
 export const PASSWORD = 'TestPass123!'
 export const newEmail = (who = 'buyer') => `${who}-${randomUUID()}@example.com`
 

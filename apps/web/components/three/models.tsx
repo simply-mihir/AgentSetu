@@ -107,3 +107,33 @@ export function Cup() {
     </group>
   )
 }
+
+const outline = (draw: (shape: THREE.Shape) => void) => { const shape = new THREE.Shape(); draw(shape); return shape }
+const SOLID = { depth: 0.22, bevelEnabled: true, bevelSize: 0.08, bevelThickness: 0.1, bevelSegments: 6, curveSegments: 20 }
+const HEART = outline(s => { s.moveTo(0, -0.5); s.bezierCurveTo(-0.75, 0, -0.65, 0.55, -0.3, 0.55); s.bezierCurveTo(-0.1, 0.55, 0, 0.4, 0, 0.3); s.bezierCurveTo(0, 0.4, 0.1, 0.55, 0.3, 0.55); s.bezierCurveTo(0.65, 0.55, 0.75, 0, 0, -0.5) })
+const STAR = outline(s => { for (let i = 0; i <= 10; i++) { const a = Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 0.3 : 0.62; s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r) } })
+
+export const Glass = ({ color }: { color: string }) => <meshPhysicalMaterial color={color} roughness={0.12} clearcoat={1} />
+export const Heart = () => <mesh castShadow><extrudeGeometry args={[HEART, SOLID]} /><Glass color={C.mint} /></mesh>
+export const Star = () => <mesh castShadow><extrudeGeometry args={[STAR, SOLID]} /><Glass color="#E9A93A" /></mesh>
+
+/** A flat coin. */
+export function Coin({ color = '#E9A93A' }: { color?: string }) {
+  return (
+    <group>
+      <mesh castShadow receiveShadow><cylinderGeometry args={[0.32, 0.32, 0.09, 40]} /><Glass color={color} /></mesh>
+      <mesh position={[0, 0.045, 0]} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[0.23, 0.02, 8, 40]} /><meshStandardMaterial color={C.white} roughness={0.4} /></mesh>
+    </group>
+  )
+}
+
+export function Basket() {
+  return (
+    <group>
+      <mesh castShadow><cylinderGeometry args={[0.62, 0.48, 0.55, 40, 1, true]} /><meshPhysicalMaterial color={C.aqua} roughness={0.1} clearcoat={1} transparent opacity={0.8} side={THREE.DoubleSide} /></mesh>
+      <mesh position={[0, -0.27, 0]}><cylinderGeometry args={[0.48, 0.48, 0.05, 40]} /><Glass color={C.green} /></mesh>
+      <mesh position={[0, 0.28, 0]} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[0.62, 0.05, 12, 48]} /><Glass color={C.green} /></mesh>
+      <mesh position={[0, 0.28, 0]}><torusGeometry args={[0.6, 0.045, 12, 48, Math.PI]} /><Glass color={C.deep} /></mesh>
+    </group>
+  )
+}

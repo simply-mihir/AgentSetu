@@ -11,7 +11,7 @@ import { inr } from '@/lib/orders'
 
 export default function PricingPage() {
   return (
-    <StorePage title="Delivery and discounts" subtitle="What buyers pay on top of your prices, or less" back="/merchant" art="coins">
+    <StorePage title="Delivery and discounts" subtitle="What buyers pay on top of your prices, or less" back="/merchant" place="pricing">
       {store => <PricingContent store={store} />}
     </StorePage>
   )

@@ -15,7 +15,7 @@ import { fullyRefunded, inr } from '@/lib/orders'
 
 export default function MerchantOrdersPage() {
   return (
-    <StorePage title="Orders and refunds" subtitle="What agents bought from your store" back="/merchant" art="parcel">
+    <StorePage title="Orders and refunds" subtitle="What agents bought from your store" back="/merchant" place="sales">
       {store => <Orders store={store} />}
     </StorePage>
   )

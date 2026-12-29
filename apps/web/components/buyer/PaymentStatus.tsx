@@ -6,6 +6,7 @@ import { motion } from 'framer-motion'
 import toast from 'react-hot-toast'
 import { ArrowRight, CheckCircle2, ExternalLink, Lock, RefreshCw } from 'lucide-react'
 import AddressDialog from '@/components/orders/AddressDialog'
+import { celebrate } from '@/components/world/place'
 import Journey from './Journey'
 import { extractErrorMessage, paymentsApi, transactionsApi, type TransactionDetail } from '@/lib/api'
 import { UNPAID_STATES, chargeRows, inr, itemsText, orderState } from '@/lib/orders'
@@ -31,6 +32,7 @@ export default function PaymentStatus({ transactionId, onSettled }: Props) {
     setOrder(next)
     if (!UNPAID_STATES.includes(next.state) && next.state !== 'PAYMENT_UNKNOWN' && !settled.current) {
       settled.current = true
+      if (next.state === 'RECEIPT_ISSUED') celebrate()
       notify.current?.(next.state)
     }
   }), [transactionId])

@@ -14,7 +14,7 @@ import { GST_PERCENTS, deliveryText, inr, optionText } from '@/lib/orders'
 
 export default function ProductsPage() {
   return (
-    <StorePage title="Products" subtitle="Changes are visible to agents right away" back="/merchant" art="shelf">
+    <StorePage title="Products" subtitle="Changes are visible to agents right away" back="/merchant" place="products">
       {store => <Products store={store} />}
     </StorePage>
   )

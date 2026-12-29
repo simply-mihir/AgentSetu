@@ -13,7 +13,7 @@ import { TEAM_ROLES } from '@/lib/team'
 
 export default function TeamPage() {
   return (
-    <StorePage title="Team" subtitle="People who work for your store" back="/merchant">
+    <StorePage place="team" title="Team" subtitle="People who work for your store" back="/merchant">
       {store => <TeamList store={store} />}
     </StorePage>
   )

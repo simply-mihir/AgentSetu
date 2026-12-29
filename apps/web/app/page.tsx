@@ -22,7 +22,6 @@ import { errorStatus, extractErrorMessage, type DemoRole } from '@/lib/api'
 import { homeFor } from '@/lib/session'
 import { API_URL } from '@/lib/wake'
 
-const REPO = 'https://github.com/simply-mihir/AgentSetu'
 
 function Logo({ size = 36 }: { size?: number }) {
   return (
@@ -141,14 +140,13 @@ export default function Home() {
                 Create an agent key with its own limits in Settings, then connect any MCP client. It can shop and prepare the payment. A person pays.
               </p>
               <TypedCommand label="Command for Claude Code" text={`claude mcp add --transport http agentsetu \\\n  ${API_URL}/v1/mcp \\\n  --header "Authorization: Bearer YOUR_AGENT_KEY"`} />
-              <a href={REPO} className="btn-ghost text-sm py-3 px-6 mt-8">Read the code on GitHub <ArrowRight size={14} /></a>
             </div>
           </section>
         </main>
 
         <footer className="relative bg-[#0C6B5B] text-white overflow-hidden">
           <div className="max-w-[1400px] mx-auto px-5 sm:px-10 pt-14 flex flex-col sm:flex-row justify-between gap-3 text-sm text-[#D8F7ED]">
-            <span>Razorpay AI Buildathon 2025</span>
+            <span>Razorpay AI Buildathon 2026</span>
             <span>Every financial action is auditable and idempotent</span>
           </div>
           <Wordmark />

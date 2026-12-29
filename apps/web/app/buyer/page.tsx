@@ -21,7 +21,7 @@ import ConstraintChips from '@/components/buyer/ConstraintChips'
 import AmbientBackground from '@/components/ui/AmbientBackground'
 import DemoBanner from '@/components/ui/DemoBanner'
 import AgentComposer from '@/components/ui/AgentComposer'
-import LiveObject from '@/components/ui/LiveObject'
+import { useWorld } from '@/components/world/place'
 import Object3D, { type ObjectName } from '@/components/ui/Object3D'
 
 /** What the agent is doing. Finished orders stay in the chat, so a new request can start at any time. */
@@ -302,6 +302,8 @@ function BuyerContent() {
   const hasMessages = messages.length > 0
   const lastApproval = messages.filter(m => m.card?.type === 'approval').at(-1)?.id
 
+  useWorld('shop', hasMessages ? 'chat' : 'shop', step === 'searching' ? 'busy' : ['approving', 'confirming', 'paying'].includes(step) ? 'waiting' : 'calm')
+
   // Greeting
   const hour = new Date().getHours()
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
@@ -399,24 +401,22 @@ function BuyerContent() {
         {/* ── Content area ───────────────────────────────────── */}
         <div className="flex-1 flex flex-col overflow-hidden">
           <div className="flex-1 overflow-y-auto px-4 sm:px-6 lg:px-8">
-            <div className="max-w-2xl mx-auto w-full">
+            <div className={`max-w-2xl mx-auto w-full ${hasMessages ? '' : 'h-full'}`}>
               {/* ── Empty state: orb + greeting + quick actions ─── */}
               {!hasMessages && (
                 <motion.div
                   initial={{ opacity: 0, y: 12 }}
                   animate={{ opacity: 1, y: 0 }}
-                  className="flex flex-col items-center justify-center pt-4 lg:pt-8 pb-8"
+                  className="flex flex-col items-center min-h-full pb-2"
                 >
-                  <LiveObject name="agent" size={240} className="w-40 h-40 sm:w-60 sm:h-60" />
-
-                  <h1 className="mt-3 text-4xl sm:text-6xl font-bold tracking-tight text-center text-[var(--text-primary)]">
+                  <h1 className="text-4xl sm:text-6xl font-bold tracking-tight text-center text-[var(--text-primary)]">
                     {greeting}, {userName}.
                   </h1>
-                  <p className="mt-2 mb-8 text-[var(--text-secondary)]">What would you like me to find?</p>
+                  <p className="mt-2 text-[var(--text-secondary)]">What would you like me to find?</p>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 w-full arrive">
+                  <div className="mt-auto pt-52 grid grid-cols-2 sm:grid-cols-4 gap-3 w-full arrive">
                     {QUICK_INTENTS.map(q => (
-                      <button key={q.label} type="button" onClick={() => handleSubmit(q.text)} title={q.text} className="neo-card neo-card-interactive px-3 pt-4 pb-3 flex flex-col items-center gap-2 text-sm font-medium text-[var(--text-primary)]">
+                      <button key={q.label} type="button" onClick={() => handleSubmit(q.text)} title={q.text} className="neo-card neo-card-interactive on-water px-3 pt-4 pb-3 flex flex-col items-center gap-2 text-sm font-medium text-[var(--text-primary)]">
                         <Object3D name={q.art} size={72} className="lively" />
                         {q.label}
                       </button>
