@@ -3,10 +3,12 @@
 import { useEffect, useState } from 'react'
 import { format, parseISO } from 'date-fns'
 import { analyticsApi, extractErrorMessage, type DailySales, type Timeseries } from '@/lib/api'
+import PillTabs from '@/components/motion/PillTabs'
 import { ErrorState } from '@/components/ui/StateViews'
 import { inr } from '@/lib/orders'
 
-const RANGES = [7, 30, 90]
+const RANGES = [[7, '7 days'], [30, '30 days'], [90, '90 days']] as const
+const GHOSTS = [38, 62, 45, 74, 30, 55, 82, 48, 66, 36, 58, 70] // heights of the bars shown while loading
 
 /** Round up to 1, 2 or 5 times a power of ten, so the axis has readable numbers. */
 function niceMax(value: number): number {
@@ -18,7 +20,7 @@ function niceMax(value: number): number {
 const day = (sales: DailySales) => format(parseISO(sales.date), 'd MMM')
 
 export default function SalesChart({ merchantId }: { merchantId: string }) {
-  const [days, setDays] = useState(30)
+  const [days, setDays] = useState<number>(30)
   const [data, setData] = useState<Timeseries | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [hovered, setHovered] = useState<number | null>(null)
@@ -50,25 +52,15 @@ export default function SalesChart({ merchantId }: { merchantId: string }) {
           <h2 className="font-semibold text-[var(--text-primary)]">Revenue per day</h2>
           <p className="text-sm text-[var(--text-muted)]">{inr(total)} in {data?.period_days ?? days} days, before refunds</p>
         </div>
-        <div className="flex gap-1" role="group" aria-label="Period">
-          {RANGES.map(range => (
-            <button
-              key={range} onClick={() => choose(range)} aria-pressed={days === range}
-              className={`text-xs px-3 py-1.5 rounded-lg ${days === range
-                ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-semibold' : 'text-[var(--text-muted)] hover:bg-[var(--surface-soft)]'}`}
-            >
-              {range} days
-            </button>
-          ))}
-        </div>
+        <PillTabs label="Period" options={RANGES} value={days} onChange={choose} />
       </div>
 
-      {error ? <ErrorState message={error} inline /> : !data ? <div className="h-44 shimmer rounded-xl" /> : total === 0 ? (
+      {error ? <ErrorState message={error} inline /> : !data ? <div className="h-44 pl-10 flex items-end gap-2" aria-hidden>{GHOSTS.map((height, i) => <div key={i} className="chart-ghost flex-1" style={{ height: `${height}%` }} />)}</div> : total === 0 ? (
         <p className="h-44 flex items-center justify-center text-sm text-[var(--text-muted)]">No paid orders in this period.</p>
       ) : (
         <>
           <div className="flex gap-2">
-            <div className="flex flex-col justify-between h-44 -my-2 text-[10px] text-[var(--text-muted)] text-right tabular-nums" aria-hidden>
+            <div className="flex flex-col justify-between h-44 -my-2 text-xs text-[var(--text-muted)] text-right tabular-nums" aria-hidden>
               <span>{inr(max)}</span><span>{inr(max / 2)}</span><span>₹0</span>
             </div>
             <div className="relative flex-1 h-40" onMouseLeave={() => setHovered(null)}>
@@ -102,7 +94,7 @@ export default function SalesChart({ merchantId }: { merchantId: string }) {
               )}
             </div>
           </div>
-          <div className="flex justify-between text-[10px] text-[var(--text-muted)] mt-2 pl-10" aria-hidden>
+          <div className="flex justify-between text-xs text-[var(--text-muted)] mt-2 pl-10" aria-hidden>
             <span>{day(series[0])}</span><span>{day(series[Math.floor(series.length / 2)])}</span><span>{day(series[series.length - 1])}</span>
           </div>
         </>
@@ -115,7 +107,7 @@ export default function SalesChart({ merchantId }: { merchantId: string }) {
             {data.top_products.map(p => (
               <li key={p.name} className="flex justify-between gap-4">
                 <span className="text-[var(--text-secondary)] truncate">{p.name}</span>
-                <span className="text-[var(--text-primary)] whitespace-nowrap">{inr(p.revenue_inr)} · {p.orders} order{p.orders === 1 ? '' : 's'}</span>
+                <span className="text-[var(--text-primary)] whitespace-nowrap">{inr(p.revenue_inr)} from {p.orders} order{p.orders === 1 ? '' : 's'}</span>
               </li>
             ))}
           </ul>

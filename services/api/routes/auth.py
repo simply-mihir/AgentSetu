@@ -273,6 +273,7 @@ def demo_session(request: Request, body: DemoRequest | None = None, session: Ses
     session.add(BuyerProfile(user_id=user.user_id))
     if with_store:
         demo.create_store(session, user)
+    demo.restock(session)
     return _start_session(request, session, user)
 
 

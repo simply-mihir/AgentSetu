@@ -1,8 +1,12 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import Toggle from '@/components/motion/Toggle'
+import HoldButton from '@/components/motion/HoldButton'
+import Menu from '@/components/motion/Menu'
+import SearchField from '@/components/motion/SearchField'
 import toast from 'react-hot-toast'
-import { CopyPlus, Pencil, Plus, Trash2 } from 'lucide-react'
+import { CopyPlus, Ellipsis, Pencil, Plus, Trash2 } from 'lucide-react'
 import ImageField from '@/components/merchant/ImageField'
 import StockAlert from '@/components/merchant/StockAlert'
 import StorePage from '@/components/merchant/StorePage'
@@ -39,7 +43,6 @@ function Products({ store }: { store: Merchant }) {
   useEffect(load, [load])
 
   if (error) return <ErrorState message={error} onRetry={() => { setError(null); load() }} />
-  if (!products) return <LoadingState message="Loading products…" />
 
   const remove = async (product: CatalogProduct) => {
     try {
@@ -53,46 +56,55 @@ function Products({ store }: { store: Merchant }) {
   }
 
   const query = search.trim().toLowerCase()
-  const visible = products.filter(p => `${p.name} ${optionText(p.options)} ${p.category} ${p.product_id}`.toLowerCase().includes(query))
+  const visible = products?.filter(p => `${p.name} ${optionText(p.options)} ${p.category} ${p.product_id}`.toLowerCase().includes(query))
 
   return (
     <>
       <div className="flex gap-2">
-        <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search products" aria-label="Search products" className="neo-input text-sm flex-1" />
+        <SearchField value={search} onChange={setSearch} label="Search products" placeholder="Name, category or ID" />
         {canManage && (
-          <button onClick={() => setEditing('new')} className="btn-primary text-sm py-2 px-4"><Plus size={14} /> Add product</button>
+          <button onClick={() => setEditing('new')} className="btn-primary text-sm py-2 px-4 ml-auto"><Plus size={14} /> Add product</button>
         )}
       </div>
 
-      {canManage && lowStockAt !== undefined && (
-        <StockAlert merchantId={store.merchant_id} lowStockAt={lowStockAt} onSaved={setLowStockAt} />
+      {canManage && (
+        <div className="min-h-9">
+          {lowStockAt !== undefined && <StockAlert merchantId={store.merchant_id} lowStockAt={lowStockAt} onSaved={setLowStockAt} />}
+        </div>
       )}
 
-      {!visible.length ? (
-        <EmptyState message={products.length ? 'No products match your search.' : 'No products yet.'} />
+      {!visible ? <LoadingState message="Loading products…" rows={6} /> : !visible.length ? (
+        <EmptyState message={products?.length ? 'No products match your search.' : 'No products yet.'} />
       ) : (
-        <ul className="space-y-2">
+        <ul className="neo-card sheet handoff">
           {visible.map(p => {
             const available = p.availability && p.inventory_count > 0
             return (
-              <li key={p.product_id} className="neo-card p-4 flex items-center gap-4 flex-wrap">
+              <li key={p.product_id} className="px-5 py-3.5 flex items-center gap-4 max-sm:gap-2">
                 <RemoteImage src={p.image_url} className="w-12 h-12" />
-                <div className="flex-1 min-w-[200px]">
+                <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-medium text-sm text-[var(--text-primary)]">{title(p)}</span>
-                    {!available && <span className="chip chip-danger" style={{ fontSize: 10 }}>{p.availability ? 'Out of stock' : 'Hidden'}</span>}
-                    {available && p.inventory_count <= (lowStockAt || 5) && <span className="chip chip-warning" style={{ fontSize: 10 }}>Low stock</span>}
+                    <span className="font-medium text-[15px] text-[var(--text-primary)]">{title(p)}</span>
+                    {!available && <span className="chip chip-danger">{p.availability ? 'Out of stock' : 'Hidden'}</span>}
+                    {available && p.inventory_count <= (lowStockAt || 5) && <span className="chip chip-warning">Low stock</span>}
                   </div>
-                  <p className="text-xs text-[var(--text-muted)] mt-1">
-                    {p.category} · {p.inventory_count} in stock · {deliveryText(p.delivery_sla_days[0], p.delivery_sla_days[1])}
+                  <p className="text-[13px] text-[var(--text-muted)] mt-0.5">
+                    {p.category}, {p.inventory_count} in stock, delivery {deliveryText(p.delivery_sla_days[0], p.delivery_sla_days[1]).toLowerCase()}
                   </p>
                 </div>
-                <span className="font-semibold text-[var(--text-primary)]">{inr(p.price_inr)}</span>
+                <span className="font-semibold tabular-nums text-[var(--text-primary)]">{inr(p.price_inr)}</span>
                 {canManage && (
-                  <div className="flex gap-2">
-                    <button onClick={() => setExtending(p)} aria-label={`Add a size or colour of ${title(p)}`} title="Add a size or colour" className="btn-ghost py-1.5 px-3"><CopyPlus size={13} /></button>
-                    <button onClick={() => setEditing(p)} aria-label={`Edit ${title(p)}`} className="btn-ghost py-1.5 px-3"><Pencil size={13} /></button>
-                    <button onClick={() => setDeleting(p)} aria-label={`Remove ${title(p)}`} className="btn-ghost py-1.5 px-3"><Trash2 size={13} /></button>
+                  <div className="flex max-sm:-mr-2">
+                    <button onClick={() => setEditing(p)} aria-label={`Edit ${title(p)}`} title="Edit" className="btn-quiet"><Pencil size={16} /></button>
+                    <Menu
+                      label={`More for ${title(p)}`} className="btn-quiet"
+                      items={[
+                        { label: 'Add a size or colour', icon: <CopyPlus size={16} />, onSelect: () => setExtending(p) },
+                        { label: 'Remove', icon: <Trash2 size={16} />, onSelect: () => setDeleting(p), danger: true },
+                      ]}
+                    >
+                      <Ellipsis size={16} />
+                    </Menu>
                   </div>
                 )}
               </li>
@@ -106,7 +118,7 @@ function Products({ store }: { store: Merchant }) {
           merchantId={store.merchant_id}
           product={editing === 'new' ? null : editing}
           sibling={extending}
-          existingIds={products.map(p => p.product_id)}
+          existingIds={(products ?? []).map(p => p.product_id)}
           onClose={() => { setEditing(null); setExtending(null) }}
           onSaved={() => { setEditing(null); setExtending(null); load() }}
         />
@@ -118,7 +130,7 @@ function Products({ store }: { store: Merchant }) {
           </p>
           <div className="flex gap-3">
             <button onClick={() => setDeleting(null)} className="btn-ghost flex-1 justify-center">Keep it</button>
-            <button onClick={() => remove(deleting)} className="btn-ghost flex-1 justify-center text-[var(--danger)]!">Remove</button>
+            <HoldButton onConfirm={() => remove(deleting)} className="flex-1">Hold to remove</HoldButton>
           </div>
         </Dialog>
       )}
@@ -245,10 +257,7 @@ function ProductForm({ merchantId, product, sibling, existingIds, onClose, onSav
           <textarea name="description" rows={3} maxLength={2000} defaultValue={start?.description} className="neo-input text-sm mt-1" />
         </label>
         <ImageField label="Image link (optional)" name="image_url" merchantId={merchantId} defaultValue={start?.image_url} />
-        <label className="flex items-center gap-2 text-sm text-[var(--text-primary)]">
-          <input type="checkbox" name="available" defaultChecked={product?.availability ?? true} className="accent-[var(--accent)]" />
-          Visible to agents
-        </label>
+        <Toggle name="available" defaultChecked={product?.availability ?? true}>Visible to agents</Toggle>
         {error && <p role="alert" className="text-sm text-[var(--danger)]">{error}</p>}
         <button type="submit" disabled={saving} className="btn-primary w-full">{saving ? 'Saving…' : 'Save product'}</button>
       </form>

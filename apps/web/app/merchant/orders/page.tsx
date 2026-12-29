@@ -48,13 +48,13 @@ function Orders({ store }: { store: Merchant }) {
     <>
       {error && <ErrorState message={error} onRetry={() => { setError(null); load() }} inline />}
       {refunds.length > 0 && (
-        <section className="space-y-2">
-          <h2 className="text-sm font-semibold text-[var(--text-primary)]">Refunds to decide ({total})</h2>
+        <section className="neo-card sheet">
+          <h2 className="px-5 py-4 font-semibold text-[var(--text-primary)]">Refunds to decide ({total})</h2>
           {refunds.map(refund => (
-            <div key={refund.refund_id} className="neo-card p-4 flex items-center gap-4 flex-wrap">
+            <div key={refund.refund_id} className="px-5 py-4 flex items-center gap-4 flex-wrap">
               <div className="flex-1 min-w-[220px]">
                 <p className="text-sm font-medium text-[var(--text-primary)]">
-                  {inr(refund.amount_inr)}{refund.amount_inr < (refund.order_amount_inr || 0) && ` of ${inr(refund.order_amount_inr)}`} · {refund.product_name}
+                  {inr(refund.amount_inr)}{refund.amount_inr < (refund.order_amount_inr || 0) && ` of ${inr(refund.order_amount_inr)}`} for {refund.product_name}
                   {refund.status === 'FAILED' && <span className="chip chip-danger ml-2">Failed, try again</span>}
                 </p>
                 <p className="text-xs text-[var(--text-secondary)] mt-1">{refund.reason || 'No reason given'}</p>

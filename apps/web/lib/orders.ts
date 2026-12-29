@@ -70,7 +70,7 @@ export const itemsText = (order: Pick<Transaction, 'items' | 'product_name'>) =>
     : order.items.map(item => `${item.quantity} × ${item.name}`).join(', ') || order.product_name || ''
 
 export const inr = (amount: number | null | undefined) =>
-  amount == null ? '—' : `₹${amount.toLocaleString('en-IN')}`
+  amount == null ? '-' : `₹${amount.toLocaleString('en-IN')}`
 
 export const deliveryCost = (fee: DeliveryFee, items: number) =>
   fee.free_delivery_from_inr != null && items >= fee.free_delivery_from_inr ? 0 : fee.delivery_fee_inr
@@ -83,13 +83,13 @@ export const chargeRows = (charges?: Charges): [string, string][] => !charges ||
 ]
 
 export const deliveryText = (min?: number, max?: number) => {
-  if (min == null || max == null) return '—'
+  if (min == null || max == null) return '-'
   if (max === 0) return 'Same day'
-  return min === max ? `${max} day${max === 1 ? '' : 's'}` : `${min}–${max} days`
+  return min === max ? `${max} day${max === 1 ? '' : 's'}` : `${min} to ${max} days`
 }
 
 export const returnText = (policy?: string | null) => {
-  if (!policy) return '—'
+  if (!policy) return '-'
   const days = policy.match(/^(\d+)[_ -]?days?$/i)?.[1]
   return days ? `${days}-day returns` : policy.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase())
 }

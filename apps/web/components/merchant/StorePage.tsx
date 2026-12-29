@@ -45,8 +45,7 @@ function StoreContent({ children }: Props) {
   if (isBuyer) {
     return (
       <EmptyState
-        icon={<Store size={32} />} title="This is for merchants"
-        message="You are signed in as a buyer. Sign out and create a merchant account to sell products."
+        message="This is for merchants, and you are signed in as a buyer. Sign out and create a merchant account to sell products."
         action={{ label: 'Go shopping', href: '/buyer' }}
       />
     )
@@ -56,8 +55,7 @@ function StoreContent({ children }: Props) {
   if (!stores.length && user?.role === 'MERCHANT_OPERATOR') {
     return (
       <EmptyState
-        icon={<Store size={32} />} title="No store yet"
-        message="Ask a store owner for an invitation link. Open it to join their store."
+        message="You have no store yet. Ask a store owner for an invitation link. Open it to join their store."
         action={{ label: 'Go shopping', href: '/buyer' }}
       />
     )
@@ -65,8 +63,7 @@ function StoreContent({ children }: Props) {
   if (!stores.length) {
     return (
       <EmptyState
-        icon={<Store size={32} />} title="Create your store"
-        message="Import a product catalog to create your store and make it visible to AI agents."
+        message="Create your store. Import a product catalog to make it visible to AI agents."
         action={{ label: 'Import catalog', href: '/merchant/import' }}
       />
     )

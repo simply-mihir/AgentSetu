@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import HoldButton from '@/components/motion/HoldButton'
 import Link from 'next/link'
 import toast from 'react-hot-toast'
 import Dialog from '@/components/ui/Dialog'
@@ -40,8 +41,7 @@ function CloseDialog({ store, onClose, onClosed }: Props & { onClose: () => void
   }, [store.merchant_id])
   useEffect(load, [load])
 
-  const confirm = async (event: React.FormEvent) => {
-    event.preventDefault()
+  const confirm = async () => {
     setBusy(true)
     setError('')
     try {
@@ -69,7 +69,7 @@ function CloseDialog({ store, onClose, onClosed }: Props & { onClose: () => void
   }
   return (
     <Dialog key="confirm" title={`Close ${store.name}?`} onClose={onClose}>
-      <form onSubmit={confirm} className="space-y-4">
+      <form onSubmit={event => event.preventDefault()} className="space-y-4">
         <p className="text-sm text-[var(--text-secondary)]">
           This cannot be undone. Your products, pictures and bank account are removed, and you and your team lose access,
           also to past orders. Buyers keep their receipts.
@@ -85,7 +85,7 @@ function CloseDialog({ store, onClose, onClosed }: Props & { onClose: () => void
         {error && <p role="alert" className="text-sm text-[var(--danger)]">{error}</p>}
         <div className="flex gap-3">
           <button type="button" onClick={onClose} className="btn-ghost flex-1 justify-center">Keep it</button>
-          <button type="submit" disabled={busy} className="btn-ghost flex-1 justify-center text-[var(--danger)]!">{busy ? 'Closing…' : 'Close for good'}</button>
+          <HoldButton onConfirm={confirm} disabled={busy} className="flex-1">{busy ? 'Closing…' : 'Hold to close for good'}</HoldButton>
         </div>
       </form>
     </Dialog>

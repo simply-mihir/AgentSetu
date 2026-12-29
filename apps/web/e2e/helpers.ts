@@ -2,7 +2,7 @@ import { createHmac, randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, type Browser, type Page } from '@playwright/test'
+import { expect, type Browser, type Page, type Locator } from '@playwright/test'
 
 export const API_PORT = 8101
 export const WEB_PORT = 3101
@@ -88,6 +88,9 @@ export async function signIn(page: Page, email: string, password = PASSWORD) {
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await page.waitForURL(/\/(buyer|merchant)/)
 }
+
+/** Buttons for things that cannot be undone act after being held down. */
+export const hold = (button: Locator) => button.click({ delay: 1200 })
 
 /** Ask the agent for a product and choose it. */
 export async function choose(page: Page, product: string) {

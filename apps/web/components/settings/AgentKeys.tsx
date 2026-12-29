@@ -1,6 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import HoldButton from '@/components/motion/HoldButton'
+import Toggle from '@/components/motion/Toggle'
 import { format } from 'date-fns'
 import toast from 'react-hot-toast'
 import { Bot, Copy } from 'lucide-react'
@@ -70,7 +72,7 @@ export default function AgentKeys() {
       {revoking && (
         <Dialog title={`Remove ${revoking.name}?`} onClose={() => setRevoking(null)}>
           <p className="text-sm text-[var(--text-secondary)] mb-4">Its key stops working at once. Orders it started stay in your list.</p>
-          <button type="button" onClick={revoke} disabled={busy} className="btn-primary w-full">Remove agent</button>
+          <HoldButton onConfirm={revoke} disabled={busy} className="w-full">Hold to remove agent</HoldButton>
         </Dialog>
       )}
     </section>
@@ -151,13 +153,10 @@ function AddAgent({ onClose }: { onClose: () => void }) {
           </label>
         </div>
         <p className="text-xs text-[var(--text-muted)]">Your own spending rules still apply. Whichever limit is lower counts.</p>
-        <label className="flex items-start gap-3 text-sm text-[var(--text-primary)]">
-          <input type="checkbox" name="can_approve" className="mt-1 accent-[var(--accent)]" />
-          <span>
-            Let it approve orders for me
-            <span className="block text-xs text-[var(--text-muted)]">Otherwise you approve larger orders on your Orders page.</span>
-          </span>
-        </label>
+        <Toggle name="can_approve">
+          Let it approve orders for me
+          <span className="block text-xs text-[var(--text-muted)]">Otherwise you approve larger orders on your Orders page.</span>
+        </Toggle>
         <label className="block text-sm text-[var(--text-secondary)]">
           Your password
           <input name="password" type="password" required maxLength={128} autoComplete="current-password" className="neo-input text-sm mt-1.5" />

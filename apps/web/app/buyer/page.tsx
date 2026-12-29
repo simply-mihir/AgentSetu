@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useRef, useEffect, Suspense } from 'react'
+import LiftButton from '@/components/motion/LiftButton'
 import { useSearchParams } from 'next/navigation'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Loader2, Heart, History, Sparkles, Package, Settings, FileText, ShoppingCart, Store, LogOut } from 'lucide-react'
@@ -17,7 +18,7 @@ import AddressDialog from '@/components/orders/AddressDialog'
 import ApprovalSheet, { type PendingOrder } from '@/components/buyer/ApprovalSheet'
 import PaymentStatus from '@/components/buyer/PaymentStatus'
 import AgentAtWork from '@/components/buyer/AgentAtWork'
-import ConstraintChips from '@/components/buyer/ConstraintChips'
+import SearchSummary from '@/components/buyer/SearchSummary'
 import AmbientBackground from '@/components/ui/AmbientBackground'
 import DemoBanner from '@/components/ui/DemoBanner'
 import AgentComposer from '@/components/ui/AgentComposer'
@@ -402,7 +403,7 @@ function BuyerContent() {
         <div className="flex-1 flex flex-col overflow-hidden">
           <div className="flex-1 overflow-y-auto px-4 sm:px-6 lg:px-8">
             <div className={`max-w-2xl mx-auto w-full ${hasMessages ? '' : 'h-full'}`}>
-              {/* ── Empty state: orb + greeting + quick actions ─── */}
+              {/* ── Before the first request ─── */}
               {!hasMessages && (
                 <motion.div
                   initial={{ opacity: 0, y: 12 }}
@@ -416,10 +417,12 @@ function BuyerContent() {
 
                   <div className="mt-auto pt-52 grid grid-cols-2 sm:grid-cols-4 gap-3 w-full arrive">
                     {QUICK_INTENTS.map(q => (
-                      <button key={q.label} type="button" onClick={() => handleSubmit(q.text)} title={q.text} className="neo-card neo-card-interactive on-water px-3 pt-4 pb-3 flex flex-col items-center gap-2 text-sm font-medium text-[var(--text-primary)]">
-                        <Object3D name={q.art} size={72} className="lively" />
+                      <LiftButton
+                        key={q.label} art={q.art} size={72} onClick={() => handleSubmit(q.text)} title={q.text}
+                        className="neo-card neo-card-interactive on-water px-3 pt-4 pb-3 flex flex-col items-center gap-2 text-sm font-medium text-[var(--text-primary)]"
+                      >
                         {q.label}
-                      </button>
+                      </LiftButton>
                     ))}
                   </div>
                 </motion.div>
@@ -428,18 +431,7 @@ function BuyerContent() {
               {/* ── Chat messages ─────────────────────────────────── */}
               {hasMessages && (
                 <div className="py-6 space-y-5">
-                  {/* Small orb status indicator when chatting */}
-                  <div className="flex justify-center">
-                    <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-[var(--surface-soft)] border border-[var(--border)]">
-                      <div className={`w-2 h-2 rounded-full ${
-                        isLoading ? 'bg-[var(--teal-400)] animate-pulse' :
-                        step === 'done' ? 'bg-[var(--success)]' :
-                        step === 'failed' ? 'bg-[var(--danger)]' :
-                        'bg-[var(--accent)]'
-                      }`} />
-                      <span className="text-[10px] text-[var(--text-muted)] font-medium" aria-live="polite">{stepLabel}</span>
-                    </div>
-                  </div>
+                  <p className={isLoading ? 'sr-only' : 'text-center text-[13px] text-[var(--text-secondary)]'} aria-live="polite">{stepLabel}</p>
 
                   <AnimatePresence initial={false}>
                     {messages.map((msg) => (
@@ -456,8 +448,8 @@ function BuyerContent() {
                           {msg.role === 'user' && (
                             <div className="
                               btn-user
-                              rounded-2xl rounded-br-md px-4 py-3
-                              text-sm
+                              rounded-[var(--radius-lg)] px-4 py-3
+                              text-[15px]
                             ">
                               {msg.content}
                             </div>
@@ -469,8 +461,8 @@ function BuyerContent() {
                               <div className="flex items-start gap-2.5">
                                 <Object3D name="agent" size={32} className="shrink-0 mt-1" />
                                 <div className="
-                                  neo-card rounded-2xl! rounded-bl-md! px-4 py-3
-                                  text-sm text-[var(--text-secondary)] flex-1
+                                  neo-card px-4 py-3
+                                  text-[15px] text-[var(--text-primary)] w-fit
                                 ">
                                   {msg.content}
                                 </div>
@@ -478,7 +470,8 @@ function BuyerContent() {
 
                               {msg.card?.type === 'candidates' && (
                                 <div className="ml-9 space-y-3">
-                                  <ConstraintChips constraints={msg.card.constraints} />
+                                  <SearchSummary constraints={msg.card.constraints} />
+                                  <div className="neo-card sheet">
                                   {msg.card.candidates.map((p, i) => {
                                     const { txn, constraints } = msg.card as Extract<Card, { type: 'candidates' }>
                                     return (
@@ -497,6 +490,7 @@ function BuyerContent() {
                                       />
                                     )
                                   })}
+                                  </div>
                                 </div>
                               )}
 
@@ -536,9 +530,9 @@ function BuyerContent() {
 
                               {msg.card?.type === 'blocked' && (
                                 <div className="ml-9 flex flex-wrap gap-1.5 items-center">
-                                  <span className="chip chip-danger">Blocked by policy</span>
+                                  <span className="chip chip-danger">Not allowed by the rules</span>
                                   {msg.card.reasons.map(code => (
-                                    <span key={code} className="text-xs bg-[var(--danger-bg)] text-[var(--danger)] border border-[var(--danger-border)] rounded-lg px-2 py-0.5 font-mono">
+                                    <span key={code} className="text-xs text-[var(--text-muted)] font-mono">
                                       {code}
                                     </span>
                                   ))}

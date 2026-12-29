@@ -29,7 +29,7 @@ export default function TagInput({ label, value, options = [], placeholder, onCh
       {value.length > 0 && (
         <div className="flex flex-wrap gap-2 mt-2">
           {value.map(tag => (
-            <span key={tag} className="chip chip-danger">
+            <span key={tag} className="tag">
               {tag}
               <button type="button" onClick={() => onChange(value.filter(t => t !== tag))} aria-label={`Remove ${tag}`}><X size={11} /></button>
             </span>

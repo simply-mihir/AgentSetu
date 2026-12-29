@@ -20,7 +20,8 @@ test('sign in with a code from an app, and with a recovery code', async ({ page 
   await expect(page.getByText('10 recovery codes left')).toBeVisible()
 
   const signInAgain = async (code: string) => {
-    await page.getByRole('button', { name: 'Sign out' }).click()
+    await page.getByRole('button', { name: 'Your account' }).click()
+    await page.getByRole('menuitem', { name: 'Sign out' }).click()
     await page.waitForURL(url => !url.pathname.startsWith('/settings'))
     await page.goto('/auth?redirect=/settings')
     await page.getByLabel('Email').fill(email)

@@ -86,48 +86,26 @@ export default function EventTimeline({ events, compact = false }: Props) {
 
             {/* Content */}
             <div className={`pb-4 flex-1 ${compact ? 'pb-2' : ''}`}>
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-sm text-[var(--text-primary)] font-medium">
+              <div className="flex items-baseline gap-x-3 flex-wrap text-[13px]">
+                <span className="text-[15px] text-[var(--text-primary)] font-medium first-letter:uppercase inline-block">
                   {event.event_type.replace(/[._]/g, ' ')}
                 </span>
-                <span
-                  className="text-[10px] font-mono px-1.5 py-0.5 rounded-md"
-                  style={{ background: `color-mix(in srgb, ${actorColor} 12%, transparent)`, color: actorColor }}
-                >
-                  {event.actor}
-                </span>
+                <span className="text-[var(--text-muted)]">by {event.actor}</span>
                 {event.decision && (
-                  <span
-                    className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md"
-                    style={{ color: decisionColor, background: `color-mix(in srgb, ${decisionColor} 12%, transparent)` }}
-                  >
-                    {event.decision}
-                  </span>
+                  <span className="font-semibold first-letter:uppercase inline-block" style={{ color: decisionColor }}>{event.decision.replace(/_/g, ' ').toLowerCase()}</span>
                 )}
-                <span className="text-[var(--text-muted)] text-[10px] ml-auto">
+                <span className="text-[var(--text-muted)] tabular-nums ml-auto">
                   {format(new Date(event.timestamp), 'd MMM, HH:mm:ss')}
                 </span>
               </div>
 
               {!compact && (
-                <div className="mt-1.5">
-                  {event.result && (
-                    <p className="text-[var(--text-muted)] text-xs">{event.result.replace(/_/g, ' ')}</p>
-                  )}
-                  {event.next_state && (
-                    <span className="text-[10px] font-mono text-[var(--text-muted)]">→ {event.next_state}</span>
-                  )}
-                  {event.payment_reference && (
-                    <p className="text-[10px] font-mono text-[var(--teal-500)] mt-1 first:mt-0">{event.payment_reference}</p>
-                  )}
+                <div className="mt-0.5 text-[13px] text-[var(--text-secondary)] space-y-0.5">
+                  {event.result && <p>{event.result.replace(/_/g, ' ')}</p>}
+                  {event.next_state && <p>Order state: {event.next_state.replace(/_/g, ' ').toLowerCase()}</p>}
+                  {event.payment_reference && <p className="font-mono text-xs break-all">{event.payment_reference}</p>}
                   {event.reason_codes && event.reason_codes.length > 0 && (
-                    <div className="flex flex-wrap gap-1 mt-1">
-                      {event.reason_codes.map(code => (
-                        <span key={code} className="text-[9px] font-mono px-1.5 py-0.5 bg-[var(--surface-muted)] text-[var(--text-muted)] rounded-md">
-                          {code}
-                        </span>
-                      ))}
-                    </div>
+                    <p className="font-mono text-xs text-[var(--text-muted)] break-words">{event.reason_codes.join(', ')}</p>
                   )}
                 </div>
               )}

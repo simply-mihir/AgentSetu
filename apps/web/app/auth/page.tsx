@@ -3,7 +3,7 @@
 import { useState, useEffect, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { motion } from 'framer-motion'
-import { Mail, Lock, User, ArrowRight, Loader2, AlertCircle, ShieldCheck } from 'lucide-react'
+import { ArrowRight, Loader2, AlertCircle } from 'lucide-react'
 import Link from 'next/link'
 import { useAuth } from '@/lib/auth'
 import { extractErrorMessage, healthApi, isApiErrorCode } from '@/lib/api'
@@ -74,7 +74,7 @@ function AuthForm() {
 
       <motion.div
         initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
-        className="glass-panel relative w-full max-w-md mx-auto backdrop-blur-xl"
+        className="glass-panel relative w-full max-w-md mx-auto"
       >
         <div className="px-7 sm:px-10 py-10">
           {/* Logo */}
@@ -89,14 +89,9 @@ function AuthForm() {
           </Link>
 
           {/* Heading */}
-          <h1 className="text-3xl tracking-tight font-bold text-[var(--text-primary)] mb-1">
-            {mode === 'login' ? 'Welcome back' : 'Create account'}
+          <h1 className="text-3xl tracking-tight font-bold text-[var(--text-primary)] mb-6">
+            {mode === 'login' ? 'Sign in' : 'Create account'}
           </h1>
-          <p className="text-sm text-[var(--text-muted)] mb-7">
-            {mode === 'login'
-              ? 'Sign in to continue to AgentSetu.'
-              : 'Get started with agentic commerce.'}
-          </p>
 
           {/* Session expired notice */}
           {expired && mode === 'login' && (
@@ -117,10 +112,8 @@ function AuthForm() {
           <form onSubmit={handleSubmit} className="space-y-4">
             {mode === 'signup' && (
               <div>
-                <label htmlFor="name" className="text-xs font-medium text-[var(--text-secondary)] mb-1.5 block">Display Name</label>
-                <div className="relative">
-                  <User size={15} className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
-                  <input
+                <label htmlFor="name" className="text-sm font-medium text-[var(--text-primary)] mb-1.5 block">Display name</label>
+                <input
                     id="name"
                     type="text"
                     maxLength={100}
@@ -128,55 +121,47 @@ function AuthForm() {
                     value={displayName}
                     onChange={e => setDisplayName(e.target.value)}
                     placeholder="Your name"
-                    className="neo-input pl-11 text-sm"
+                    className="neo-input"
                   />
-                </div>
               </div>
             )}
 
             <div>
-              <label htmlFor="email" className="text-xs font-medium text-[var(--text-secondary)] mb-1.5 block">Email</label>
-              <div className="relative">
-                <Mail size={15} className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
-                <input
+              <label htmlFor="email" className="text-sm font-medium text-[var(--text-primary)] mb-1.5 block">Email</label>
+              <input
                   id="email"
                   type="email"
                   value={email}
                   onChange={e => { setEmail(e.target.value); setAskCode(false); setCode('') }}
                   placeholder="you@example.com"
                   required
-                  className="neo-input pl-11 text-sm"
+                  className="neo-input"
                   autoComplete="email"
                 />
-              </div>
             </div>
 
             <div>
-              <label htmlFor="password" className="text-xs font-medium text-[var(--text-secondary)] mb-1.5 block">Password</label>
-              <div className="relative">
-                <Lock size={15} className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
-                <input
+              <label htmlFor="password" className="text-sm font-medium text-[var(--text-primary)] mb-1.5 block">Password</label>
+              <input
                   id="password"
                   type="password"
                   value={password}
                   onChange={e => setPassword(e.target.value)}
-                  placeholder="••••••••"
                   required
                   maxLength={128}
-                  className="neo-input pl-11 text-sm"
+                  className="neo-input"
                   autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                 />
-              </div>
               {mode === 'login' && canReset && (
                 <Link href="/auth/forgot" className="text-xs text-[var(--text-muted)] hover:text-[var(--accent)] mt-1.5 inline-block">
                   Forgot password?
                 </Link>
               )}
               {mode === 'signup' && (
-                <p className="flex flex-wrap gap-x-3 text-[11px] mt-1.5 text-[var(--text-muted)]">
+                <p className="flex flex-wrap gap-x-3 text-xs mt-1.5 text-[var(--text-muted)]">
                   {passwordRules.map(rule => (
                     <span key={rule.label} className={rule.ok ? 'text-[var(--success)]' : ''}>
-                      {rule.ok ? '✓' : '•'} {rule.label}
+                      {rule.label}{rule.ok && ' ✓'}
                     </span>
                   ))}
                 </p>
@@ -185,42 +170,39 @@ function AuthForm() {
 
             {mode === 'login' && askCode && (
               <div>
-                <label htmlFor="code" className="text-xs font-medium text-[var(--text-secondary)] mb-1.5 block">Code from your app</label>
-                <div className="relative">
-                  <ShieldCheck size={15} className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
-                  <input
+                <label htmlFor="code" className="text-sm font-medium text-[var(--text-primary)] mb-1.5 block">Code from your app</label>
+                <input
                     id="code"
                     value={code}
                     onChange={e => setCode(e.target.value)}
                     required
                     autoFocus
                     maxLength={40}
-                    className="neo-input pl-11 text-sm"
+                    className="neo-input"
                     autoComplete="one-time-code"
                     autoCapitalize="none"
                     spellCheck={false}
                   />
-                </div>
                 <p className="text-xs text-[var(--text-muted)] mt-1.5">Lost your phone? Enter a recovery code.</p>
               </div>
             )}
 
             {mode === 'signup' && (
               <div>
-                <label className="text-xs font-medium text-[var(--text-secondary)] mb-1.5 block">I am a…</label>
+                <label className="text-sm font-medium text-[var(--text-primary)] mb-1.5 block">What do you want to do?</label>
                 <div className="grid grid-cols-2 gap-2.5">
                   {[
-                    { value: 'BUYER', label: 'Buyer', desc: 'Purchase via AI agent', icon: 'basket' },
-                    { value: 'MERCHANT_OWNER', label: 'Merchant', desc: 'List products & policies', icon: 'store' },
+                    { value: 'BUYER', label: 'Buyer', desc: 'Shop with an agent', icon: 'basket' },
+                    { value: 'MERCHANT_OWNER', label: 'Merchant', desc: 'Run a store', icon: 'store' },
                   ].map(opt => (
                     <button
                       key={opt.value}
                       type="button"
                       aria-pressed={role === opt.value}
                       onClick={() => setRole(opt.value)}
-                      className={`p-3.5 text-left rounded-2xl border transition-all ${
+                      className={`p-3.5 text-left rounded-[var(--radius-md)] border transition-colors ${
                         role === opt.value
-                          ? 'border-[var(--accent)]/30 bg-[var(--accent-soft)] shadow-sm'
+                          ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
                           : 'border-[var(--border)] hover:border-[var(--border-strong)]'
                       }`}
                     >
@@ -259,12 +241,6 @@ function AuthForm() {
                 : 'Already have an account? Sign in'}
             </button>
           </div>
-
-          {/* Security footer */}
-          <div className="mt-8 flex items-center justify-center gap-2 text-xs text-[var(--text-muted)]">
-            <ShieldCheck size={11} className="text-[var(--success)]" />
-            <span>Protected by authenticated, policy-aware access.</span>
-          </div>
         </div>
       </motion.div>
     </main>
@@ -278,7 +254,7 @@ export default function AuthPage() {
         <Loader2 className="animate-spin text-[var(--accent)]" size={24} />
       </div>
     }>
-      <title>AgentSetu: Agentic Commerce Infrastructure</title>
+      <title>Sign in to AgentSetu</title>
       <AuthForm />
     </Suspense>
   )

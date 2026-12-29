@@ -30,7 +30,7 @@ test('a store sets a delivery fee and a code, and a buyer uses it', async ({ pag
   await buyer.getByLabel('Discount code').fill('save10')
   await buyer.getByRole('button', { name: /^Select/ }).first().click()
   await fillAddress(buyer)
-  await expect(buyer.getByText('Products ₹300 · Delivery fee ₹40 · Discount SAVE10 −₹30')).toBeVisible()
+  await expect(buyer.getByText(/Products ₹300, Delivery fee ₹40, Discount SAVE10 .₹30/)).toBeVisible()
   await pay(buyer)
   await expect(buyer.getByText('₹310').first()).toBeVisible()
   await expect(buyer.getByText('Discount SAVE10')).toBeVisible()

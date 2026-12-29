@@ -234,7 +234,11 @@ function Clockwork({ traffic, ripples, hit, sold, sent, still }: {
       if (kind === 'sent') sent.current = clock.elapsedTime
     } })
   }, [traffic, ripples, hit, sold, sent, still, clock])
-  useFrame((_, delta) => { if (!still && clock.elapsedTime > BUILD_TIME) traffic.step(Math.min(delta, 0.1)) }, -2)
+  useFrame((_, delta) => {
+    if (still || clock.elapsedTime <= BUILD_TIME) return
+    // Slow graphics draw few frames. Small steps keep the orders at their normal speed all the same.
+    for (let left = Math.min(delta, 1); left > 0; left -= 0.1) traffic.step(Math.min(left, 0.1))
+  }, -2)
   return null
 }
 

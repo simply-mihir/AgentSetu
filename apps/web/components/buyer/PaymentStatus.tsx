@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { motion } from 'framer-motion'
 import toast from 'react-hot-toast'
-import { ArrowRight, CheckCircle2, ExternalLink, Lock, RefreshCw } from 'lucide-react'
+import { ArrowRight, ExternalLink, RefreshCw } from 'lucide-react'
 import AddressDialog from '@/components/orders/AddressDialog'
 import { celebrate } from '@/components/world/place'
 import Journey from './Journey'
@@ -76,24 +76,22 @@ export default function PaymentStatus({ transactionId, onSettled }: Props) {
   return (
     <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="neo-card p-6">
       <div className="flex items-center gap-2 mb-5">
-        <div className="w-9 h-9 rounded-xl bg-[var(--success-bg)] border border-[var(--success-border)] flex items-center justify-center">
-          {paid ? <CheckCircle2 className="text-[var(--success)]" size={18} /> : <Lock className="text-[var(--success)]" size={16} />}
-        </div>
-        <span className="font-semibold text-[var(--text-primary)] text-sm">
+        <span className="text-xl font-bold tracking-tight text-[var(--text-primary)]">
           {paid ? 'Payment confirmed' : open ? 'Ready to pay' : 'Payment'}
         </span>
-        <span className={`${status.chip} ml-auto`} aria-live="polite">{status.label}</span>
+        {/* The title already says it when the order is paid or ready. */}
+        <span className={paid || open ? 'sr-only' : `${status.chip} ml-auto`} aria-live="polite">{status.label}</span>
       </div>
 
       {(open || paid) && <Journey paid={paid} />}
 
-      <div className="text-center py-5 mb-5 rounded-2xl bg-[var(--surface-soft)] border border-[var(--border)]">
-        <div className="text-4xl font-extrabold text-[var(--text-primary)] tracking-tight">{inr(order.amount_inr)}</div>
-        <p className="text-[var(--text-muted)] text-xs mt-2">
-          {itemsText(order)} · {order.merchant_name}
+      <div className="mb-5 pb-5 border-b border-[var(--border)]">
+        <div className="font-display text-5xl font-bold text-[var(--text-primary)] tracking-tight">{inr(order.amount_inr)}</div>
+        <p className="text-[var(--text-secondary)] text-sm mt-2">
+          {itemsText(order)} from {order.merchant_name}
         </p>
         <p className="text-[var(--text-muted)] text-xs mt-1">
-          {chargeRows(order.charges).map(([label, value]) => `${label} ${value}`).join(' · ')}
+          {chargeRows(order.charges).map(([label, value]) => `${label} ${value}`).join(', ')}
         </p>
       </div>
 

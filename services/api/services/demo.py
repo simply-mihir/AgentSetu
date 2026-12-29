@@ -7,8 +7,9 @@ if the server has Razorpay test keys.
 import json
 import uuid
 from datetime import datetime, timedelta
+from pathlib import Path
 
-from sqlmodel import Session
+from sqlmodel import Session, update
 
 from arm.generator import get_or_generate_arm
 from audit.service import audit_service
@@ -28,6 +29,7 @@ from services import payouts, reviews
 from utils.crypto import encrypt
 from utils.time import utc_now
 
+ALMOST_GONE = 5
 NAME = "Chai Junction"
 PRODUCTS = [  # id, name, category, price, stock, description
     ("assam-tea", "Assam Breakfast Tea 250g", "tea", 280, 42, "Strong black tea from Assam, made for milk and sugar."),
@@ -58,6 +60,19 @@ PAID_OUT_AFTER = 15  # orders this old were part of an earlier payout
 SENT_AFTER, ARRIVED_AFTER = 1, 3  # days
 
 
+def restock(session: Session) -> None:
+    """All demo visitors buy from the same starter stores. Without this, those would be sold out one day."""
+    stores = json.loads((Path(__file__).parent.parent / "data" / "seed_merchants.json").read_text())
+    for store in stores:
+        for product in store["products"]:
+            session.exec(
+                update(Product)
+                .where(Product.merchant_id == store["merchant_id"], Product.product_id == product["product_id"],
+                       Product.inventory_count < ALMOST_GONE)
+                .values(inventory_count=product["inventory_count"])
+            )
+
+
 def create_store(session: Session, owner: User) -> Merchant:
     """The owner is flushed. The caller commits."""
     now = utc_now()
@@ -65,7 +80,7 @@ def create_store(session: Session, owner: User) -> Merchant:
     merchant = Merchant(
         merchant_id=f"demo-{uuid.uuid4().hex[:12]}", name=NAME, category="tea", created_at=opened,
         description="Loose-leaf teas and the things you need to brew them. A demo store with invented sales.",
-        max_autonomous_spend_inr=500, approval_threshold_inr=3000, refund_authority="merchant_review",
+        max_autonomous_spend_inr=500, approval_threshold_inr=3000, refund_authority="human_only",
     )
     session.add(merchant)
     session.flush()

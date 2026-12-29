@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import HoldButton from '@/components/motion/HoldButton'
 import { useRouter } from 'next/navigation'
 import { format } from 'date-fns'
 import toast from 'react-hot-toast'
@@ -62,7 +63,7 @@ function TeamList({ store }: { store: Merchant }) {
 
   return (
     <>
-      <ul className="neo-card divide-y divide-[var(--border)]">
+      <ul className="neo-card sheet handoff">
         {team.members.map(member => (
           <li key={member.user_id} className="p-4 flex items-center gap-3 flex-wrap">
             <div className="flex-1 min-w-[200px]">
@@ -143,7 +144,7 @@ function TeamList({ store }: { store: Merchant }) {
           <p className="text-sm text-[var(--text-secondary)] mb-4">
             {removing.is_you ? 'You lose' : 'They lose'} access to {store.name} at once. Only a new invitation gives it back.
           </p>
-          <button onClick={remove} disabled={busy} className="btn-primary w-full">{removing.is_you ? 'Leave store' : 'Remove'}</button>
+          <HoldButton onConfirm={remove} disabled={busy} className="w-full">{removing.is_you ? 'Hold to leave store' : 'Hold to remove'}</HoldButton>
         </Dialog>
       )}
     </>

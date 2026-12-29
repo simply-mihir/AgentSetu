@@ -40,7 +40,7 @@ test('spending limits: approve a larger order, block one that is too large', asy
   await expect(page.getByRole('link', { name: 'Pay ₹900' })).toBeVisible()
 
   await choose(page, `${store.word} sofa`)
-  await expect(page.getByText('Blocked by policy', { exact: true })).toBeVisible()
+  await expect(page.getByText('Not allowed by the rules', { exact: true })).toBeVisible()
   await expect(page.getByRole('link', { name: /^Pay ₹/ })).toHaveCount(0)
 })
 

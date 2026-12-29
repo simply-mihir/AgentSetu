@@ -38,12 +38,14 @@ function Reviews({ store }: { store: Merchant }) {
   if (!total) return <EmptyState message="No reviews yet. Buyers can write one when their order has arrived." />
   return (
     <>
+      <div className="neo-card sheet handoff">
       {reviews.map(review => (
-        <div key={review.review_id} className="neo-card p-5 flex items-start justify-between gap-4 flex-wrap">
+        <div key={review.review_id} className="p-5 flex items-start justify-between gap-4 flex-wrap">
           <ReviewText review={review} product={review.product_name} />
           <button onClick={() => setAnswering(review)} className="btn-ghost text-xs py-1.5 px-3">{review.reply ? 'Edit answer' : 'Answer'}</button>
         </div>
       ))}
+      </div>
       {reviews.length < total && <button onClick={() => load(reviews.length)} className="btn-ghost text-sm">Show more</button>}
       {answering && (
         <AnswerDialog

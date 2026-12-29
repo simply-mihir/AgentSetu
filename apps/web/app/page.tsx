@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import Magnetic from '@/components/motion/Magnetic'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { motion, useScroll } from 'framer-motion'
@@ -66,9 +67,11 @@ export default function Home() {
   const demoLabel = user ? (isDemoMode ? 'Continue the demo' : 'Open the buyer agent') : 'Try the demo without an account'
 
   const view = (title: string, href: string, role: DemoRole) => (
-    <button type="button" onClick={() => open(href, role)} disabled={starting} className="role-button mt-7">
-      {user && !isDemoMode ? `Open ${title.toLowerCase()} view` : `Try as ${title.toLowerCase()}`} <ArrowRight size={16} />
-    </button>
+    <Magnetic className="mt-3">
+      <button type="button" onClick={() => open(href, role)} disabled={starting} className="role-button">
+        {user && !isDemoMode ? `Open ${title.toLowerCase()} view` : `Try as ${title.toLowerCase()}`} <ArrowRight size={16} />
+      </button>
+    </Magnetic>
   )
   const roles: Role[] = [
     {
@@ -98,9 +101,11 @@ export default function Home() {
               {[['#how-it-works', 'How It Works'], ['#features', 'Features'], ['#get-started', 'Get Started']].map(([href, label]) => (
                 <a key={href} href={href} className="nav-link hidden md:block text-sm font-medium text-[var(--text-primary)]">{label}</a>
               ))}
-              <Link href={user && !isDemoMode ? homeFor(user.role) : '/auth'} className="btn-primary text-sm py-2 px-4">
-                {user && !isDemoMode ? 'Open app' : 'Sign In'} <ArrowRight size={14} />
-              </Link>
+              <Magnetic>
+                <Link href={user && !isDemoMode ? homeFor(user.role) : '/auth'} className="btn-primary text-sm py-2 px-4">
+                  {user && !isDemoMode ? 'Open app' : 'Sign In'} <ArrowRight size={14} />
+                </Link>
+              </Magnetic>
             </div>
           </div>
           <motion.div className="absolute bottom-0 inset-x-0 h-[3px] bg-[var(--sea-green)] origin-left" style={{ scaleX: scrollYProgress }} aria-hidden="true" />
@@ -147,7 +152,7 @@ export default function Home() {
         <footer className="relative bg-[#0C6B5B] text-white overflow-hidden">
           <div className="max-w-[1400px] mx-auto px-5 sm:px-10 pt-14 flex flex-col sm:flex-row justify-between gap-3 text-sm text-[#D8F7ED]">
             <span>Razorpay AI Buildathon 2026</span>
-            <span>Every financial action is auditable and idempotent</span>
+            <span>A simulation. No real money moves.</span>
           </div>
           <Wordmark />
         </footer>

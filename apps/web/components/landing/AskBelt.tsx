@@ -2,7 +2,8 @@
 
 import { useRef } from 'react'
 import { useInView } from 'framer-motion'
-import Object3D, { type ObjectName } from '@/components/ui/Object3D'
+import LiftButton from '@/components/motion/LiftButton'
+import type { ObjectName } from '@/components/ui/Object3D'
 
 const ASKS: [object: ObjectName, text: string][] = [
   ['jar', 'organic honey under ₹500'], ['cable', 'fast charging cable'], ['bowl', 'garam masala under ₹200'],
@@ -18,10 +19,9 @@ export default function AskBelt({ onAsk, disabled }: { onAsk: (text: string) => 
       {[0, 1].map(copy => (
         <div key={copy} className="ask-belt-half" aria-hidden={copy === 1}>
           {ASKS.map(([object, text]) => (
-            <button key={text} type="button" tabIndex={copy ? -1 : undefined} disabled={disabled} onClick={() => onAsk(text)} className="ask-parcel group">
-              <Object3D name={object} size={92} className="transition-transform duration-500 group-hover:-translate-y-3 group-hover:rotate-6 group-hover:scale-110" />
+            <LiftButton key={text} art={object} size={92} tabIndex={copy ? -1 : undefined} disabled={disabled} onClick={() => onAsk(text)} className="ask-parcel">
               {text}
-            </button>
+            </LiftButton>
           ))}
         </div>
       ))}
