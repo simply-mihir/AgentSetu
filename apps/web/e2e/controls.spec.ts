@@ -90,3 +90,23 @@ test('buttons pull, objects fly up, and the heart fills', async ({ page }) => {
   await heart.click()
   await expect(heart.locator('.liquid-heart')).toHaveAttribute('data-full', 'true')
 })
+
+test('a full hold counts, even if the page was too busy to notice it in time', async ({ page }) => {
+  await demo(page, 'merchant')
+  await page.getByRole('link', { name: 'Products' }).click()
+  await page.getByRole('button', { name: 'More for Steel Tea Strainer' }).click()
+  await page.getByRole('menuitem', { name: 'Remove' }).click()
+  const remove = page.getByRole('button', { name: 'Hold to remove' })
+  const pressFor = (ms: number) => remove.evaluate((button, ms) => {
+    const send = (type: string) => button.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0 }))
+    send('pointerdown')
+    const end = performance.now() + ms
+    while (performance.now() < end); // no timer can run now, so the release comes before it
+    send('pointerup')
+  }, ms)
+  await pressFor(600)
+  await page.waitForTimeout(500)
+  await expect(remove).toBeEnabled() // too short
+  await pressFor(1000)
+  await expect(remove).toBeHidden()
+})
