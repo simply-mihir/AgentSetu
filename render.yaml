@@ -7,14 +7,11 @@ services:
     plan: free
     region: singapore
     branch: main
+    # No buildFilter: a server change whose checks failed would stay undeployed if only the web app is changed to fix them.
     autoDeployTrigger: checksPass
     dockerfilePath: services/api/Dockerfile
     dockerContext: services/api
     healthCheckPath: /health
-    buildFilter:
-      paths:
-        - services/api/**
-        - render.yaml
     envVars:
       - key: APP_MODE
         value: demo
