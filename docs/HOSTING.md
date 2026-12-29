@@ -8,7 +8,11 @@ About 20 minutes. The result is a public link that anyone can open, with invente
 | API | [Render](https://render.com/docs/free) Free | 512 MB, 750 hours a month, 5 GB of traffic. **Stops after 15 minutes without visitors** |
 | Database | [Neon](https://neon.com/docs/introduction/plans) Free | 1 GB, and 400 hours a month at the smallest size. Does not expire |
 
-After a quiet period the first visitor waits while the API starts. The web app says so and continues by itself. **Open the link yourself a minute before you show it to someone.**
+**Staying awake.** Between 8:00 and 24:00 in India (`AWAKE_HOURS` in `render.yaml`), the API calls its own address every 10 minutes, so Render does not stop it. A [GitHub workflow](../.github/workflows/wake-demo.yml) wakes it every morning. At night, or after Render stopped it for another reason, the first visitor waits about a minute. The web app says so and continues by itself.
+
+**Watch the hours.** All free services of a Render workspace share the 750 hours. `8-24` uses up to 496 of them, and `0-24` up to 744, which leaves nothing for a second service. Without hours left, Render stops **all** of them until the next month. The Billing page shows how many are used.
+
+GitHub turns the workflow off after 60 days without a commit. It can be turned on again on the Actions page.
 
 Not chosen: Render's free database is deleted after 30 days, and hosting the web app there would make it sleep too.
 
@@ -55,7 +59,7 @@ Visitors then see Razorpay's own page and choose *Netbanking → any bank → Su
 
 **Email.** Render's free plan blocks the usual mail ports 465 and 587. Use a provider that also accepts port 2525, and set `SMTP_PORT=2525`. Without email, "Forgot password" says that it is unavailable.
 
-**No waiting at all.** Change the service to a paid instance in Render for the weeks when you apply. Background jobs still pause without visitors (`JOBS_IDLE_MINUTES`), so the free database keeps enough hours.
+**No waiting at night either.** Change the service to a paid instance in Render for the weeks when you apply. Background jobs still pause without visitors (`JOBS_IDLE_MINUTES`), so the free database keeps enough hours.
 
 ## Good to know
 

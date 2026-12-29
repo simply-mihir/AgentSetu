@@ -23,7 +23,7 @@ def _paused() -> bool:
     return limit > 0 and time.monotonic() - _last_used > limit
 
 
-def repeat(name: str, job: Callable[[int], object], *, minutes: float, first_wait: float) -> threading.Event:
+def repeat(name: str, job: Callable[[int], object], *, minutes: float, first_wait: float, even_if_idle: bool = False) -> threading.Event:
     """Run `job(run_number)` every few minutes until the returned event is set."""
     stop = threading.Event()
 
@@ -31,7 +31,7 @@ def repeat(name: str, job: Callable[[int], object], *, minutes: float, first_wai
         run, wait = 0, first_wait
         while not stop.wait(wait):
             wait = minutes * 60
-            if _paused():
+            if _paused() and not even_if_idle:
                 continue
             try:
                 job(run)
