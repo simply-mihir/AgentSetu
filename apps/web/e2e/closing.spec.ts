@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { PASSWORD, choose, createStore, failOnPageError, fillAddress, newPage, signIn, signUp } from './helpers'
+import { PASSWORD, choose, createStore, failOnPageError, fillAddress, newPage, signIn, signUp, hold } from './helpers'
 
 test('close a store for good, but not while an order is unpaid', async ({ page, browser }) => {
   failOnPageError(page)
@@ -21,6 +21,6 @@ test('close a store for good, but not while an order is unpaid', async ({ page, 
 
   await page.getByRole('button', { name: 'Close store' }).click()
   await page.getByLabel('Your password').fill(PASSWORD)
-  await page.getByRole('button', { name: 'Close for good' }).click()
+  await hold(page.getByRole('button', { name: 'close for good' }))
   await expect(page.getByRole('heading', { name: 'Create your store' })).toBeVisible()
 })

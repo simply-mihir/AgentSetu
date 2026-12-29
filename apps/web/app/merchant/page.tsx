@@ -1,9 +1,9 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import Toggle from '@/components/motion/Toggle'
 import Link from 'next/link'
 import toast from 'react-hot-toast'
-import { Code, CreditCard, Landmark, Package, Pause, Pencil, Percent, Play, RotateCcw, Shield, ShoppingBag, Star, Tag, Upload, Users } from 'lucide-react'
 import CloseStore from '@/components/merchant/CloseStore'
 import StorePage from '@/components/merchant/StorePage'
 import SalesChart from '@/components/merchant/SalesChart'
@@ -12,6 +12,7 @@ import Dialog from '@/components/ui/Dialog'
 import RemoteImage from '@/components/ui/RemoteImage'
 import { ErrorState } from '@/components/ui/StateViews'
 import { analyticsApi, extractErrorMessage, healthApi, merchantsApi, type Health, type Merchant, type Overview } from '@/lib/api'
+import CountUp from '@/components/ui/CountUp'
 import { inr } from '@/lib/orders'
 
 export default function MerchantPage() {
@@ -58,120 +59,117 @@ function Dashboard({ store, reload }: { store: Merchant; reload: () => void }) {
     reload()
   }, 'Could not update the store.')
 
-  const stats = overview && [
-    ['Net revenue, 30 days', inr(overview.revenue.net_30d_inr),
-      overview.revenue.refunded_30d_inr ? `after ${inr(overview.revenue.refunded_30d_inr)} refunded` : `${overview.transactions.successful_30d} paid orders`],
-    ['Orders, 30 days', overview.transactions.total_30d, `${overview.transactions.success_rate_pct}% were paid`],
-    ['Products', store.product_count ?? 0, store.category],
-    ['Visibility score', `${overview.visibility_score.total}/100`, 'how well agents can use your store'],
+  // A number that asks for attention, or shows what is behind the link.
+  const groups: { title: string; links: { label: string; href: string; note?: string | number; owner?: boolean }[] }[] = [
+    { title: 'Catalog', links: [
+      { label: 'Products', href: `/merchant/products${query}`, note: store.product_count },
+      { label: 'Import catalog', href: '/merchant/import', owner: true },
+      { label: 'Reviews', href: `/merchant/reviews${query}` },
+    ] },
+    { title: 'Money', links: [
+      { label: 'Orders and refunds', href: `/merchant/orders${query}`, note: overview?.refunds_waiting ? `${overview.refunds_waiting} to decide` : undefined },
+      { label: 'Payouts', href: `/merchant/payouts${query}`, owner: true },
+      { label: 'Delivery and discounts', href: `/merchant/pricing${query}` },
+      { label: 'GST and invoices', href: `/merchant/tax${query}`, owner: true },
+    ] },
+    { title: 'Control', links: [
+      { label: 'Agent policy', href: `/merchant/policy${query}` },
+      { label: 'Team', href: `/merchant/team${query}` },
+    ] },
   ]
 
   return (
     <>
-      <div className="neo-card p-5 flex items-center gap-4 flex-wrap">
+      <div className="neo-card p-5 sm:px-6 flex items-center gap-4 flex-wrap">
         <RemoteImage src={store.logo_url} className="w-12 h-12" />
         <div className="flex-1 min-w-[220px]">
-          <div className="flex items-center gap-2 mb-1">
-            <h2 className="font-semibold text-[var(--text-primary)]">{store.name}</h2>
-            <span className={store.is_active ? 'chip chip-success' : 'chip chip-warning'}>{store.is_active ? 'Open' : 'Paused'}</span>
+          <div className="flex items-baseline gap-2.5">
+            <h2 className="text-xl font-bold text-[var(--text-primary)]">{store.name}</h2>
+            {(!canManage || !store.is_active) && <span className={store.is_active ? 'chip chip-success' : 'chip chip-warning'}>{store.is_active ? 'Open' : 'Paused'}</span>}
           </div>
           <p className="text-sm text-[var(--text-muted)]">{store.description || 'No description yet.'}</p>
         </div>
         <button onClick={() => run(async () => setArm(await merchantsApi.getArm(store.merchant_id)), 'Could not load the manifest.')} disabled={busy} className="btn-ghost text-sm py-2 px-4">
-          <Code size={14} /> View manifest
+          View manifest
         </button>
         {canManage && (
           <>
             <button onClick={() => setEditing(true)} disabled={busy} className="btn-ghost text-sm py-2 px-4">
-              <Pencil size={14} /> Edit details
+              Edit details
             </button>
-            <button onClick={toggleActive} disabled={busy} className="btn-ghost text-sm py-2 px-4">
-              {store.is_active ? <><Pause size={14} /> Pause store</> : <><Play size={14} /> Reopen store</>}
-            </button>
+            <Toggle checked={store.is_active} onChange={toggleActive} disabled={busy} className="items-center">Open to agents</Toggle>
           </>
         )}
       </div>
       {editing && <StoreForm store={store} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); reload(); load() }} />}
 
-      {overview && overview.refunds_waiting > 0 && (
-        <Link href={`/merchant/orders${query}`} className="neo-card p-4 flex items-center gap-3 text-sm text-[var(--text-primary)]">
-          <RotateCcw size={16} className="text-[var(--warning)]" />
-          {overview.refunds_waiting} refund request{overview.refunds_waiting === 1 ? '' : 's'} waiting for your decision
-          <span className="ml-auto text-[var(--accent)]">Review</span>
-        </Link>
-      )}
-
-      {error ? <ErrorState message={error} onRetry={() => { setError(null); load() }} /> : (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          {(stats || Array.from({ length: 4 }, () => null)).map((stat, i) => stat ? (
-            <div key={stat[0]} className="neo-card p-4">
-              <div className="text-xs text-[var(--text-muted)]">{stat[0]}</div>
-              <div className="text-2xl font-bold text-[var(--text-primary)] my-1">{stat[1]}</div>
-              <div className="text-xs text-[var(--text-secondary)]">{stat[2]}</div>
-            </div>
-          ) : <div key={i} className="neo-card h-24 shimmer" />)}
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_17rem] items-start">
+        <div className="space-y-6 min-w-0">
+          {error ? <ErrorState message={error} onRetry={() => { setError(null); load() }} /> : !overview ? <div className="neo-card h-36 shimmer" /> : (
+            <section aria-label="The last 30 days" className="px-1 sm:px-2 flex flex-wrap items-end gap-x-12 gap-y-5">
+              <div>
+                <p className="text-sm text-[var(--text-secondary)]">Net revenue, last 30 days</p>
+                <p className="font-display text-6xl sm:text-7xl font-bold tracking-tight leading-none text-[var(--text-primary)] mt-1"><CountUp value={inr(overview.revenue.net_30d_inr)} /></p>
+              </div>
+              <p className="text-sm leading-relaxed text-[var(--text-secondary)] max-w-[30ch] pb-1">
+                {overview.transactions.total_30d} orders, {overview.transactions.successful_30d} of them paid.
+                {overview.revenue.refunded_30d_inr > 0 && ` ${inr(overview.revenue.refunded_30d_inr)} refunded.`}
+              </p>
+            </section>
+          )}
+          <SalesChart merchantId={store.merchant_id} />
         </div>
-      )}
 
-      <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
-        {[
-          { icon: Package, label: 'Products', desc: 'Prices, stock and details', href: `/merchant/products${query}` },
-          { icon: ShoppingBag, label: 'Orders and refunds', desc: 'What agents bought', href: `/merchant/orders${query}` },
-          { icon: Shield, label: 'Agent policy', desc: 'Limits and refunds', href: `/merchant/policy${query}` },
-          { icon: Tag, label: 'Delivery and discounts', desc: 'Delivery fee and codes', href: `/merchant/pricing${query}` },
-          ...(canManage ? [
-            { icon: Percent, label: 'GST and invoices', desc: 'GSTIN, rates and exports', href: `/merchant/tax${query}` },
-            { icon: Landmark, label: 'Payouts', desc: 'Your balance and bank account', href: `/merchant/payouts${query}` },
-          ] : []),
-          { icon: Star, label: 'Reviews', desc: 'What buyers say', href: `/merchant/reviews${query}` },
-          { icon: Users, label: 'Team', desc: 'Who works for your store', href: `/merchant/team${query}` },
-          ...(canManage ? [{ icon: Upload, label: 'Import catalog', desc: 'Add many products at once', href: '/merchant/import' }] : []),
-        ].map(item => (
-          <Link key={item.label} href={item.href} className="neo-card neo-card-interactive p-5 block">
-            <item.icon size={18} className="text-[var(--accent)] mb-3" />
-            <h3 className="font-semibold text-[var(--text-primary)] text-sm">{item.label}</h3>
-            <p className="text-[var(--text-muted)] text-xs mt-0.5">{item.desc}</p>
-          </Link>
-        ))}
+        <nav aria-label="Store" className="neo-card sheet row-start-1 lg:row-start-auto lg:sticky lg:top-24">
+          {groups.map(group => (
+            <div key={group.title} className="py-3">
+              <h2 className="px-5 pb-1 text-sm font-semibold text-[var(--text-muted)]">{group.title}</h2>
+              <ul className="grid grid-cols-2 lg:grid-cols-1">
+                {group.links.filter(link => !link.owner || canManage).map(link => (
+                  <li key={link.label} className={typeof link.note === 'string' ? 'col-span-2 lg:col-span-1' : undefined}>
+                    <Link href={link.href} className="group flex items-baseline justify-between gap-3 px-5 py-2 text-[15px] text-[var(--text-primary)] hover:bg-[var(--surface-soft)] hover:text-[var(--accent)]">
+                      {link.label}
+                      {link.note !== undefined && <span className={`text-sm whitespace-nowrap ${typeof link.note === 'string' ? 'text-[var(--warning)] font-medium' : 'text-[var(--text-muted)]'}`}>{link.note}</span>}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </nav>
       </div>
 
-      <SalesChart merchantId={store.merchant_id} />
-
       {overview && (
-        <section className="neo-card p-6">
-          <h2 className="font-semibold text-[var(--text-primary)] mb-4">Visibility score: {overview.visibility_score.total}/100</h2>
-          <div className="space-y-2.5">
+        <section className="neo-card p-6 grid gap-x-12 gap-y-6 md:grid-cols-2">
+          <div>
+            <h2 className="text-lg font-semibold text-[var(--text-primary)]">Agents rate your store {overview.visibility_score.total} of 100</h2>
+            <p className="mt-1 text-sm text-[var(--text-secondary)]">The better they can read it, the more often they can offer your products.</p>
+            {overview.visibility_score.tips.length > 0 && (
+              <ul className="mt-4 space-y-2 text-sm text-[var(--text-primary)] list-disc pl-4 marker:text-[var(--accent)]">
+                {overview.visibility_score.tips.map(tip => <li key={tip}>{tip}</li>)}
+              </ul>
+            )}
+          </div>
+          <dl className="text-sm self-start tabular-nums">
             {SCORE_PARTS.map(([key, label, max]) => {
               const value = overview.visibility_score.breakdown[key] ?? 0
               return (
-                <div key={key} className="flex items-center gap-3 text-xs">
-                  <span className="w-32 text-[var(--text-secondary)]">{label}</span>
-                  <div className="score-bar flex-1"><div className="score-bar-fill" style={{ width: `${Math.min(100, value / max * 100)}%`, background: 'var(--accent)' }} /></div>
-                  <span className="w-10 text-right text-[var(--text-muted)]">{value}/{max}</span>
+                <div key={key} className="flex justify-between gap-4 py-1.5">
+                  <dt className="text-[var(--text-secondary)]">{label}</dt>
+                  <dd className={value < max ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]'}>{value < max ? `${value} of ${max}` : 'Complete'}</dd>
                 </div>
               )
             })}
-          </div>
-          {overview.visibility_score.tips.length > 0 && (
-            <ul className="mt-5 space-y-1.5 text-sm text-[var(--text-secondary)] list-disc pl-5">
-              {overview.visibility_score.tips.map(tip => <li key={tip}>{tip}</li>)}
-            </ul>
-          )}
+          </dl>
         </section>
       )}
 
       {health && (
-        <div className="neo-card p-4 flex items-center gap-3 text-sm">
-          <CreditCard size={16} className="text-[var(--accent)]" />
-          <span className="text-[var(--text-secondary)] flex-1">
-            {health.payments === 'razorpay'
-              ? 'Payments go through Razorpay.'
-              : 'Payments are simulated because the API has no Razorpay keys. No real money moves.'}
-          </span>
-          <span className={`chip leading-5 ${health.payments === 'razorpay' ? 'chip-success' : 'chip-warning'}`}>
-            {health.payments === 'razorpay' ? 'Razorpay' : 'Simulated'}
-          </span>
-        </div>
+        <p className="px-1 text-sm text-[var(--text-secondary)]">
+          {health.payments === 'razorpay'
+            ? 'Payments go through Razorpay.'
+            : 'Payments are simulated because the API has no Razorpay keys. No real money moves.'}
+        </p>
       )}
 
       {store.role === 'OWNER' && <CloseStore store={store} onClosed={reload} />}

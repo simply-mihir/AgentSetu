@@ -1,8 +1,8 @@
 'use client'
 
 import { Suspense, useEffect, useState } from 'react'
+import ProgressButton, { useProgress } from '@/components/motion/ProgressButton'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { FlaskConical } from 'lucide-react'
 import AppShell from '@/components/ui/AppShell'
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews'
 import { extractErrorMessage, paymentsApi, transactionsApi, type TransactionDetail } from '@/lib/api'
@@ -18,6 +18,8 @@ function Checkout() {
   const [message, setMessage] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const payment = useProgress()
+  const locked = busy || payment.state !== 'idle'
 
   useEffect(() => {
     if (!txnId || !user) return
@@ -27,20 +29,22 @@ function Checkout() {
 
   const finish = async (outcome: 'paid' | 'failed' | 'expired') => {
     if (!txnId) return
-    setBusy(true)
     setMessage('')
+    const failed = (err: unknown) => setError(extractErrorMessage(err, 'The simulator is not available.'))
+    const leave = () => router.replace(`/payment/callback?txn=${encodeURIComponent(txnId)}`)
+    if (outcome === 'paid') {
+      if (await payment.run(() => paymentsApi.simulate(txnId, outcome), failed)) leave()
+      return
+    }
+    setBusy(true)
     try {
       await paymentsApi.simulate(txnId, outcome)
-      if (outcome === 'failed') {
-        setMessage('The payment was declined. The link is still open, so you can try again.')
-        setBusy(false)
-      } else {
-        router.replace(`/payment/callback?txn=${encodeURIComponent(txnId)}`)
-      }
+      if (outcome === 'expired') return leave()
+      setMessage('The payment was declined. The link is still open, so you can try again.')
     } catch (err) {
-      setError(extractErrorMessage(err, 'The simulator is not available.'))
-      setBusy(false)
+      failed(err)
     }
+    setBusy(false)
   }
 
   if (!txnId) return <EmptyState message="This payment link is incomplete." action={{ label: 'Your orders', href: '/buyer/orders' }} />
@@ -48,18 +52,17 @@ function Checkout() {
   if (!order) return <LoadingState message="Opening payment…" rows={1} />
 
   return (
-    <div className="neo-card p-8 text-center">
-      <span className="chip chip-warning"><FlaskConical size={11} /> Simulated payment</span>
-      <p className="text-sm text-[var(--text-secondary)] mt-3">No real money moves. Choose what should happen.</p>
-      <div className="text-4xl font-extrabold text-[var(--text-primary)] mt-6">{inr(order.amount_inr)}</div>
+    <div className="neo-card p-8">
+      <p className="text-sm text-[var(--text-secondary)]">This payment is simulated, and no real money moves. Choose what should happen.</p>
+      <div className="font-display text-5xl font-bold text-[var(--text-primary)] mt-6">{inr(order.amount_inr)}</div>
       <p className="text-sm text-[var(--text-muted)] mt-1 mb-6">
-        {itemsText(order)} · {order.merchant_name}
+        {itemsText(order)} from {order.merchant_name}
       </p>
       {message && <p role="alert" className="text-sm text-[var(--danger)] mb-4">{message}</p>}
-      <button onClick={() => finish('paid')} disabled={busy} className="btn-primary w-full mb-3">Pay {inr(order.amount_inr)}</button>
+      <ProgressButton state={payment.state} busyLabel="Paying" onClick={() => finish('paid')} disabled={busy} className="btn-primary w-full mb-3">Pay {inr(order.amount_inr)}</ProgressButton>
       <div className="flex gap-3">
-        <button onClick={() => finish('failed')} disabled={busy} className="btn-ghost flex-1 justify-center">Decline payment</button>
-        <button onClick={() => finish('expired')} disabled={busy} className="btn-ghost flex-1 justify-center">Let link expire</button>
+        <button onClick={() => finish('failed')} disabled={locked} className="btn-ghost flex-1 justify-center">Decline payment</button>
+        <button onClick={() => finish('expired')} disabled={locked} className="btn-ghost flex-1 justify-center">Let link expire</button>
       </div>
     </div>
   )
@@ -67,7 +70,7 @@ function Checkout() {
 
 export default function SimulatePage() {
   return (
-    <AppShell active="orders" title="Payment" width="narrow">
+    <AppShell active="orders" title="Payment" place="payment" width="narrow">
       <Suspense fallback={<LoadingState rows={1} />}><Checkout /></Suspense>
     </AppShell>
   )

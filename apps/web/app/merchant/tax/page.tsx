@@ -10,7 +10,7 @@ import { GST_PERCENTS } from '@/lib/orders'
 
 export default function TaxPage() {
   return (
-    <StorePage title="GST and invoices" subtitle="Paid orders get a GST invoice, and refunds a credit note" back="/merchant">
+    <StorePage title="GST and invoices" subtitle="Paid orders get a GST invoice, and refunds a credit note" back="/merchant" place="tax">
       {store => store.role === 'OPERATOR'
         ? <EmptyState message="Only the store's owner or an admin can see this." /> : <TaxContent store={store} />}
     </StorePage>

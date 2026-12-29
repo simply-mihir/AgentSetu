@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import HoldButton from '@/components/motion/HoldButton'
 import toast from 'react-hot-toast'
 import AppShell from '@/components/ui/AppShell'
 import AgentKeys from '@/components/settings/AgentKeys'
@@ -110,7 +111,7 @@ function SpendingRules() {
           ))}
         </div>
       </fieldset>
-      <button type="submit" disabled={saving} className="btn-primary w-full">{saving ? 'Saving…' : 'Save rules'}</button>
+      <button type="submit" disabled={saving} className="btn-primary">{saving ? 'Saving…' : 'Save rules'}</button>
     </form>
   )
 }
@@ -229,8 +230,7 @@ function DeleteAccount() {
   const [busy, setBusy] = useState(false)
 
   const close = () => { setOpen(false); setPassword(''); setError('') }
-  const confirm = async (event: React.FormEvent) => {
-    event.preventDefault()
+  const confirm = async () => {
     setBusy(true)
     setError('')
     try {
@@ -251,7 +251,7 @@ function DeleteAccount() {
       <button type="button" onClick={() => setOpen(true)} className="btn-ghost text-[var(--danger)]!">Delete account</button>
       {open && (
         <Dialog title="Delete your account?" onClose={close}>
-          <form onSubmit={confirm} className="space-y-4">
+          <form onSubmit={event => event.preventDefault()} className="space-y-4">
             <p className="text-sm text-[var(--text-secondary)]">
               This cannot be undone. You lose your receipts, and can no longer ask for refunds here.
             </p>
@@ -262,7 +262,7 @@ function DeleteAccount() {
             {error && <p role="alert" className="text-sm text-[var(--danger)]">{error}</p>}
             <div className="flex gap-3">
               <button type="button" onClick={close} className="btn-ghost flex-1 justify-center">Keep it</button>
-              <button type="submit" disabled={busy} className="btn-ghost flex-1 justify-center text-[var(--danger)]!">{busy ? 'Deleting…' : 'Delete for good'}</button>
+              <HoldButton onConfirm={confirm} disabled={busy} className="flex-1">{busy ? 'Deleting…' : 'Hold to delete for good'}</HoldButton>
             </div>
           </form>
         </Dialog>

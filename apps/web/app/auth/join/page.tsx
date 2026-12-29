@@ -50,16 +50,16 @@ export default function JoinPage() {
 
   if (problem) {
     return (
-      <AuthCard title="That did not work">
+      <AuthCard place="team" title="That did not work">
         <p role="status" className="text-sm text-[var(--text-secondary)]">{problem}</p>
         <Link href="/" className="btn-primary w-full">Go to the start page</Link>
       </AuthCard>
     )
   }
-  if (!invite) return <AuthCard title="Opening your invitation…"><></></AuthCard>
+  if (!invite) return <AuthCard place="team" title="Opening your invitation…"><></></AuthCard>
 
   return (
-    <AuthCard title={`Join ${invite.merchant_name}`}>
+    <AuthCard place="team" title={`Join ${invite.merchant_name}`}>
       <p className="text-sm text-[var(--text-secondary)]">
         You are invited as “{TEAM_ROLES[invite.role].label}”. {TEAM_ROLES[invite.role].description}
       </p>

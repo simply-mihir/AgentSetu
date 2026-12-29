@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { PASSWORD, choose, createStore, emailedLink, failOnPageError, fillAddress, newPage, signIn, signUp } from './helpers'
+import { PASSWORD, choose, createStore, emailedLink, failOnPageError, fillAddress, newPage, signIn, signUp, hold } from './helpers'
 
 test('confirm an email address', async ({ page }) => {
   failOnPageError(page)
@@ -58,7 +58,7 @@ test('delete an account, but not while an order is unpaid', async ({ page }) => 
     const dialog = page.getByRole('dialog')
     if (!await dialog.isVisible()) await page.getByRole('button', { name: 'Delete account' }).click()
     await dialog.getByLabel('Your password').fill(password)
-    await dialog.getByRole('button', { name: 'Delete for good' }).click()
+    await hold(dialog.getByRole('button', { name: 'delete for good' }))
     return dialog
   }
   await page.goto('/settings')

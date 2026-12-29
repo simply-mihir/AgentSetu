@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import AppShell from '@/components/ui/AppShell'
 import OrderList from '@/components/orders/OrderList'
+import PillTabs from '@/components/motion/PillTabs'
 import TransactionTimeline from '@/components/audit/TransactionTimeline'
 import { LoadingState } from '@/components/ui/StateViews'
 import { useAuth } from '@/lib/auth'
@@ -30,16 +31,7 @@ function AuditContent() {
   return (
     <>
       {isMerchant && (
-        <div className="flex gap-2" role="group" aria-label="Which transactions">
-          {(['sales', 'purchases'] as const).map(option => (
-            <button
-              key={option} onClick={() => setScope(option)} aria-pressed={scope === option}
-              className={`chip ${scope === option ? 'chip-accent' : 'chip-neutral'} py-1.5! px-4! cursor-pointer`}
-            >
-              {option === 'sales' ? 'Store sales' : 'My purchases'}
-            </button>
-          ))}
-        </div>
+        <PillTabs label="Which transactions" options={[['sales', 'Store sales'], ['purchases', 'My purchases']]} value={scope} onChange={setScope} />
       )}
       <OrderList
         scope={isMerchant ? scope : undefined}

@@ -9,7 +9,7 @@ const web = `http://localhost:${WEB_PORT}`
  */
 export default defineConfig({
   testDir: './e2e',
-  // CI has no graphics card, so the 3D orb takes most of its processor: one test at a time, with more time.
+  // CI has no graphics card, so 3D takes most of its processor: one test at a time, with more time.
   timeout: process.env.CI ? 90_000 : 45_000,
   expect: { timeout: 10_000 },
   fullyParallel: true,
@@ -17,7 +17,9 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0, // a retry is reported as "flaky", not hidden
   forbidOnly: !!process.env.CI,
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',
-  use: { baseURL: web, trace: 'retain-on-failure', screenshot: 'only-on-failure' },
+  // The 3D scenes never rest, so a trace with pictures would store 60 of them a second. And tests draw all their
+  // windows at once, where a browser rests the hidden ones. So only the tests that say MOVING see the scenes move.
+  use: { baseURL: web, contextOptions: { reducedMotion: 'reduce' }, trace: { mode: 'retain-on-failure', screenshots: false }, screenshot: 'only-on-failure' },
   projects: [{
     name: 'chromium',
     // PLAYWRIGHT_CHANNEL=chrome uses the Chrome that is already installed.

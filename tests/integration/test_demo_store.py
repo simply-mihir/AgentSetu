@@ -6,6 +6,7 @@ from audit import seals
 from config import settings
 from models.delivery import Delivery
 from models.demo_store import DemoStore
+from models.merchant import Merchant, Product
 from models.transaction import Transaction
 from services import demo, payouts
 from tests.integration.test_features import buyer  # noqa: F401
@@ -83,3 +84,15 @@ def test_buyers_get_no_store_and_bad_roles_are_refused(client, session):
 def test_no_demo_store_outside_demo_mode(client, monkeypatch):
     monkeypatch.setattr(settings, "app_mode", "production")
     assert client.post("/v1/auth/demo", json={"role": "store"}).status_code == 404
+
+
+def test_starter_stores_never_sell_out(client, session):
+    session.add(Merchant(merchant_id="organickart-01", name="OrganicKart"))
+    session.flush()
+    for name, left in [("ok-honey-500", 0), ("ok-turmeric-250", 7)]:
+        session.add(Product(product_id=name, merchant_id="organickart-01", name=name, category="grocery", price_inr=100, inventory_count=left))
+    session.commit()
+    visit(client, "buyer")
+    session.expire_all()
+    left = dict(session.exec(select(Product.product_id, Product.inventory_count).where(Product.merchant_id == "organickart-01")).all())
+    assert left == {"ok-honey-500": 18, "ok-turmeric-250": 7}  # there is still enough turmeric

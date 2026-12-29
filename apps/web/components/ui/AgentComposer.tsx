@@ -4,12 +4,6 @@ import { useState, useRef, useEffect, useSyncExternalStore } from 'react'
 import toast from 'react-hot-toast'
 import { Send, Mic } from 'lucide-react'
 
-interface QuickAction {
-  emoji: string
-  label: string
-  text: string
-}
-
 /** The part of the browser's speech recognition API used here. TypeScript has no types for it. */
 interface SpeechRecognition {
   lang: string
@@ -23,33 +17,22 @@ interface SpeechRecognition {
 
 interface AgentComposerProps {
   onSubmit: (text: string) => void
-  quickActions?: QuickAction[]
   placeholder?: string
   disabled?: boolean
   loading?: boolean
   className?: string
-  showQuickActions?: boolean
   autoFocus?: boolean
 }
-
-const DEFAULT_QUICK_ACTIONS: QuickAction[] = [
-  { emoji: '💰', label: 'Find the best price', text: 'Find the best price for organic honey' },
-  { emoji: '🛒', label: 'Shop groceries', text: 'Buy turmeric powder under ₹200' },
-  { emoji: '📦', label: 'Buy under ₹500', text: 'Buy organic honey under ₹500, deliver in 2 days' },
-  { emoji: '🔍', label: 'Compare merchants', text: 'Compare USB-C cables across merchants' },
-]
 
 const subscribeNever = () => () => {}
 const hasSpeechRecognition = () => 'SpeechRecognition' in window || 'webkitSpeechRecognition' in window
 
 export default function AgentComposer({
   onSubmit,
-  quickActions = DEFAULT_QUICK_ACTIONS,
   placeholder = 'Ask AgentSetu to find something...',
   disabled = false,
   loading = false,
   className = '',
-  showQuickActions = true,
   autoFocus = false,
 }: AgentComposerProps) {
   const [input, setInput] = useState('')
@@ -106,39 +89,12 @@ export default function AgentComposer({
 
   return (
     <div className={`w-full ${className}`}>
-      {/* Quick action chips */}
-      {showQuickActions && quickActions.length > 0 && (
-        <div className="flex flex-wrap gap-2 mb-4 justify-center">
-          {quickActions.map(q => (
-            <button
-              key={q.label}
-              onClick={() => onSubmit(q.text)}
-              disabled={disabled || loading}
-              className="
-                flex items-center gap-1.5 px-4 py-2
-                bg-[var(--surface)] border border-[var(--border)]
-                rounded-full text-xs font-medium text-[var(--text-secondary)]
-                hover:border-[var(--accent)]/30 hover:text-[var(--accent)]
-                hover:bg-[var(--accent-soft)] hover:shadow-sm
-                transition-all duration-200
-                disabled:opacity-50 disabled:cursor-not-allowed
-              "
-            >
-              <span>{q.emoji}</span>
-              <span>{q.label}</span>
-            </button>
-          ))}
-        </div>
-      )}
-
       {/* Composer input */}
       <div className="
         relative flex items-end gap-2 p-2 pl-4
-        bg-[var(--surface)] border border-[var(--border)]
-        rounded-2xl shadow-neo
+        glass-field rounded-2xl
         transition-all duration-200
-        focus-within:border-[var(--accent)]/30
-        focus-within:shadow-[0_0_0_3px_var(--accent-ring),var(--shadow-neo)]
+        focus-within:outline-3 focus-within:outline-[var(--accent-ring)]
       ">
         {/* Input */}
         <textarea
@@ -188,9 +144,8 @@ export default function AgentComposer({
             className="
               w-9 h-9 flex items-center justify-center
               rounded-xl
-              bg-linear-to-br from-[var(--sea-green)] to-[var(--mint)]
-              text-white shadow-sm
-              hover:shadow-[var(--shadow-glow-accent)]
+              btn-primary p-0!
+              text-white
               hover:scale-105
               active:scale-95
               transition-all duration-200

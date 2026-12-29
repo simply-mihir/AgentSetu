@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { PASSWORD, createStore, failOnPageError, newEmail, newPage, signIn } from './helpers'
+import { PASSWORD, createStore, failOnPageError, newEmail, newPage, signIn, hold } from './helpers'
 
 test('invite a colleague, who joins with a new account and is removed again', async ({ page, browser }) => {
   failOnPageError(page)
@@ -44,7 +44,7 @@ test('invite a colleague, who joins with a new account and is removed again', as
   await page.reload()
 
   await row.getByRole('button', { name: 'Remove' }).click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click()
+  await hold(page.getByRole('dialog').getByRole('button', { name: 'Hold to remove' }))
   await expect(page.getByText('Cato Clerk')).toHaveCount(0)
   await colleague.reload()
   await expect(colleague.getByRole('heading', { name: 'No store yet' })).toBeVisible()

@@ -2,10 +2,9 @@
 
 /**
  * Reusable loading, empty, and error state components.
- * Green/mint themed with neumorphic styling.
  */
 
-import { Loader2, AlertTriangle, Inbox, RefreshCw } from 'lucide-react'
+import { Loader2, AlertTriangle, RefreshCw } from 'lucide-react'
 import { motion } from 'framer-motion'
 
 // ── Loading ────────────────────────────────────────────────────────────────
@@ -15,18 +14,12 @@ interface LoadingProps {
   rows?: number
 }
 
+/** Rows in the shape of the list that replaces them (see .handoff). A message is shown if there is only one. */
 export function LoadingState({ message = 'Loading…', rows = 3 }: LoadingProps) {
   return (
-    <div className="space-y-3">
-      {message && (
-        <div className="flex items-center gap-2 text-[var(--text-muted)] text-sm py-2">
-          <Loader2 size={14} className="animate-spin text-[var(--accent)]" />
-          <span>{message}</span>
-        </div>
-      )}
-      {Array.from({ length: rows }).map((_, i) => (
-        <div key={i} className="neo-card p-5 shimmer h-20" />
-      ))}
+    <div role="status">
+      <p className={rows === 1 && message ? 'text-sm text-[var(--text-secondary)] mb-3' : 'sr-only'}>{message || 'Loading…'}</p>
+      <div className="neo-card sheet overflow-hidden" aria-hidden>{Array.from({ length: rows }, (_, i) => <div key={i}><div className="bones" /></div>)}</div>
     </div>
   )
 }
@@ -38,8 +31,6 @@ export function Spinner({ size = 16, className = '' }: { size?: number; classNam
 // ── Empty ──────────────────────────────────────────────────────────────────
 
 interface EmptyProps {
-  icon?: React.ReactNode
-  title?: string
   message: string
   action?: {
     label: string
@@ -48,18 +39,14 @@ interface EmptyProps {
   }
 }
 
-export function EmptyState({ icon, title, message, action }: EmptyProps) {
+export function EmptyState({ message, action }: EmptyProps) {
   return (
     <motion.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      className="neo-card p-12 text-center"
+      className="neo-card px-6 py-12 sm:px-10"
     >
-      <div className="flex justify-center mb-4 text-[var(--text-muted)]">
-        {icon || <Inbox size={36} />}
-      </div>
-      {title && <h3 className="text-[var(--text-primary)] font-semibold mb-1">{title}</h3>}
-      <p className="text-[var(--text-muted)] text-sm max-w-sm mx-auto">{message}</p>
+      <h2 className="text-lg font-medium leading-snug text-[var(--text-primary)] max-w-[40ch] text-balance">{message}</h2>
       {action && (
         <div className="mt-5">
           {action.href ? (
@@ -107,14 +94,11 @@ export function ErrorState({ message, onRetry, inline }: ErrorProps) {
     <motion.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      className="neo-card p-8 text-center"
+      className="neo-card px-6 py-10 sm:px-10"
     >
-      <div className="w-12 h-12 rounded-full bg-[var(--danger-bg)] flex items-center justify-center mx-auto mb-4">
-        <AlertTriangle size={22} className="text-[var(--danger)]" />
-      </div>
-      <p className="text-[var(--danger)] text-sm mb-4">{message}</p>
+      <p className="text-[var(--danger)] text-base mb-4">{message}</p>
       {onRetry && (
-        <button onClick={onRetry} className="btn-ghost text-sm py-2 px-4 mx-auto">
+        <button onClick={onRetry} className="btn-ghost text-sm py-2 px-4">
           <RefreshCw size={14} /> Try again
         </button>
       )}

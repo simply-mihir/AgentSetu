@@ -30,7 +30,7 @@ function Result() {
 
 export default function CallbackPage() {
   return (
-    <AppShell active="orders" title="Payment result" back="/buyer/orders" width="narrow">
+    <AppShell active="orders" title="Payment result" place="payment" back="/buyer/orders" width="narrow">
       <Suspense fallback={<LoadingState rows={1} />}><Result /></Suspense>
     </AppShell>
   )

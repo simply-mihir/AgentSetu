@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import { format } from 'date-fns'
-import { Landmark } from 'lucide-react'
 import StorePage from '@/components/merchant/StorePage'
 import Dialog from '@/components/ui/Dialog'
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews'
@@ -12,7 +11,7 @@ import { inr } from '@/lib/orders'
 
 export default function PayoutsPage() {
   return (
-    <StorePage title="Payouts" subtitle="Buyers pay AgentSetu, and we transfer your share to your bank" back="/merchant">
+    <StorePage title="Payouts" subtitle="Buyers pay AgentSetu, and we transfer your share to your bank" back="/merchant" place="payouts">
       {store => store.role === 'OPERATOR'
         ? <EmptyState message="Only the store's owner or an admin can see this." /> : <Payouts store={store} />}
     </StorePage>
@@ -39,20 +38,20 @@ function Payouts({ store }: { store: Merchant }) {
 
   return (
     <>
-      <div className="grid sm:grid-cols-2 gap-3">
-        <div className="neo-card p-5">
-          <p className="text-xs text-[var(--text-muted)]">Ready to be paid out</p>
-          <p className="text-2xl font-bold text-[var(--text-primary)] my-1">{data.available_inr < 0 ? `−${inr(-data.available_inr)}` : inr(data.available_inr)}</p>
-          <p className="text-xs text-[var(--text-secondary)]">
+      <div className="neo-card grid sm:grid-cols-[3fr_2fr]">
+        <div className="p-6">
+          <p className="text-sm text-[var(--text-secondary)]">Ready to be paid out</p>
+          <p className="font-display text-5xl font-bold tracking-tight text-[var(--text-primary)] mt-1 mb-2">{data.available_inr < 0 ? `−${inr(-data.available_inr)}` : inr(data.available_inr)}</p>
+          <p className="text-sm text-[var(--text-secondary)]">
             {data.available_inr < 0 ? 'An order was refunded after its payout. Your next sales make up for it.'
               : !data.account ? 'Add a bank account to receive it.'
                 : data.automatic ? 'We transfer this within minutes.' : 'We transfer this to your bank account.'}
           </p>
         </div>
-        <div className="neo-card p-5">
-          <p className="text-xs text-[var(--text-muted)]">Not ready yet</p>
-          <p className="text-2xl font-bold text-[var(--text-primary)] my-1">{inr(data.waiting_inr)}</p>
-          <p className="text-xs text-[var(--text-secondary)]">
+        <div className="p-6 border-t sm:border-t-0 sm:border-l border-[var(--border)]">
+          <p className="text-sm text-[var(--text-secondary)]">Not ready yet</p>
+          <p className="font-display text-3xl font-bold tracking-tight text-[var(--text-primary)] mt-1 mb-2">{inr(data.waiting_inr)}</p>
+          <p className="text-sm text-[var(--text-secondary)]">
             Ready {data.hold_days > 0 ? `${data.hold_days} day${data.hold_days === 1 ? '' : 's'} after` : 'as soon as'} you send the order, unless a refund is open.
           </p>
         </div>
@@ -64,7 +63,6 @@ function Payouts({ store }: { store: Merchant }) {
       </p>
 
       <section className="neo-card p-6 flex items-center gap-4 flex-wrap">
-        <Landmark size={18} className="text-[var(--accent)]" />
         <div className="flex-1 min-w-[200px]">
           <h2 className="font-semibold text-[var(--text-primary)]">Bank account</h2>
           <p className="text-sm text-[var(--text-secondary)]">
@@ -85,8 +83,8 @@ function Payouts({ store }: { store: Merchant }) {
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium text-[var(--text-primary)]">{inr(payout.amount_inr)}</p>
                 <p className="text-xs text-[var(--text-muted)] break-words">
-                  {format(new Date(payout.settled_at || payout.created_at), 'd MMM yyyy')} · {payout.destination}
-                  {payout.reference && ` · ${payout.reference}`}
+                  {format(new Date(payout.settled_at || payout.created_at), 'd MMM yyyy')}, {payout.destination}
+                  {payout.reference && `, ${payout.reference}`}
                 </p>
               </div>
               <span className={`chip ${STATUS[payout.status][1]}`}>{STATUS[payout.status][0]}</span>

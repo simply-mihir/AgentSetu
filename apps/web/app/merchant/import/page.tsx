@@ -1,12 +1,12 @@
 'use client'
 
 import { useState } from 'react'
+import ProgressButton, { useProgress } from '@/components/motion/ProgressButton'
 import { motion } from 'framer-motion'
-import { Upload, CheckCircle2, AlertCircle, ArrowLeft } from 'lucide-react'
+import { Upload, CheckCircle2, AlertCircle } from 'lucide-react'
 import Link from 'next/link'
 import toast from 'react-hot-toast'
-import Nav from '@/components/ui/Nav'
-import AmbientBackground from '@/components/ui/AmbientBackground'
+import AppShell from '@/components/ui/AppShell'
 import { extractErrorMessage, merchantsApi } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 
@@ -37,7 +37,7 @@ const EXAMPLE_CATALOG = {
 export default function ImportPage() {
   const [json, setJson] = useState('')
   const [result, setResult] = useState<any>(null)
-  const [loading, setLoading] = useState(false)
+  const importing = useProgress()
   const [error, setError] = useState<string | null>(null)
   const { user } = useAuth()
   const isBuyer = user?.role === 'BUYER'
@@ -62,16 +62,14 @@ export default function ImportPage() {
       return
     }
 
-    setLoading(true)
-    try {
-      const res = await merchantsApi.import(parsed)
-      setResult(res)
-      if (res.products_imported) toast.success(`Imported ${res.products_imported} products.`)
-    } catch (err) {
-      setError(extractErrorMessage(err, 'Could not import this catalog.'))
-    } finally {
-      setLoading(false)
-    }
+    let imported: any
+    await importing.run(
+      async () => { imported = await merchantsApi.import(parsed) },
+      err => setError(extractErrorMessage(err, 'Could not import this catalog.')),
+    )
+    if (!imported) return
+    setResult(imported)
+    if (imported.products_imported) toast.success(`Imported ${imported.products_imported} products.`)
   }
 
   const loadExample = () => {
@@ -81,40 +79,15 @@ export default function ImportPage() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col relative">
-      <title>Import catalog · AgentSetu</title>
-      <AmbientBackground variant="subtle" />
-      <Nav active="merchant" />
-
-      <div className="max-w-3xl mx-auto w-full px-4 py-6 space-y-5 relative z-10">
-        <div className="flex items-center gap-3">
-          <Link href="/merchant" className="btn-ghost text-sm py-1.5 px-3">
-            <ArrowLeft size={14} /> Back
-          </Link>
-          <div>
-            <h1 className="text-xl font-bold text-[var(--text-primary)]">Import Catalog</h1>
-            <p className="text-[var(--text-muted)] text-sm">Upload your product catalog to generate an ARM manifest</p>
-          </div>
-        </div>
-
+    <AppShell active="merchant" title="Import catalog" subtitle="Upload your products so that agents can find them" back="/merchant" place="import">
         {/* Required fields */}
         <div className="neo-card p-5">
-          <h3 className="text-sm font-semibold text-[var(--text-primary)] mb-3">Required Fields</h3>
-          <div className="grid grid-cols-2 gap-2 text-xs text-[var(--text-muted)]">
-            {[
-              'merchant_id (unique string)',
-              'merchant_name',
-              'products[].product_id',
-              'products[].name',
-              'products[].price_inr (integer)',
-              'products[].category',
-            ].map(f => (
-              <div key={f} className="flex items-center gap-2">
-                <div className="w-1.5 h-1.5 rounded-full bg-[var(--teal-400)]" />
-                <span className="font-mono">{f}</span>
-              </div>
-            ))}
-          </div>
+          <h3 className="text-sm font-semibold text-[var(--text-primary)] mb-3">Required fields</h3>
+          <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
+            <span className="font-mono">merchant_id</span>, <span className="font-mono">merchant_name</span>, and for each product{' '}
+            <span className="font-mono">product_id</span>, <span className="font-mono">name</span>, <span className="font-mono">category</span> and{' '}
+            <span className="font-mono">price_inr</span> as a whole number.
+          </p>
           <p className="text-xs text-[var(--text-muted)] mt-3">
             For sizes or colours, list each one as a product with the same <span className="font-mono">group_id</span> and its own{' '}
             <span className="font-mono">options</span>, such as <span className="font-mono">{'{"Size": "M"}'}</span>.
@@ -147,7 +120,7 @@ export default function ImportPage() {
 
         {/* Error */}
         {error && (
-          <div className="flex items-start gap-2 p-3 bg-[var(--danger-bg)] border border-[var(--danger-border)] rounded-xl text-[var(--danger)] text-sm">
+          <div className="flex items-start gap-2 p-3 bg-[var(--danger-bg)] border border-[var(--danger-border)] rounded-[var(--radius-md)] text-[var(--danger)] text-sm">
             <AlertCircle size={16} className="mt-0.5 shrink-0" />
             <span>{error}</span>
           </div>
@@ -165,13 +138,13 @@ export default function ImportPage() {
               <span className="font-semibold text-[var(--text-primary)]">{result.success ? 'Catalog imported' : 'Some products were skipped'}</span>
             </div>
             <div className="space-y-2 text-sm">
-              <p className="text-[var(--text-secondary)]">✅ {result.products_imported} products imported</p>
-              <p className="text-[var(--text-secondary)]">🔧 ARM manifest generated: {result.arm_generated ? 'Yes' : 'No'}</p>
+              <p className="text-[var(--text-secondary)]">{result.products_imported} products imported</p>
+              <p className="text-[var(--text-secondary)]">ARM manifest generated: {result.arm_generated ? 'Yes' : 'No'}</p>
               {result.errors?.length > 0 && (
                 <div>
-                  <p className="text-[var(--warning)]">⚠️ {result.errors.length} rows had errors:</p>
+                  <p className="text-[var(--warning)]">{result.errors.length} rows had errors:</p>
                   {result.errors.map((e: any, i: number) => (
-                    <p key={i} className="text-[var(--text-muted)] text-xs pl-4">• {e.product_id}: {e.error}</p>
+                    <p key={i} className="text-[var(--text-muted)] text-xs pl-4">{e.product_id}: {e.error}</p>
                   ))}
                 </div>
               )}
@@ -184,21 +157,9 @@ export default function ImportPage() {
           </motion.div>
         )}
 
-        <button
-          onClick={handleImport}
-          disabled={!json.trim() || loading || isBuyer}
-          className="btn-primary w-full justify-center py-3"
-        >
-          {loading ? (
-            <>
-              <span className="animate-spin inline-block w-4 h-4 border-2 border-white/30 border-t-white rounded-full" />
-              Generating ARM…
-            </>
-          ) : (
-            <><Upload size={16} /> Import & Generate ARM</>
-          )}
-        </button>
-      </div>
-    </div>
+        <ProgressButton state={importing.state} busyLabel="Importing" onClick={handleImport} disabled={!json.trim() || isBuyer}>
+          <Upload size={16} /> Import catalog
+        </ProgressButton>
+    </AppShell>
   )
 }

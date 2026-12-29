@@ -3,9 +3,11 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { format } from 'date-fns'
 import toast from 'react-hot-toast'
-import { ChevronDown, ChevronLeft, ChevronRight, Download, RefreshCw, Search } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Download, RefreshCw } from 'lucide-react'
 import { extractErrorMessage, transactionsApi, type Transaction, type TransactionQuery } from '@/lib/api'
 import { DELIVERY_STATES, FILTER_STATES, fullyRefunded, inr, orderState, refundState, itemsText } from '@/lib/orders'
+import ProgressButton, { useProgress } from '@/components/motion/ProgressButton'
+import SearchField from '@/components/motion/SearchField'
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews'
 import TransactionTimeline from '@/components/audit/TransactionTimeline'
 
@@ -29,7 +31,7 @@ export default function OrderList({ scope, merchantId, emptyMessage, emptyAction
   const [version, setVersion] = useState(0)
   const [data, setData] = useState<{ items: Transaction[]; total: number } | null>(null)
   const [answer, setAnswer] = useState<{ request: string; error?: string } | null>(null)
-  const [exporting, setExporting] = useState(false)
+  const csv = useProgress()
   const [open, setOpen] = useState<string | null>(null)
 
   const reload = useCallback(() => setVersion(v => v + 1), [])
@@ -66,14 +68,7 @@ export default function OrderList({ scope, merchantId, emptyMessage, emptyAction
 
   const exportCsv = async () => {
     const query: TransactionQuery = { scope, merchant_id: merchantId, q: q || undefined, state: state || undefined }
-    setExporting(true)
-    try {
-      await transactionsApi.exportCsv(query)
-    } catch {
-      toast.error('Could not export these orders.')
-    } finally {
-      setExporting(false)
-    }
+    await csv.run(() => transactionsApi.exportCsv(query), () => toast.error('Could not export these orders.'))
   }
 
   const filtered = !!(q || state)
@@ -82,13 +77,7 @@ export default function OrderList({ scope, merchantId, emptyMessage, emptyAction
   return (
     <div className="space-y-4">
       <div className="flex gap-2 flex-wrap">
-        <div className="relative flex-1 min-w-[200px]">
-          <Search size={15} className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
-          <input
-            value={search} onChange={e => setSearch(e.target.value)} maxLength={100} aria-label="Search orders"
-            placeholder="Search product, merchant, request or ID" className="neo-input pl-11 text-sm"
-          />
-        </div>
+        <SearchField value={search} onChange={setSearch} label="Search orders" placeholder="Product, store, request or ID" />
         <select
           value={state} onChange={e => { setState(e.target.value); setPage(0) }}
           aria-label="Filter by status" className="neo-input text-sm w-auto!"
@@ -96,9 +85,9 @@ export default function OrderList({ scope, merchantId, emptyMessage, emptyAction
           <option value="">All statuses</option>
           {FILTER_STATES.map(s => <option key={s} value={s}>{orderState(s).label}</option>)}
         </select>
-        <button onClick={exportCsv} disabled={exporting || !data?.total} className="btn-ghost text-sm py-2 px-3 disabled:opacity-40">
+        <ProgressButton state={csv.state} busyLabel="Preparing the CSV file" onClick={exportCsv} disabled={!data?.total} className="btn-ghost text-sm py-2 px-3 sm:ml-auto disabled:opacity-40">
           <Download size={14} /> CSV
-        </button>
+        </ProgressButton>
         <button onClick={reload} aria-label="Refresh" className="btn-ghost text-sm py-2 px-3">
           <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
         </button>
@@ -116,43 +105,36 @@ export default function OrderList({ scope, merchantId, emptyMessage, emptyAction
           />
         ) : <EmptyState message={emptyMessage} action={emptyAction} />
       ) : (
-        <div className={`space-y-2 transition-opacity ${loading ? 'opacity-60' : ''}`}>
+        <div className={`handoff neo-card sheet overflow-hidden transition-opacity ${loading ? 'opacity-60' : ''}`}>
           {data.items.map(txn => {
-            const status = orderState(txn.state)
-            const refund = txn.refund_status && refundState(txn.refund_status, txn.refund_amount_inr, txn.amount_inr)
             const noDelivery = fullyRefunded(txn.refund_status, txn.refund_amount_inr, txn.amount_inr)
-            const delivery = txn.state === 'RECEIPT_ISSUED' && !noDelivery && txn.delivery_status
-              ? DELIVERY_STATES[txn.delivery_status] : undefined
+            // "Paid" is not worth saying once the parcel is on its way, or when all of it was paid back.
+            const statuses = [
+              !noDelivery && ((txn.state === 'RECEIPT_ISSUED' && txn.delivery_status && DELIVERY_STATES[txn.delivery_status]) || orderState(txn.state)),
+              txn.refund_status && refundState(txn.refund_status, txn.refund_amount_inr, txn.amount_inr),
+            ].filter(status => !!status)
             const isOpen = open === txn.transaction_id
             return (
-              <div key={txn.transaction_id} className="neo-card overflow-hidden">
-                <div className="flex items-center gap-3 flex-wrap p-4">
+              <div key={txn.transaction_id} className={isOpen ? 'bg-[var(--surface-soft)]' : undefined}>
+                <div className="flex items-center gap-x-5 gap-y-3 flex-wrap sm:flex-nowrap px-5 py-4">
                   <button
                     onClick={() => setOpen(isOpen ? null : txn.transaction_id)} aria-expanded={isOpen}
-                    className="flex-1 min-w-[220px] flex items-start gap-3 text-left"
+                    className="group w-full sm:w-auto sm:flex-1 grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 text-left"
                   >
-                    {isOpen ? <ChevronDown size={16} className="mt-1 shrink-0 text-[var(--text-muted)]" />
-                      : <ChevronRight size={16} className="mt-1 shrink-0 text-[var(--text-muted)]" />}
-                    <span className="min-w-0 block">
-                      <span className="flex items-center gap-2 flex-wrap mb-1">
-                        <span className={status.chip} style={{ fontSize: 10 }}>{status.label}</span>
-                        {refund && <span className={refund.chip} style={{ fontSize: 10 }}>{refund.label}</span>}
-                        {delivery && <span className={delivery.chip} style={{ fontSize: 10 }}>{delivery.label}</span>}
-                        {txn.amount_inr != null && (
-                          <span className="text-[var(--text-primary)] font-semibold text-sm">{inr(txn.amount_inr)}</span>
-                        )}
-                      </span>
-                      <span className="text-sm text-[var(--text-primary)] block truncate">
+                    <span className="min-w-0">
+                      <span className="text-[15px] font-medium text-[var(--text-primary)] group-hover:text-[var(--accent)] block truncate">
                         {itemsText(txn) || txn.buyer_intent}
                       </span>
-                      <span className="flex gap-3 text-xs text-[var(--text-muted)] mt-1 flex-wrap">
-                        {txn.merchant_name && <span>{txn.merchant_name}</span>}
-                        {txn.agent_name && <span>Started by {txn.agent_name}</span>}
-                        <span>{format(new Date(txn.created_at), 'd MMM yyyy, HH:mm')}</span>
+                      <span className="block text-[13px] text-[var(--text-muted)] mt-0.5">
+                        {[scope !== 'sales' && txn.merchant_name, format(new Date(txn.created_at), 'd MMM yyyy, HH:mm'), txn.agent_name && `started by ${txn.agent_name}`].filter(Boolean).join(', ')}
                       </span>
                     </span>
+                    <span className="text-right">
+                      <span className="block text-[15px] font-semibold tabular-nums text-[var(--text-primary)]">{txn.amount_inr != null && inr(txn.amount_inr)}</span>
+                      {statuses.map(status => <span key={status.label} className={`block ${status.chip}`}>{status.label}</span>)}
+                    </span>
                   </button>
-                  {actions && <div className="flex gap-2 flex-wrap">{actions(txn, reload)}</div>}
+                  {actions && <div className="flex gap-2 flex-wrap shrink-0 sm:w-52 empty:hidden sm:empty:block">{actions(txn, reload)}</div>}
                 </div>
                 {isOpen && (
                   <div className="border-t border-[var(--border)] p-5">

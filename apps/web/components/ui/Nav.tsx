@@ -1,7 +1,9 @@
 'use client'
 
+import { ViewTransition } from 'react'
+import Menu from '@/components/motion/Menu'
 import Link from 'next/link'
-import { Landmark, ShoppingBag, Package, Store, FileText, LogOut, User } from 'lucide-react'
+import { Landmark, ShoppingBag, Package, Store, FileText, LogOut, Settings, User } from 'lucide-react'
 import DemoBanner from './DemoBanner'
 import { useAuth } from '@/lib/auth'
 
@@ -43,7 +45,6 @@ export default function Nav({ active }: { active: NavKey }) {
             </svg>
           </div>
           <span className="font-bold text-[var(--text-primary)] text-sm tracking-tight">AgentSetu</span>
-          <span className="hidden md:inline text-[var(--text-muted)] text-xs">agentic commerce</span>
         </Link>
 
         {/* Nav items */}
@@ -57,14 +58,15 @@ export default function Nav({ active }: { active: NavKey }) {
                 href={item.href}
                 aria-label={item.label}
                 aria-current={isActive ? 'page' : undefined}
-                className={`flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-xl text-sm font-medium transition-all duration-200 ${
+                className={`relative flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-xl text-sm font-medium transition-all duration-200 ${
                   isActive
-                    ? 'bg-[var(--accent-soft)] text-[var(--accent)] shadow-sm'
+                    ? 'text-[var(--accent)]'
                     : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-soft)]'
                 }`}
               >
-                <Icon size={15} />
-                <span className="hidden sm:inline">{item.label}</span>
+                {isActive && <ViewTransition name="menu-key" share="menu-key"><span className="glass-key absolute inset-0 rounded-xl" /></ViewTransition>}
+                <Icon size={15} className="relative" />
+                <span className="relative hidden sm:inline">{item.label}</span>
               </Link>
             )
           })}
@@ -73,27 +75,21 @@ export default function Nav({ active }: { active: NavKey }) {
           <div className="ml-1 pl-1 sm:ml-3 sm:pl-3 border-l border-[var(--border)] flex items-center gap-2">
             {isAuthenticated && user ? (
               <>
-                <Link href="/settings" title="Settings" aria-label="Settings" className="flex items-center gap-2 text-xs rounded-xl px-1.5 py-1 hover:bg-[var(--surface-soft)]">
-                  <div className="w-7 h-7 rounded-full bg-linear-to-br from-[var(--green-200)] to-[var(--teal-200)] flex items-center justify-center">
-                    <User size={12} className="text-[var(--accent)]" />
-                  </div>
-                  <div className="hidden sm:flex flex-col">
-                    <span className="text-[var(--text-primary)] font-medium text-xs max-w-[100px] truncate leading-tight">
-                      {user.display_name}
-                    </span>
-                    <span className="text-[var(--text-muted)] text-[10px] leading-tight">
-                      {ROLE_LABELS[user.role] || user.role}
-                    </span>
-                  </div>
-                </Link>
-                <button
-                  onClick={logout}
-                  className="flex items-center gap-1 px-2 py-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--danger)] hover:bg-[var(--danger-bg)] transition-all text-xs"
-                  title="Sign out"
-                  aria-label="Sign out"
+                <Menu
+                  label="Your account" className="flex items-center gap-2 text-left rounded-xl px-1.5 py-1 hover:bg-[var(--surface-soft)]"
+                  items={[
+                    { label: 'Settings', icon: <Settings size={16} />, href: '/settings' },
+                    { label: 'Sign out', icon: <LogOut size={16} />, onSelect: logout },
+                  ]}
                 >
-                  <LogOut size={13} />
-                </button>
+                  <span className="w-8 h-8 rounded-full bg-[var(--green-200)] text-[var(--accent-hover)] text-sm font-semibold flex items-center justify-center" aria-hidden>
+                    {user.display_name.trim().charAt(0).toUpperCase() || <User size={14} />}
+                  </span>
+                  <span className="hidden sm:flex flex-col">
+                    <span className="text-[var(--text-primary)] font-medium text-xs max-w-[100px] truncate leading-tight">{user.display_name}</span>
+                    <span className="text-[var(--text-muted)] text-[11px] leading-tight">{ROLE_LABELS[user.role] || user.role}</span>
+                  </span>
+                </Menu>
               </>
             ) : (
               <Link

@@ -93,7 +93,7 @@ function Invoice({ document, transactionId }: { document: TaxDocument; transacti
             {document.lines.map((line, i) => (
               <tr key={i} className="border-b border-[var(--border)]">
                 <td className="py-2 pr-2 text-[var(--text-primary)]">{line.name}</td>
-                <td className={cell}>{line.hsn_code || '—'}</td>
+                <td className={cell}>{line.hsn_code || '-'}</td>
                 <td className={cell}>{line.quantity}</td>
                 <td className={cell}>{money(line.taxable_paise)}</td>
                 <td className={cell}>{line.gst_percent}%</td>
@@ -126,7 +126,7 @@ function Invoice({ document, transactionId }: { document: TaxDocument; transacti
 
 export default function InvoicePage() {
   return (
-    <AppShell active="orders" title="GST invoice">
+    <AppShell active="orders" title="GST invoice" place="tax">
       <Suspense fallback={<LoadingState message="Loading invoice…" />}><Invoices /></Suspense>
     </AppShell>
   )

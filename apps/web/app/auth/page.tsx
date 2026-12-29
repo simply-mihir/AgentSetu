@@ -3,23 +3,15 @@
 import { useState, useEffect, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { motion } from 'framer-motion'
-import { Mail, Lock, User, ArrowRight, Loader2, AlertCircle, ShieldCheck } from 'lucide-react'
+import { ArrowRight, Loader2, AlertCircle } from 'lucide-react'
 import Link from 'next/link'
-import dynamic from 'next/dynamic'
 import { useAuth } from '@/lib/auth'
 import { extractErrorMessage, healthApi, isApiErrorCode } from '@/lib/api'
 import { PASSWORD_RULES } from '@/lib/password'
 import { homeFor, safeRedirect } from '@/lib/session'
 import AmbientBackground from '@/components/ui/AmbientBackground'
-
-const AgentSetuOrb = dynamic(() => import('@/components/agent/AgentSetuOrb'), {
-  ssr: false,
-  loading: () => (
-    <div className="w-[240px] h-[240px] flex items-center justify-center">
-      <div className="w-36 h-36 rounded-full bg-linear-to-br from-[var(--green-200)] to-[var(--teal-200)] opacity-25 animate-pulse" />
-    </div>
-  ),
-})
+import { useWorld } from '@/components/world/place'
+import Object3D, { type ObjectName } from '@/components/ui/Object3D'
 
 type Mode = 'login' | 'signup'
 
@@ -70,72 +62,21 @@ function AuthForm() {
     }
   }
 
+  useWorld('sign-in', 'sign-in', loading ? 'busy' : 'calm')
+
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 sm:p-6 lg:p-8 relative">
-      <AmbientBackground variant="auth" />
+    <main className="min-h-dvh relative overflow-hidden grid items-center p-4 sm:p-8 lg:px-[max(3rem,calc(50vw-38rem))] lg:grid-cols-[minmax(0,1fr)_28rem] lg:gap-16">
+      <AmbientBackground />
 
-      {/* ═══ Large rounded container ═══ */}
+      <p className="hidden lg:block relative self-start pt-10 font-display text-6xl xl:text-7xl font-bold tracking-[-0.03em] leading-[0.94] text-[var(--text-primary)] text-balance pointer-events-none">
+        AI commerce, still under your control.
+      </p>
+
       <motion.div
-        initial={{ opacity: 0, scale: 0.97 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{ duration: 0.5, ease: [0.25, 0.46, 0.45, 0.94] }}
-        className="
-          relative z-10 w-full max-w-5xl
-          bg-[var(--surface)]/80 backdrop-blur-xl
-          border border-[var(--border)]
-          rounded-[32px] shadow-xl
-          overflow-hidden
-          flex flex-col lg:flex-row
-          min-h-[600px] lg:min-h-[640px]
-        "
+        initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
+        className="glass-panel relative w-full max-w-md mx-auto"
       >
-        {/* ── Left: Visual panel ──────────────────────────────── */}
-        <div className="
-          hidden lg:flex lg:w-[48%]
-          bg-linear-to-br from-[var(--pale-green)] via-[var(--surface-soft)] to-[var(--light-aqua)]
-          flex-col items-center justify-center
-          p-10 relative overflow-hidden
-        ">
-          {/* Ambient glow behind orb */}
-          <div
-            className="absolute inset-0 pointer-events-none"
-            style={{
-              background: 'radial-gradient(circle at 50% 40%, var(--green-200) 0%, transparent 60%)',
-              opacity: 0.3,
-            }}
-          />
-
-          <motion.div
-            initial={{ opacity: 0, scale: 0.8 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ delay: 0.2, duration: 0.7, ease: [0.25, 0.46, 0.45, 0.94] }}
-            className="relative z-10"
-          >
-            <AgentSetuOrb variant="auth" status="idle" />
-          </motion.div>
-
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.4, duration: 0.5 }}
-            className="relative z-10 mt-6 text-center max-w-sm"
-          >
-            <h2 className="text-xl font-bold text-[var(--text-primary)] leading-snug mb-3">
-              AI commerce,{' '}
-              <span className="bg-linear-to-r from-[var(--sea-green)] to-[var(--mint)] bg-clip-text text-transparent">
-                still under your
-              </span>{' '}
-              control.
-            </h2>
-            <p className="text-sm text-[var(--text-muted)] leading-relaxed">
-              AgentSetu lets AI discover and purchase products while policies and
-              one-time authorization keep every transaction within your rules.
-            </p>
-          </motion.div>
-        </div>
-
-        {/* ── Right: Auth form ────────────────────────────────── */}
-        <div className="flex-1 flex flex-col justify-center px-8 sm:px-12 lg:px-14 py-10 lg:py-0">
+        <div className="px-7 sm:px-10 py-10">
           {/* Logo */}
           <Link href="/" className="flex items-center gap-2 mb-8">
             <div className="w-8 h-8 rounded-xl bg-linear-to-br from-[var(--mint)] to-[var(--sea-green)] flex items-center justify-center shadow-sm">
@@ -148,14 +89,9 @@ function AuthForm() {
           </Link>
 
           {/* Heading */}
-          <h2 className="text-2xl font-bold text-[var(--text-primary)] mb-1">
-            {mode === 'login' ? 'Welcome back' : 'Create account'}
-          </h2>
-          <p className="text-sm text-[var(--text-muted)] mb-7">
-            {mode === 'login'
-              ? 'Sign in to continue to AgentSetu.'
-              : 'Get started with agentic commerce.'}
-          </p>
+          <h1 className="text-3xl tracking-tight font-bold text-[var(--text-primary)] mb-6">
+            {mode === 'login' ? 'Sign in' : 'Create account'}
+          </h1>
 
           {/* Session expired notice */}
           {expired && mode === 'login' && (
@@ -176,10 +112,8 @@ function AuthForm() {
           <form onSubmit={handleSubmit} className="space-y-4">
             {mode === 'signup' && (
               <div>
-                <label htmlFor="name" className="text-xs font-medium text-[var(--text-secondary)] mb-1.5 block">Display Name</label>
-                <div className="relative">
-                  <User size={15} className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
-                  <input
+                <label htmlFor="name" className="text-sm font-medium text-[var(--text-primary)] mb-1.5 block">Display name</label>
+                <input
                     id="name"
                     type="text"
                     maxLength={100}
@@ -187,55 +121,47 @@ function AuthForm() {
                     value={displayName}
                     onChange={e => setDisplayName(e.target.value)}
                     placeholder="Your name"
-                    className="neo-input pl-11 text-sm rounded-[18px]"
+                    className="neo-input"
                   />
-                </div>
               </div>
             )}
 
             <div>
-              <label htmlFor="email" className="text-xs font-medium text-[var(--text-secondary)] mb-1.5 block">Email</label>
-              <div className="relative">
-                <Mail size={15} className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
-                <input
+              <label htmlFor="email" className="text-sm font-medium text-[var(--text-primary)] mb-1.5 block">Email</label>
+              <input
                   id="email"
                   type="email"
                   value={email}
                   onChange={e => { setEmail(e.target.value); setAskCode(false); setCode('') }}
                   placeholder="you@example.com"
                   required
-                  className="neo-input pl-11 text-sm rounded-[18px]"
+                  className="neo-input"
                   autoComplete="email"
                 />
-              </div>
             </div>
 
             <div>
-              <label htmlFor="password" className="text-xs font-medium text-[var(--text-secondary)] mb-1.5 block">Password</label>
-              <div className="relative">
-                <Lock size={15} className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
-                <input
+              <label htmlFor="password" className="text-sm font-medium text-[var(--text-primary)] mb-1.5 block">Password</label>
+              <input
                   id="password"
                   type="password"
                   value={password}
                   onChange={e => setPassword(e.target.value)}
-                  placeholder="••••••••"
                   required
                   maxLength={128}
-                  className="neo-input pl-11 text-sm rounded-[18px]"
+                  className="neo-input"
                   autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                 />
-              </div>
               {mode === 'login' && canReset && (
                 <Link href="/auth/forgot" className="text-xs text-[var(--text-muted)] hover:text-[var(--accent)] mt-1.5 inline-block">
                   Forgot password?
                 </Link>
               )}
               {mode === 'signup' && (
-                <p className="flex flex-wrap gap-x-3 text-[11px] mt-1.5 text-[var(--text-muted)]">
+                <p className="flex flex-wrap gap-x-3 text-xs mt-1.5 text-[var(--text-muted)]">
                   {passwordRules.map(rule => (
                     <span key={rule.label} className={rule.ok ? 'text-[var(--success)]' : ''}>
-                      {rule.ok ? '✓' : '•'} {rule.label}
+                      {rule.label}{rule.ok && ' ✓'}
                     </span>
                   ))}
                 </p>
@@ -244,47 +170,45 @@ function AuthForm() {
 
             {mode === 'login' && askCode && (
               <div>
-                <label htmlFor="code" className="text-xs font-medium text-[var(--text-secondary)] mb-1.5 block">Code from your app</label>
-                <div className="relative">
-                  <ShieldCheck size={15} className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
-                  <input
+                <label htmlFor="code" className="text-sm font-medium text-[var(--text-primary)] mb-1.5 block">Code from your app</label>
+                <input
                     id="code"
                     value={code}
                     onChange={e => setCode(e.target.value)}
                     required
                     autoFocus
                     maxLength={40}
-                    className="neo-input pl-11 text-sm rounded-[18px]"
+                    className="neo-input"
                     autoComplete="one-time-code"
                     autoCapitalize="none"
                     spellCheck={false}
                   />
-                </div>
                 <p className="text-xs text-[var(--text-muted)] mt-1.5">Lost your phone? Enter a recovery code.</p>
               </div>
             )}
 
             {mode === 'signup' && (
               <div>
-                <label className="text-xs font-medium text-[var(--text-secondary)] mb-1.5 block">I am a…</label>
+                <label className="text-sm font-medium text-[var(--text-primary)] mb-1.5 block">What do you want to do?</label>
                 <div className="grid grid-cols-2 gap-2.5">
                   {[
-                    { value: 'BUYER', label: 'Buyer', desc: 'Purchase via AI agent', icon: '🛒' },
-                    { value: 'MERCHANT_OWNER', label: 'Merchant', desc: 'List products & policies', icon: '🏪' },
+                    { value: 'BUYER', label: 'Buyer', desc: 'Shop with an agent', icon: 'basket' },
+                    { value: 'MERCHANT_OWNER', label: 'Merchant', desc: 'Run a store', icon: 'store' },
                   ].map(opt => (
                     <button
                       key={opt.value}
                       type="button"
                       aria-pressed={role === opt.value}
                       onClick={() => setRole(opt.value)}
-                      className={`p-3.5 text-left rounded-2xl border transition-all ${
+                      className={`p-3.5 text-left rounded-[var(--radius-md)] border transition-colors ${
                         role === opt.value
-                          ? 'border-[var(--accent)]/30 bg-[var(--accent-soft)] shadow-sm'
+                          ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
                           : 'border-[var(--border)] hover:border-[var(--border-strong)]'
                       }`}
                     >
-                      <div className="text-sm font-medium text-[var(--text-primary)]">{opt.icon} {opt.label}</div>
-                      <div className="text-[10px] text-[var(--text-muted)] mt-0.5">{opt.desc}</div>
+                      <Object3D name={opt.icon as ObjectName} size={44} className="mb-2" />
+                      <div className="text-sm font-medium text-[var(--text-primary)]">{opt.label}</div>
+                      <div className="text-xs text-[var(--text-muted)] mt-0.5">{opt.desc}</div>
                     </button>
                   ))}
                 </div>
@@ -294,7 +218,7 @@ function AuthForm() {
             <button
               type="submit"
               disabled={loading || !email || !password}
-              className="btn-primary w-full justify-center py-3.5 rounded-[18px] text-sm"
+              className="btn-primary w-full justify-center py-3.5 text-sm"
             >
               {loading ? (
                 <Loader2 size={16} className="animate-spin" />
@@ -317,26 +241,20 @@ function AuthForm() {
                 : 'Already have an account? Sign in'}
             </button>
           </div>
-
-          {/* Security footer */}
-          <div className="mt-8 flex items-center justify-center gap-2 text-[10px] text-[var(--text-muted)]">
-            <ShieldCheck size={11} className="text-[var(--success)]" />
-            <span>Protected by authenticated, policy-aware access.</span>
-          </div>
         </div>
       </motion.div>
-    </div>
+    </main>
   )
 }
 
 export default function AuthPage() {
   return (
     <Suspense fallback={
-      <div className="min-h-screen flex items-center justify-center" style={{ background: 'var(--bg)' }}>
+      <div className="min-h-dvh flex items-center justify-center" style={{ background: 'var(--bg)' }}>
         <Loader2 className="animate-spin text-[var(--accent)]" size={24} />
       </div>
     }>
-      <title>AgentSetu — Agentic Commerce Infrastructure</title>
+      <title>Sign in to AgentSetu</title>
       <AuthForm />
     </Suspense>
   )

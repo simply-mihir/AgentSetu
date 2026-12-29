@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { PASSWORD, createStore, failOnPageError, signUp, callAgentTool } from './helpers'
+import { PASSWORD, createStore, failOnPageError, signUp, callAgentTool, hold } from './helpers'
 
 test('give an agent a key, approve its order, then take the key away', async ({ page }) => {
   failOnPageError(page)
@@ -39,7 +39,7 @@ test('give an agent a key, approve its order, then take the key away', async ({ 
 
   await page.goto('/settings')
   await page.getByRole('button', { name: 'Remove Home helper' }).click()
-  await page.getByRole('button', { name: 'Remove agent' }).click()
+  await hold(page.getByRole('button', { name: 'Hold to remove agent' }))
   await expect(page.getByText('Key ends in')).toHaveCount(0)
   expect(await callAgentTool(key, 'list_transactions', {})).toMatchObject({ code: 'AUTH_REQUIRED' })
 })

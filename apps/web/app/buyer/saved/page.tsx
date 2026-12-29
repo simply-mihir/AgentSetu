@@ -33,18 +33,18 @@ export default function SavedPage() {
 
   return (
     <AppShell
-      active="buyer" title="Saved products" back="/buyer" width="narrow"
+      place="saved" active="buyer" title="Saved products" back="/buyer" width="narrow"
       actions={<Link href="/buyer/basket" className="btn-ghost text-sm py-1.5 px-3"><ShoppingCart size={14} /> Basket</Link>}
     >
       {error ? <ErrorState message={error} onRetry={() => { setError(null); load() }} />
         : !items ? <LoadingState message="Loading…" />
         : !items.length ? <EmptyState message="Nothing saved yet. Press the heart on a product to keep it here." action={{ label: 'Start shopping', href: '/buyer' }} />
         : (
-          <ul className="neo-card px-5">
+          <ul className="neo-card sheet handoff">
             {items.map(item => {
               const change = item.price_inr - item.saved_price_inr
               return (
-                <li key={`${item.merchant_id}/${item.product_id}`} className="flex items-center gap-3 flex-wrap py-4 border-b border-[var(--border)] last:border-0">
+                <li key={`${item.merchant_id}/${item.product_id}`} className="flex items-center gap-3 flex-wrap px-5 py-4">
                   <RemoteImage src={item.image_url} className="w-12 h-12" />
                   <div className="flex-1 min-w-[160px]">
                     <p className="text-sm font-medium text-[var(--text-primary)] break-words">{item.name}</p>

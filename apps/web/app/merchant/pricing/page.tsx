@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import Toggle from '@/components/motion/Toggle'
 import toast from 'react-hot-toast'
 import { Plus, Trash2 } from 'lucide-react'
 import StorePage from '@/components/merchant/StorePage'
@@ -11,7 +12,7 @@ import { inr } from '@/lib/orders'
 
 export default function PricingPage() {
   return (
-    <StorePage title="Delivery and discounts" subtitle="What buyers pay on top of your prices, or less" back="/merchant">
+    <StorePage title="Delivery and discounts" subtitle="What buyers pay on top of your prices, or less" back="/merchant" place="pricing">
       {store => <PricingContent store={store} />}
     </StorePage>
   )
@@ -201,10 +202,7 @@ function DiscountDialog({ store, taken, onClose, onSaved }: {
             <input type="date" value={lastDay} onChange={event => setLastDay(event.target.value)} className="neo-input text-sm mt-1.5" />
           </label>
         </div>
-        <label className="flex items-center gap-2 text-sm text-[var(--text-secondary)]">
-          <input type="checkbox" checked={once} onChange={event => setOnce(event.target.checked)} className="accent-[var(--accent)]" />
-          Each buyer can use it once
-        </label>
+        <Toggle checked={once} onChange={event => setOnce(event.target.checked)}>Each buyer can use it once</Toggle>
         {error && <p role="alert" className="text-sm text-[var(--danger)]">{error}</p>}
         <button type="submit" disabled={busy} className="btn-primary w-full">{busy ? 'Saving…' : 'Save code'}</button>
       </form>

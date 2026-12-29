@@ -165,7 +165,7 @@ function ReceiptContent() {
 
 export default function ReceiptPage() {
   return (
-    <AppShell active="orders" title="Receipt" back="/buyer/orders" width="narrow">
+    <AppShell active="orders" title="Receipt" place="receipt" back="/buyer/orders" width="narrow">
       <Suspense fallback={<LoadingState message="Loading receipt…" />}><ReceiptContent /></Suspense>
     </AppShell>
   )

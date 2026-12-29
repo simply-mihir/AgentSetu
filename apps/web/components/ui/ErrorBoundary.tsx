@@ -33,7 +33,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen flex items-center justify-center p-8" style={{ background: 'var(--bg)' }}>
+        <div className="min-h-dvh flex items-center justify-center p-8" style={{ background: 'var(--bg)' }}>
           <div className="neo-card p-10 text-center max-w-md w-full">
             <div className="w-14 h-14 rounded-full bg-[var(--danger-bg)] flex items-center justify-center mx-auto mb-4">
               <AlertTriangle size={26} className="text-[var(--danger)]" />

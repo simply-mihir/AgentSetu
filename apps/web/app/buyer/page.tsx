@@ -1,11 +1,11 @@
 'use client'
 
 import { useState, useRef, useEffect, Suspense } from 'react'
+import LiftButton from '@/components/motion/LiftButton'
 import { useSearchParams } from 'next/navigation'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Loader2, Heart, History, Sparkles, Package, Settings, FileText, ShoppingCart, Store, LogOut } from 'lucide-react'
 import Link from 'next/link'
-import dynamic from 'next/dynamic'
 import toast from 'react-hot-toast'
 import {
   basketApi, buyerApi, extractApiError, extractErrorMessage, paymentsApi, transactionsApi, wishlistApi,
@@ -17,19 +17,13 @@ import MerchantCard from '@/components/buyer/MerchantCard'
 import AddressDialog from '@/components/orders/AddressDialog'
 import ApprovalSheet, { type PendingOrder } from '@/components/buyer/ApprovalSheet'
 import PaymentStatus from '@/components/buyer/PaymentStatus'
-import ConstraintChips from '@/components/buyer/ConstraintChips'
+import AgentAtWork from '@/components/buyer/AgentAtWork'
+import SearchSummary from '@/components/buyer/SearchSummary'
 import AmbientBackground from '@/components/ui/AmbientBackground'
 import DemoBanner from '@/components/ui/DemoBanner'
 import AgentComposer from '@/components/ui/AgentComposer'
-
-const AgentSetuOrb = dynamic(() => import('@/components/agent/AgentSetuOrb'), {
-  ssr: false,
-  loading: () => (
-    <div className="w-[160px] h-[160px] flex items-center justify-center">
-      <div className="w-24 h-24 rounded-full bg-linear-to-br from-[var(--green-200)] to-[var(--teal-200)] opacity-25 animate-pulse" />
-    </div>
-  ),
-})
+import { useWorld } from '@/components/world/place'
+import Object3D, { type ObjectName } from '@/components/ui/Object3D'
 
 /** What the agent is doing. Finished orders stay in the chat, so a new request can start at any time. */
 type Step = 'idle' | 'searching' | 'choosing' | 'checking' | 'approving' | 'confirming' | 'addressing' | 'paying' | 'done' | 'failed'
@@ -49,28 +43,27 @@ interface ChatMessage {
   card?: Card
 }
 
-const QUICK_INTENTS = [
-  { emoji: '🍯', label: 'Best price', text: 'Buy organic honey under ₹500, deliver in 2 days' },
-  { emoji: '🛒', label: 'Groceries', text: 'Find turmeric powder under ₹200' },
-  { emoji: '📦', label: 'Under ₹500', text: 'USB-C cable under ₹400' },
-  { emoji: '🚀', label: 'Fast delivery', text: 'Garam masala under ₹200, deliver in 3 days' },
+const QUICK_INTENTS: { art: ObjectName; label: string; text: string }[] = [
+  { art: 'jar', label: 'Best price', text: 'Buy organic honey under ₹500, deliver in 2 days' },
+  { art: 'bowl', label: 'Groceries', text: 'Find turmeric powder under ₹200' },
+  { art: 'cable', label: 'Under ₹500', text: 'USB-C cable under ₹400' },
+  { art: 'parcel', label: 'Fast delivery', text: 'Garam masala under ₹200, deliver in 3 days' },
 ]
 
 const STEP_INFO: Record<Step, {
-  orb: 'idle' | 'thinking' | 'processing' | 'success' | 'error' | 'payment' | 'approval'
   label: string
   loading?: string
 }> = {
-  idle: { orb: 'idle', label: 'Ready' },
-  searching: { orb: 'thinking', label: 'Searching…', loading: 'Searching merchants…' },
-  choosing: { orb: 'idle', label: 'Choose a product' },
-  checking: { orb: 'processing', label: 'Checking…', loading: 'Checking your spending rules…' },
-  approving: { orb: 'approval', label: 'Waiting for your approval' },
-  confirming: { orb: 'processing', label: 'Working…', loading: 'One moment…' },
-  addressing: { orb: 'approval', label: 'Waiting for your address' },
-  paying: { orb: 'payment', label: 'Waiting for payment' },
-  done: { orb: 'success', label: 'Paid' },
-  failed: { orb: 'error', label: 'Not completed' },
+  idle: { label: 'Ready' },
+  searching: { label: 'Searching…', loading: 'Searching merchants…' },
+  choosing: { label: 'Choose a product' },
+  checking: { label: 'Checking…', loading: 'Checking your spending rules…' },
+  approving: { label: 'Waiting for your approval' },
+  confirming: { label: 'Working…', loading: 'One moment…' },
+  addressing: { label: 'Waiting for your address' },
+  paying: { label: 'Waiting for payment' },
+  done: { label: 'Paid' },
+  failed: { label: 'Not completed' },
 }
 
 /* ── Rail icons ─────────────────────────────────────────────── */
@@ -305,10 +298,12 @@ function BuyerContent() {
     setMessages([])
   }
 
-  const { orb: orbStatus, label: stepLabel, loading: loadingText } = STEP_INFO[step]
+  const { label: stepLabel, loading: loadingText } = STEP_INFO[step]
   const isLoading = !!loadingText
   const hasMessages = messages.length > 0
   const lastApproval = messages.filter(m => m.card?.type === 'approval').at(-1)?.id
+
+  useWorld('shop', hasMessages ? 'chat' : 'shop', step === 'searching' ? 'busy' : ['approving', 'confirming', 'paying'].includes(step) ? 'waiting' : 'calm')
 
   // Greeting
   const hour = new Date().getHours()
@@ -316,10 +311,10 @@ function BuyerContent() {
   const userName = user?.display_name?.split(' ')[0] || 'there'
 
   return (
-    <div className="h-screen flex flex-col overflow-hidden relative">
+    <div className="h-dvh flex flex-col overflow-hidden relative">
       <DemoBanner />
       <div className="flex-1 flex overflow-hidden relative">
-      <AmbientBackground variant="subtle" />
+      <AmbientBackground />
 
       {/* ═══ LEFT RAIL ═══ */}
       <aside className="hidden lg:flex flex-col items-center py-6 px-3 gap-1 relative z-20 w-16">
@@ -407,43 +402,27 @@ function BuyerContent() {
         {/* ── Content area ───────────────────────────────────── */}
         <div className="flex-1 flex flex-col overflow-hidden">
           <div className="flex-1 overflow-y-auto px-4 sm:px-6 lg:px-8">
-            <div className="max-w-2xl mx-auto w-full">
-              {/* ── Empty state: orb + greeting + quick actions ─── */}
+            <div className={`max-w-2xl mx-auto w-full ${hasMessages ? '' : 'h-full'}`}>
+              {/* ── Before the first request ─── */}
               {!hasMessages && (
                 <motion.div
                   initial={{ opacity: 0, y: 12 }}
                   animate={{ opacity: 1, y: 0 }}
-                  className="flex flex-col items-center justify-center pt-8 lg:pt-16 pb-8"
+                  className="flex flex-col items-center min-h-full pb-2"
                 >
-                  <AgentSetuOrb variant="compact" status={orbStatus} />
+                  <h1 className="text-4xl sm:text-6xl font-bold tracking-tight text-center text-[var(--text-primary)]">
+                    {greeting}, {userName}.
+                  </h1>
+                  <p className="mt-2 text-[var(--text-secondary)]">What would you like me to find?</p>
 
-                  <div className="text-center mt-4 mb-6">
-                    <h2 className="text-xl font-bold text-[var(--text-primary)] mb-1">
-                      {greeting}, {userName}.
-                    </h2>
-                    <p className="text-sm text-[var(--text-muted)]">
-                      What would you like me to find?
-                    </p>
-                  </div>
-
-                  {/* Quick chips */}
-                  <div className="flex flex-wrap gap-2 justify-center max-w-md">
+                  <div className="mt-auto pt-52 grid grid-cols-2 sm:grid-cols-4 gap-3 w-full arrive">
                     {QUICK_INTENTS.map(q => (
-                      <button
-                        key={q.label}
-                        onClick={() => handleSubmit(q.text)}
-                        className="
-                          flex items-center gap-1.5 px-4 py-2
-                          bg-[var(--surface)] border border-[var(--border)]
-                          rounded-full text-xs font-medium text-[var(--text-secondary)]
-                          hover:border-[var(--accent)]/30 hover:text-[var(--accent)]
-                          hover:bg-[var(--accent-soft)] hover:shadow-sm
-                          transition-all duration-200
-                        "
+                      <LiftButton
+                        key={q.label} art={q.art} size={72} onClick={() => handleSubmit(q.text)} title={q.text}
+                        className="neo-card neo-card-interactive on-water px-3 pt-4 pb-3 flex flex-col items-center gap-2 text-sm font-medium text-[var(--text-primary)]"
                       >
-                        <span>{q.emoji}</span>
-                        <span>{q.label}</span>
-                      </button>
+                        {q.label}
+                      </LiftButton>
                     ))}
                   </div>
                 </motion.div>
@@ -452,36 +431,25 @@ function BuyerContent() {
               {/* ── Chat messages ─────────────────────────────────── */}
               {hasMessages && (
                 <div className="py-6 space-y-5">
-                  {/* Small orb status indicator when chatting */}
-                  <div className="flex justify-center">
-                    <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-[var(--surface-soft)] border border-[var(--border)]">
-                      <div className={`w-2 h-2 rounded-full ${
-                        isLoading ? 'bg-[var(--teal-400)] animate-pulse' :
-                        step === 'done' ? 'bg-[var(--success)]' :
-                        step === 'failed' ? 'bg-[var(--danger)]' :
-                        'bg-[var(--accent)]'
-                      }`} />
-                      <span className="text-[10px] text-[var(--text-muted)] font-medium" aria-live="polite">{stepLabel}</span>
-                    </div>
-                  </div>
+                  <p className={isLoading ? 'sr-only' : 'text-center text-[13px] text-[var(--text-secondary)]'} aria-live="polite">{stepLabel}</p>
 
                   <AnimatePresence initial={false}>
                     {messages.map((msg) => (
                       <motion.div
                         key={msg.id}
-                        initial={{ opacity: 0, y: 8 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.2 }}
+                        initial={{ opacity: 0, y: 26, scale: 0.94 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        transition={{ type: 'spring', stiffness: 260, damping: 24 }}
+                        style={{ transformOrigin: msg.role === 'user' ? '100% 100%' : '0% 0%' }}
                         className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
                       >
                         <div className={`max-w-[90%] ${msg.role === 'user' ? 'w-auto' : 'w-full'}`}>
                           {/* User message */}
                           {msg.role === 'user' && (
                             <div className="
-                              bg-linear-to-r from-[var(--accent-soft)] to-[var(--green-50)]
-                              border border-[var(--accent)]/10
-                              rounded-2xl rounded-br-md px-4 py-3
-                              text-sm text-[var(--text-primary)]
+                              btn-user
+                              rounded-[var(--radius-lg)] px-4 py-3
+                              text-[15px]
                             ">
                               {msg.content}
                             </div>
@@ -491,18 +459,10 @@ function BuyerContent() {
                           {msg.role === 'agent' && (
                             <div className="space-y-3">
                               <div className="flex items-start gap-2.5">
+                                <Object3D name="agent" size={32} className="shrink-0 mt-1" />
                                 <div className="
-                                  w-7 h-7 rounded-full shrink-0 mt-0.5
-                                  bg-linear-to-br from-[var(--green-200)] to-[var(--teal-200)]
-                                  flex items-center justify-center shadow-sm
-                                ">
-                                  <Sparkles size={11} className="text-[var(--accent)]" />
-                                </div>
-                                <div className="
-                                  bg-[var(--surface)] border border-[var(--border)]
-                                  rounded-2xl rounded-bl-md px-4 py-3
-                                  text-sm text-[var(--text-secondary)] flex-1
-                                  shadow-xs
+                                  neo-card px-4 py-3
+                                  text-[15px] text-[var(--text-primary)] w-fit
                                 ">
                                   {msg.content}
                                 </div>
@@ -510,7 +470,8 @@ function BuyerContent() {
 
                               {msg.card?.type === 'candidates' && (
                                 <div className="ml-9 space-y-3">
-                                  <ConstraintChips constraints={msg.card.constraints} />
+                                  <SearchSummary constraints={msg.card.constraints} />
+                                  <div className="neo-card sheet">
                                   {msg.card.candidates.map((p, i) => {
                                     const { txn, constraints } = msg.card as Extract<Card, { type: 'candidates' }>
                                     return (
@@ -529,6 +490,7 @@ function BuyerContent() {
                                       />
                                     )
                                   })}
+                                  </div>
                                 </div>
                               )}
 
@@ -568,9 +530,9 @@ function BuyerContent() {
 
                               {msg.card?.type === 'blocked' && (
                                 <div className="ml-9 flex flex-wrap gap-1.5 items-center">
-                                  <span className="chip chip-danger">Blocked by policy</span>
+                                  <span className="chip chip-danger">Not allowed by the rules</span>
                                   {msg.card.reasons.map(code => (
-                                    <span key={code} className="text-xs bg-[var(--danger-bg)] text-[var(--danger)] border border-[var(--danger-border)] rounded-lg px-2 py-0.5 font-mono">
+                                    <span key={code} className="text-xs text-[var(--text-muted)] font-mono">
                                       {code}
                                     </span>
                                   ))}
@@ -588,14 +550,8 @@ function BuyerContent() {
                     <motion.div
                       initial={{ opacity: 0 }}
                       animate={{ opacity: 1 }}
-                      className="flex items-center gap-3 ml-9"
                     >
-                      <div className="w-7 h-7 rounded-full bg-linear-to-br from-[var(--green-200)] to-[var(--teal-200)] flex items-center justify-center shadow-sm">
-                        <Loader2 size={11} className="animate-spin text-[var(--accent)]" />
-                      </div>
-                      <span className="text-xs text-[var(--text-muted)]">
-                        {loadingText}
-                      </span>
+                      <AgentAtWork text={loadingText} searching={step === 'searching'} />
                     </motion.div>
                   )}
 
@@ -622,7 +578,6 @@ function BuyerContent() {
             <div className="max-w-2xl mx-auto">
               <AgentComposer
                 onSubmit={handleSubmit}
-                showQuickActions={false}
                 placeholder="What would you like to buy?"
                 loading={isLoading}
                 autoFocus
@@ -639,7 +594,7 @@ function BuyerContent() {
 export default function BuyerPage() {
   return (
     <Suspense fallback={
-      <div className="h-screen flex items-center justify-center" style={{ background: 'var(--bg)' }}>
+      <div className="h-dvh flex items-center justify-center" style={{ background: 'var(--bg)' }}>
         <Loader2 className="animate-spin text-[var(--accent)]" size={24} />
       </div>
     }>
