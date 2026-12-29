@@ -336,23 +336,23 @@ graph TB
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
-│              Channels  (Web UI · AI Agent · MCP Client)                │
+│              Channels  (Web UI · AI Agent · MCP Client)                 │
 ├─────────────────────────────────────────────────────────────────────────┤
 │                    Middleware Pipeline                                  │
-│  CORS → Request-ID → 1MB Guard → Rate Limiter → JWT Auth              │
+│  CORS → Request-ID → 1MB Guard → Rate Limiter → JWT Auth                │
 ├─────────────────────────────────────────────────────────────────────────┤
 │                    FastAPI Routes  /v1/*                                │
-│  /auth  /merchants  /discover  /transactions  /payments                │
+│  /auth  /merchants  /discover  /transactions  /payments                 │
 │  /audit  /webhooks  /mcp  /analytics  /buyers  /refunds                 │
 │  /basket  /wishlist  /reviews  /delivery  /team  /images  /payouts      │
 │  /agents                                                                │
 ├─────────────────────────────────────────────────────────────────────────┤
-│                         Service Layer                                  │
-│  AI Orchestration  │  Policy Engine  │  Capability Service            │
-│  ARM Generator     │  Razorpay Adapter  │  Audit Service              │
+│                         Service Layer                                   │
+│  AI Orchestration  │  Policy Engine  │  Capability Service              │
+│  ARM Generator     │  Razorpay Adapter  │  Audit Service                │
 ├─────────────────────────────────────────────────────────────────────────┤
-│                   Data  (SQLModel + Alembic)                           │
-│  SQLite (dev/test)          │  PostgreSQL (prod)                       │
+│                   Data  (SQLModel + Alembic)                            │
+│  SQLite (dev/test)          │  PostgreSQL (prod)                        │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
