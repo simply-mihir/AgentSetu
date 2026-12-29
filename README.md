@@ -4,35 +4,34 @@
     <b>AI agents that shop and pay, within rules they cannot change.</b>
   </p>
   <p><i>Razorpay payments · MCP · Policy engine · Tamper-evident audit trail</i></p>
+  <p>Made for the Razorpay AI Buildathon 2026</p>
   <p>
-    <a href="https://agentsetu-mu.vercel.app">
-      <img src="https://img.shields.io/badge/Live_demo-Open-2E8B57?style=for-the-badge" alt="Live demo">
-    </a>
-    <a href="https://github.com/simply-mihir/AgentSetu">
-      <img src="https://img.shields.io/badge/Repo-GitHub-181717?style=for-the-badge&logo=github&logoColor=white" alt="GitHub">
-    </a>
-    <a href="https://github.com/simply-mihir/AgentSetu/releases">
-      <img src="https://img.shields.io/github/v/release/simply-mihir/AgentSetu?style=for-the-badge" alt="Release">
-    </a>
-    <a href="LICENSE">
-      <img src="https://img.shields.io/badge/License-Proprietary-red?style=for-the-badge" alt="License">
-    </a>
+    <a href="https://agentsetu-mu.vercel.app"><img src="https://img.shields.io/badge/Live_demo-Open-2E8B57?style=for-the-badge" alt="Live demo"></a>
+    <a href="https://github.com/simply-mihir/AgentSetu/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/simply-mihir/AgentSetu/ci.yml?branch=main&style=for-the-badge&label=CI" alt="CI status"></a>
+    <a href="https://github.com/simply-mihir/AgentSetu/releases"><img src="https://img.shields.io/github/v/release/simply-mihir/AgentSetu?style=for-the-badge" alt="Release"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-Proprietary-red?style=for-the-badge" alt="License"></a>
   </p>
   <p>
-    <img src="https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white">
-    <img src="https://img.shields.io/badge/Python-3.12%20to%203.15-3776AB?style=flat-square&logo=python&logoColor=white">
-    <img src="https://img.shields.io/badge/Next.js-16-000000?style=flat-square&logo=nextdotjs&logoColor=white">
-    <img src="https://img.shields.io/badge/SQLModel-SQLAlchemy_2.x-red?style=flat-square">
-    <img src="https://img.shields.io/badge/Alembic-Migrations-orange?style=flat-square">
-    <img src="https://img.shields.io/badge/Razorpay-SDK-02042B?style=flat-square&logo=razorpay&logoColor=white">
-    <img src="https://img.shields.io/badge/OpenAI-GPT--4o--mini-412991?style=flat-square&logo=openai&logoColor=white">
-    <img src="https://img.shields.io/badge/Docker-2496ED?style=flat-square&logo=docker&logoColor=white">
-    <img src="https://img.shields.io/badge/Pytest-tested-0A9EDC?style=flat-square&logo=pytest&logoColor=white">
-    <img src="https://img.shields.io/badge/Ruff-Linter-D7FF64?style=flat-square">
-    <img src="https://img.shields.io/badge/GitHub_Actions-CI%2FCD-2088FF?style=flat-square&logo=githubactions&logoColor=white">
-    <img src="https://img.shields.io/badge/Sentry-Error_Tracking-362D59?style=flat-square&logo=sentry&logoColor=white">
-    <img src="https://img.shields.io/badge/Tailwind_CSS-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white">
-    <img src="https://img.shields.io/badge/Three.js-3D_UI-000000?style=flat-square&logo=threedotjs&logoColor=white">
+    <img src="https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white" alt="FastAPI">
+    <img src="https://img.shields.io/badge/Python-3.12%20to%203.15-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.12 to 3.15">
+    <img src="https://img.shields.io/badge/Next.js-16-000000?style=flat-square&logo=nextdotjs&logoColor=white" alt="Next.js 16">
+    <img src="https://img.shields.io/badge/React-19-20232A?style=flat-square&logo=react&logoColor=61DAFB" alt="React 19">
+    <img src="https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript">
+    <img src="https://img.shields.io/badge/PostgreSQL-4169E1?style=flat-square&logo=postgresql&logoColor=white" alt="PostgreSQL">
+    <img src="https://img.shields.io/badge/Redis-DC382D?style=flat-square&logo=redis&logoColor=white" alt="Redis">
+    <img src="https://img.shields.io/badge/MCP-Server-333333?style=flat-square&logo=modelcontextprotocol&logoColor=white" alt="MCP server">
+    <img src="https://img.shields.io/badge/SQLModel-SQLAlchemy_2.x-red?style=flat-square" alt="SQLModel">
+    <img src="https://img.shields.io/badge/Alembic-Migrations-orange?style=flat-square" alt="Alembic">
+    <img src="https://img.shields.io/badge/Razorpay-SDK-02042B?style=flat-square&logo=razorpay&logoColor=white" alt="Razorpay">
+    <img src="https://img.shields.io/badge/OpenAI-GPT--4o--mini-412991?style=flat-square&logo=openai&logoColor=white" alt="OpenAI-compatible models">
+    <img src="https://img.shields.io/badge/Docker-2496ED?style=flat-square&logo=docker&logoColor=white" alt="Docker">
+    <img src="https://img.shields.io/badge/Pytest-tested-0A9EDC?style=flat-square&logo=pytest&logoColor=white" alt="Pytest">
+    <img src="https://img.shields.io/badge/Playwright-Browser_tests-2EAD33?style=flat-square" alt="Playwright">
+    <img src="https://img.shields.io/badge/Ruff-Linter-D7FF64?style=flat-square" alt="Ruff">
+    <img src="https://img.shields.io/badge/GitHub_Actions-CI%2FCD-2088FF?style=flat-square&logo=githubactions&logoColor=white" alt="GitHub Actions">
+    <img src="https://img.shields.io/badge/Sentry-Error_Tracking-362D59?style=flat-square&logo=sentry&logoColor=white" alt="Sentry">
+    <img src="https://img.shields.io/badge/Tailwind_CSS-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white" alt="Tailwind CSS">
+    <img src="https://img.shields.io/badge/Three.js-3D_UI-000000?style=flat-square&logo=threedotjs&logoColor=white" alt="Three.js">
   </p>
 </div>
 
@@ -44,11 +43,16 @@ It is a complete simulation of agentic commerce, for buyers, stores and agents. 
 
 ![The landing page: an order crosses a bridge from the agent to the store and stops at a gate](docs/images/home.png)
 
-![A shopping request with ranked products](docs/images/buyer.png)
+**One purchase, start to finish.** The agent finds honey for ₹898. That is above the ₹500 it may spend alone, so the order stops until the buyer approves it. Then the buyer pays.
 
-| Store console with a month of sales | Audit trail with verified seals |
-| :---: | :---: |
-| ![Store console](docs/images/merchant.png) | ![Audit trail](docs/images/audit.png) |
+![Recording: a request is typed, the order waits for approval, the buyer approves and pays](docs/images/purchase.webp)
+
+| At a glance | |
+| :--- | :--- |
+| **For agents** | MCP server with 17 tools, a manifest per store, and keys with their own limits |
+| **For people** | Shop, store console, audit center and settings, on desktop and phone |
+| **API** | Over 100 endpoints, 39 tables, SQLite or PostgreSQL |
+| **Checked by** | Over 800 backend tests and 34 browser tests on every pull request |
 
 ### The problem
 
@@ -109,6 +113,7 @@ Then ask it to buy something. It can search, select, set the address and create 
 ## Table of Contents
 
 1. [Key Features](#1-key-features)
+   - 1.1 [Screenshots](#11-screenshots)
 2. [System Architecture](#2-system-architecture)
 3. [Flow Diagrams](#3-flow-diagrams)
    - 3.1 [User Request Middleware Stack](#31-user-request-middleware-stack)
@@ -126,7 +131,10 @@ Then ask it to buy something. It can search, select, set the address and create 
 10. [Running Tests](#10-running-tests)
 11. [Project Structure](#11-project-structure)
 12. [Environment Configuration](#12-environment-configuration)
-13. [License](#13-license)
+13. [Deployment](#13-deployment)
+14. [Limitations](#14-limitations)
+15. [More Documentation](#15-more-documentation)
+16. [License](#16-license)
 
 ---
 
@@ -201,6 +209,28 @@ Then ask it to buy something. It can search, select, set the address and create 
 | **Migrations** | `python migrate.py` brings any database up to date at every start, also with several servers. |
 | **Offline tests** | In-memory SQLite and a fake Razorpay. No external services needed. |
 
+### 1.1 Screenshots
+
+| | |
+| :---: | :---: |
+| ![Ranked products for a request](docs/images/buyer.png) | ![An order of 898 rupees that waits for approval](docs/images/approval.webp) |
+| **Shop by asking.** Ranked products for a request | **The rule steps in.** This order needs the buyer's approval |
+| ![The simulated payment page](docs/images/payment.webp) | ![A receipt with approval, payment ID and delivery](docs/images/receipt.webp) |
+| **Payment.** Pay, decline or let the link expire | **Receipt.** Who approved it, how it was paid, where it goes |
+| ![Spending rules in Settings](docs/images/limits.webp) | ![Audit trail with verified seals](docs/images/audit.png) |
+| **Spending rules.** What agents may do alone | **Audit trail.** Every step, checked against its seal |
+| ![Store console with a month of sales](docs/images/merchant.png) | ![Orders and refunds of a store](docs/images/orders.webp) |
+| **Store console.** Sales, best sellers and payouts | **Orders.** Send them and decide refunds |
+
+<details>
+<summary><b>On a phone</b></summary>
+
+| Landing page | Shop | Store console |
+| :---: | :---: | :---: |
+| <img src="docs/images/phone-home.webp" alt="Landing page on a phone" width="240"> | <img src="docs/images/phone-buyer.webp" alt="Shop on a phone" width="240"> | <img src="docs/images/phone-store.webp" alt="Store console on a phone" width="240"> |
+
+</details>
+
 ---
 
 ## 2. System Architecture
@@ -233,6 +263,9 @@ graph TB
         AnalyticsR["/analytics"]
         BuyersR["/buyers"]
         RefundsR["/refunds"]
+        ShopR["/basket · /wishlist · /reviews · /delivery"]
+        StoreR["/team · /images · /payouts"]
+        AgentsR["/agents"]
     end
 
     subgraph Services["Service Layer"]
@@ -266,11 +299,12 @@ graph TB
     AIAgent --> CORS
     MCPClient --> CORS
     CORS --> ReqID --> SizeGuard --> RateLimit --> JWTAuth
-    JWTAuth --> AuthR & MerchR & DiscR & TxnR & PayR & AuditR & WebhookR & MCPR & AnalyticsR & BuyersR & RefundsR
+    JWTAuth --> AuthR & MerchR & DiscR & TxnR & PayR & AuditR & WebhookR & MCPR & AnalyticsR & BuyersR & RefundsR & ShopR & StoreR & AgentsR
     TxnR --> AIOrch & PolicySvc & CapSvc
     PayR --> RazorpayAdp & CapSvc
     WebhookR --> RazorpayAdp
     RefundsR --> RazorpayAdp
+    ShopR & StoreR & AgentsR --> Data
     MerchR --> ARMGen
     AuditR --> AuditSvc
     AnalyticsR --> AnalyticsSvc
@@ -286,29 +320,31 @@ graph TB
     classDef obs fill:#fff7ed,stroke:#f97316,stroke-width:2px,color:#0a0a0a
     class Browser,AIAgent,MCPClient client
     class CORS,ReqID,SizeGuard,RateLimit,JWTAuth mw
-    class AuthR,MerchR,DiscR,TxnR,PayR,AuditR,WebhookR,MCPR,AnalyticsR route
+    class AuthR,MerchR,DiscR,TxnR,PayR,AuditR,WebhookR,MCPR,AnalyticsR,BuyersR,RefundsR,ShopR,StoreR,AgentsR route
     class PolicySvc,CapSvc,ARMGen,AIOrch,RazorpayAdp,AuditSvc,AnalyticsSvc svc
-    class Users,Merchants,Transactions,Capabilities,AuditEvents,Webhooks,Idempotency,RefreshTokens data
+    class Users,Merchants,Transactions,Capabilities,AuditEvents,Webhooks,Idempotency,Refunds,RefreshTokens data
     class Sentry,Logs obs
 ```
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
-│              Channels  (Web UI · AI Agent · MCP Client)                │
+│              Channels  (Web UI · AI Agent · MCP Client)                 │
 ├─────────────────────────────────────────────────────────────────────────┤
 │                    Middleware Pipeline                                  │
-│  CORS → Request-ID → 1MB Guard → Rate Limiter → JWT Auth              │
+│  CORS → Request-ID → 1MB Guard → Rate Limiter → JWT Auth                │
 ├─────────────────────────────────────────────────────────────────────────┤
 │                    FastAPI Routes  /v1/*                                │
-│  /auth  /merchants  /discover  /transactions  /payments                │
+│  /auth  /merchants  /discover  /transactions  /payments                 │
 │  /audit  /webhooks  /mcp  /analytics  /buyers  /refunds                 │
+│  /basket  /wishlist  /reviews  /delivery  /team  /images  /payouts      │
+│  /agents                                                                │
 ├─────────────────────────────────────────────────────────────────────────┤
-│                         Service Layer                                  │
-│  AI Orchestration  │  Policy Engine  │  Capability Service            │
-│  ARM Generator     │  Razorpay Adapter  │  Audit Service              │
+│                         Service Layer                                   │
+│  AI Orchestration  │  Policy Engine  │  Capability Service              │
+│  ARM Generator     │  Razorpay Adapter  │  Audit Service                │
 ├─────────────────────────────────────────────────────────────────────────┤
-│                   Data  (SQLModel + Alembic)                           │
-│  SQLite (dev/test)          │  PostgreSQL (prod)                       │
+│                   Data  (SQLModel + Alembic)                            │
+│  SQLite (dev/test)          │  PostgreSQL (prod)                        │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -504,7 +540,10 @@ sequenceDiagram
 
 ## 4. Database Schema
 
-### Entity Relationship Diagram
+39 tables, managed with Alembic migrations.
+
+<details>
+<summary><b>Entity relationship diagram</b></summary>
 
 ```mermaid
 erDiagram
@@ -869,9 +908,9 @@ erDiagram
 
     REFRESH_TOKENS {
         int id PK
-        string token_id UK
+        string token_hash UK
         string user_id FK
-        string token_hash
+        string family_id
         bool is_revoked
         datetime expires_at
         datetime created_at
@@ -895,6 +934,39 @@ erDiagram
         int id PK
         string transaction_id FK
         string key_id FK
+    }
+
+    DELIVERIES {
+        int id PK
+        string transaction_id FK
+        string buyer_id FK
+        string recipient_name
+        string city
+        string postal_code
+        string status
+        string carrier
+        string tracking_number
+        datetime shipped_at
+        datetime delivered_at
+    }
+
+    EMAIL_TOKENS {
+        int id PK
+        string token_hash UK
+        string user_id FK
+        string purpose
+        datetime expires_at
+        datetime used_at
+    }
+
+    MERCHANT_INVITES {
+        int id PK
+        string token_hash UK
+        string merchant_id FK
+        string role
+        string created_by FK
+        datetime expires_at
+        datetime used_at
     }
 
     MERCHANT_USERS {
@@ -940,11 +1012,17 @@ erDiagram
     AGENT_KEYS ||--o{ AGENT_ORDERS : "started"
     TRANSACTIONS ||--o| AGENT_ORDERS : "may have"
     TRANSACTIONS ||--o| REFUNDS : "may have"
+    TRANSACTIONS ||--o| DELIVERIES : "is sent as"
+    USERS ||--o{ EMAIL_TOKENS : "confirms with"
+    MERCHANTS ||--o{ MERCHANT_INVITES : "invites staff with"
     TRANSACTIONS ||--o{ AUDIT_EVENTS : "generates"
     TRANSACTIONS ||--o{ WEBHOOK_EVENTS : "triggered by"
 ```
 
-### Table Quick Reference
+</details>
+
+<details>
+<summary><b>What each table holds</b></summary>
 
 | Table | Rows | Key Columns | Notes |
 | :--- | :--- | :--- | :--- |
@@ -988,13 +1066,16 @@ erDiagram
 | `agent_orders` | Which key started an order | `transaction_id`, `key_id` | At most one per transaction |
 | `merchant_invites` | Links to join a store | `token_hash`, `role`, `expires_at`, `used_at` | Single use, 7 days, stored as hashes |
 
+</details>
+
 ---
 
 ## 5. API Reference
 
 All paths except health start with `/v1`. The running API has full request and response details at `/docs` (demo and sandbox modes).
 
-### Accounts
+<details>
+<summary><b>Accounts</b></summary>
 
 | Method | Path | Auth | Description |
 | :--- | :--- | :---: | :--- |
@@ -1015,7 +1096,10 @@ All paths except health start with `/v1`. The running API has full request and r
 | `DELETE` | `/agents/keys/{key_id}` | Yes | Revoke an agent key |
 | `GET` `PUT` | `/buyers/me/policy` | Yes | Read or update your spending limits |
 
-### Merchants and discovery
+</details>
+
+<details>
+<summary><b>Merchants and discovery</b></summary>
 
 | Method | Path | Auth | Description |
 | :--- | :--- | :---: | :--- |
@@ -1050,7 +1134,8 @@ All paths except health start with `/v1`. The running API has full request and r
 | `GET` `POST` | `/payouts/` | Platform admin | Stores that are owed money, and start a payout |
 | `POST` | `/payouts/{id}/paid`, `/payouts/{id}/cancel` | Platform admin | Enter the bank's reference, or give the money back to the balance |
 | `GET` | `/merchants/{id}/team` | Store | People who work for the store |
-| `POST` `DELETE` | `/merchants/{id}/team/invites` | Owner | Create or cancel an invitation link |
+| `POST` | `/merchants/{id}/team/invites` | Owner | Create an invitation link |
+| `DELETE` | `/merchants/{id}/team/invites/{invite_id}` | Owner | Cancel an unused invitation link |
 | `PATCH` `DELETE` | `/merchants/{id}/team/{user_id}` | Owner | Change a role, or remove someone (anyone but the owner can leave) |
 | `POST` | `/merchants/{id}/team/{user_id}/make-owner` | Owner | Hand the store to someone in the team |
 | `POST` | `/team/preview`, `/team/join` | No / Yes | See what an invitation is for, then accept it |
@@ -1059,7 +1144,10 @@ All paths except health start with `/v1`. The running API has full request and r
 
 *Manager* means an owner or admin of that store, or a platform admin.
 
-### Transactions, payments and refunds
+</details>
+
+<details>
+<summary><b>Transactions, payments and refunds</b></summary>
 
 | Method | Path | Auth | Description |
 | :--- | :--- | :---: | :--- |
@@ -1088,7 +1176,10 @@ All paths except health start with `/v1`. The running API has full request and r
 | `POST` `GET` | `/refunds/` | Yes | Request or list refunds |
 | `POST` | `/refunds/{id}/approve`, `/refunds/{id}/reject` | Manager | Decide a refund |
 
-### Audit, analytics, webhooks and MCP
+</details>
+
+<details>
+<summary><b>Audit, analytics, webhooks and MCP</b></summary>
 
 | Method | Path | Auth | Description |
 | :--- | :--- | :---: | :--- |
@@ -1102,6 +1193,33 @@ All paths except health start with `/v1`. The running API has full request and r
 | `POST` | `/mcp` | Yes | MCP over JSON-RPC 2.0 |
 | `GET` | `/mcp/tools` | No | Tool list |
 | `POST` | `/mcp/tools/call` | Yes | Call one tool over plain REST |
+
+</details>
+
+<details>
+<summary><b>The 17 MCP tools</b></summary>
+
+| Step | Tool | What it does |
+| :--- | :--- | :--- |
+| Find | `discover_products` | Search products by category, price, delivery time and keywords |
+| | `list_merchants` | List open stores |
+| | `get_merchant_arm` | Read a store's manifest |
+| Order | `process_purchase_intent` | Turn a request in plain words into ranked products and a draft order |
+| | `select_product` | Choose a product, and see what the rules say |
+| | `create_order` | Order known products of one store, without a search |
+| | `set_delivery_address` | Say where the order goes |
+| | `cancel_order` | Cancel an unpaid order |
+| Decide | `evaluate_policy` | Ask what the rules would decide, without ordering |
+| | `approve_transaction` | Record the buyer's approval, if the key may do that |
+| Pay | `create_payment_link` | Create the link on which a person pays |
+| | `verify_payment` | Check whether it was paid |
+| | `get_receipt` | Read the receipt |
+| | `request_refund` | Ask for all or part of the money back |
+| Look back | `get_transaction` | Read one order |
+| | `list_transactions` | List orders |
+| | `get_audit_timeline` | Read every recorded step of an order |
+
+</details>
 
 > Give agents a key from Settings, not a buyer's token: a token acts as that buyer everywhere, including approving orders. Only the payment itself always needs a person, on the Razorpay page.
 
@@ -1192,18 +1310,19 @@ The visibility score runs from 0 to 100. It uses only stored data, never the LLM
 
 ## 8. CI Workflow
 
-`.github/workflows/ci.yml` runs on pushes to `main` and `develop`, and on pull requests to `main`.
+`.github/workflows/ci.yml` runs on pushes to `main` and `develop`, and on every pull request.
 
 | Job | What it checks |
 | :--- | :--- |
 | Lint and types | Ruff and mypy |
-| Tests | The full pytest suite on in-memory SQLite |
-| PostgreSQL | Migrations up, `alembic check`, down and up again, then concurrency tests with real row locks |
+| Tests | The full pytest suite on in-memory SQLite, with Python 3.12 and 3.15 |
+| PostgreSQL and Redis | Migrations up, `alembic check`, down and up again, then concurrency tests with real row locks and shared rate limits |
 | Dependency audit | pip-audit (a warning, not a failure) |
 | Docker | Starts everything with `docker compose` and checks the web app and API, also after a restart |
 | Frontend | `tsc`, ESLint and `next build` |
+| Browser | 34 Playwright tests: shopping, refunds, stores, accounts and agent keys |
 
-There is no deployment step. See [DEPLOY.md](DEPLOY.md).
+`wake-demo.yml` wakes the free demo server every morning. For what happens after a merge, see [Deployment](#13-deployment).
 
 ---
 
@@ -1287,7 +1406,8 @@ AgentSetu/
 ├── docker-compose.yml          # Web app, API, PostgreSQL and Redis
 ├── apps/web/                   # Next.js 16 + Tailwind + Three.js
 │   ├── app/                    # Pages: buyer, orders, receipt, payment, merchant, audit, settings, auth
-│   ├── components/             # ui, buyer, orders, merchant, audit, landing, three (3D models)
+│   ├── components/             # ui, motion, buyer, orders, merchant, audit, settings, landing, world and three (3D)
+│   ├── e2e/                    # Browser tests
 │   └── lib/                    # API client, session, auth context, order helpers
 ├── services/api/               # FastAPI
 │   ├── main.py                 # App, middleware, error handlers, demo seeding
@@ -1308,7 +1428,8 @@ AgentSetu/
 │   ├── models/  auth/  audit/  utils/  data/
 │   └── migrations/             # Alembic
 ├── tests/                      # unit, integration, security
-├── docs/                       # Architecture, development, security
+├── docs/                       # Architecture, development, hosting, security
+├── .github/workflows/          # Checks, and the morning wake-up of the demo
 └── scripts/production-check.sh # Checks a deployed API
 ```
 
@@ -1330,6 +1451,7 @@ Copy `services/api/.env.example` to `.env`. Everything is optional in demo mode.
 | `CORS_ORIGINS` | Allowed web origins, comma-separated | `http://localhost:3000,http://localhost:3001` |
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Without them, demo payments are simulated | Demo values |
 | `RAZORPAY_WEBHOOK_SECRET` | Verifies webhooks | Demo value |
+| `RAZORPAY_PAYMENT_CALLBACK_URL` | Page that buyers return to after paying | `/payment/callback` on `FRONTEND_URL` |
 | `PAYMENT_CHECK_MINUTES` | How often to ask Razorpay about unpaid orders, in case a webhook was missed. `0` turns it off | `5` |
 | `JOBS_IDLE_MINUTES` | Pause background jobs when nobody used the API for this long, so that a free database can sleep. `0` means never | `0` |
 | `AWAKE_HOURS` | Hours in India, such as `8-24`, when the API calls itself so that a free host does not stop it. Empty means never | |
@@ -1338,10 +1460,12 @@ Copy `services/api/.env.example` to `.env`. Everything is optional in demo mode.
 | `AUTOMATIC_PAYOUTS` | Pay stores through a simulated bank. Only in demo mode and never with live keys | `true` |
 | `PAYOUT_HOLD_DAYS` | A store's money is ready this many days after it sent the order | `7` |
 | `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL` | Any OpenAI-compatible provider. Without a key, built-in rules parse requests | `gpt-4o-mini` |
+| `SCORE_WEIGHT_PRICE`, `SCORE_WEIGHT_DELIVERY`, `SCORE_WEIGHT_RATING`, `SCORE_WEIGHT_POLICY` | How much each part counts when products are ranked | `0.45`, `0.25`, `0.20`, `0.10` |
 | `REDIS_URL` | Shares rate limits and signed-out tokens between server processes. If it is unreachable, each process counts on its own | — |
 | `SENTRY_DSN` | Error tracking | — |
 | `LOG_FORMAT` | `text` or `json` | `text` |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` | Any email provider with SMTP. Without them the app sends no email and hides "Forgot password?" | Port `587` |
+| `SMTP_STARTTLS` | Turn off only for a mail server on the same machine | `true` |
 | `EMAIL_FROM` | Sender, such as `AgentSetu <orders@example.com>`. Your provider must allow it | `SMTP_USERNAME` |
 | `EMAIL_FILE_DIR` | Development only: save emails in this folder instead of sending them | — |
 
@@ -1349,7 +1473,45 @@ The web app reads `NEXT_PUBLIC_API_URL` when it is built (default `http://localh
 
 ---
 
-## 13. License
+## 13. Deployment
+
+The public demo runs on free plans:
+
+| Part | Host | New versions |
+| :--- | :--- | :--- |
+| Web app | Vercel | After each merge to `main` |
+| API | Render, from [render.yaml](render.yaml) | After each merge to `main`, once every check passes |
+| Database | Neon PostgreSQL | Migrations run when the API starts |
+
+- To put your own copy online, follow [docs/HOSTING.md](docs/HOSTING.md). It takes about 20 minutes and no payment method.
+- For real payments, work through [DEPLOY.md](DEPLOY.md) first.
+- To check a deployed API, run `./scripts/production-check.sh https://your-api.example.com`.
+
+---
+
+## 14. Limitations
+
+- **It is a simulation.** The demo moves no real money, and payouts go to a simulated bank.
+- **No courier is connected.** Stores enter tracking details themselves. The three built-in stores send their orders automatically.
+- **India only.** Prices are in rupees, addresses need a PIN code, and invoices follow GST.
+- **The free server sleeps at night.** Between midnight and 8:00 in India, the first page may take about a minute.
+- **The seals show changes, they do not prevent them.** To also prove that nothing was cut off the end of the trail, keep a copy of the latest seal elsewhere.
+
+---
+
+## 15. More Documentation
+
+| Document | What it covers |
+| :--- | :--- |
+| [Architecture](docs/ARCHITECTURE.md) | How the parts fit together, and which rules never change |
+| [Security](docs/SECURITY.md) | Threats, and what protects against them |
+| [Development](docs/DEVELOPMENT.md) | Setting up, testing and changing the project |
+| [Hosting](docs/HOSTING.md) | The free public demo |
+| [Production](DEPLOY.md) | What real payments would need |
+
+---
+
+## 16. License
 
 **Proprietary — All Rights Reserved.**
 
