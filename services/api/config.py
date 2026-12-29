@@ -44,8 +44,6 @@ class Settings(BaseSettings):
     razorpay_payment_callback_url: str = ""  # M9: browser redirect after payment (frontend URL)
     payment_check_minutes: int = 5  # how often to ask about unpaid orders, in case a webhook was missed; 0 = never
     jobs_idle_minutes: int = 0  # pause background jobs when nobody used the API for this long; 0 = never
-    # "8-24": call the own address during these hours in India, so that a free host does not stop the API; empty = never
-    awake_hours: str = Field(default="", pattern=r"^$|^([01]?\d|2[0-3])-([1-9]|1\d|2[0-4])$")
     payout_hold_days: int = 7  # a store's money can be paid out this long after it sent the order
     platform_fee_percent: float = Field(default=2, ge=0, le=50)  # kept from each order; a change affects new orders only
     automatic_payouts: bool = True  # with test money only, see payouts_automatic

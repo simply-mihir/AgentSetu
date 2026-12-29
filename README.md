@@ -52,7 +52,7 @@ It is a complete simulation of agentic commerce, for buyers, stores and agents. 
 | **For agents** | MCP server with 17 tools, a manifest per store, and keys with their own limits |
 | **For people** | Shop, store console, audit center and settings, on desktop and phone |
 | **API** | Over 100 endpoints, 39 tables, SQLite or PostgreSQL |
-| **Checked by** | Over 800 backend tests and 34 browser tests on every pull request |
+| **Checked by** | About 800 backend tests and 37 browser tests on every pull request |
 
 ### The problem
 
@@ -67,7 +67,7 @@ Agents can already pick products. Letting them pay raises four questions, and ea
 
 ### Try it online
 
-**<https://agentsetu-mu.vercel.app>**: choose *Try as buyer* or *Try as merchant*. No account and no real money. The free server is awake from 8:00 to 24:00 in India. At night, the first page may take about a minute.
+**<https://agentsetu-mu.vercel.app>**: choose *Try as buyer* or *Try as merchant*. No account and no real money. The free server sleeps when nobody visits, so the first visitor may wait about a minute.
 
 ### Run it
 
@@ -1320,9 +1320,9 @@ The visibility score runs from 0 to 100. It uses only stored data, never the LLM
 | Dependency audit | pip-audit (a warning, not a failure) |
 | Docker | Starts everything with `docker compose` and checks the web app and API, also after a restart |
 | Frontend | `tsc`, ESLint and `next build` |
-| Browser | 34 Playwright tests: shopping, refunds, stores, accounts and agent keys |
+| Browser | 37 Playwright tests: shopping, refunds, stores, accounts, agent keys and a sleeping server |
 
-`wake-demo.yml` wakes the free demo server every morning. For what happens after a merge, see [Deployment](#13-deployment).
+For what happens after a merge, see [Deployment](#13-deployment).
 
 ---
 
@@ -1454,7 +1454,6 @@ Copy `services/api/.env.example` to `.env`. Everything is optional in demo mode.
 | `RAZORPAY_PAYMENT_CALLBACK_URL` | Page that buyers return to after paying | `/payment/callback` on `FRONTEND_URL` |
 | `PAYMENT_CHECK_MINUTES` | How often to ask Razorpay about unpaid orders, in case a webhook was missed. `0` turns it off | `5` |
 | `JOBS_IDLE_MINUTES` | Pause background jobs when nobody used the API for this long, so that a free database can sleep. `0` means never | `0` |
-| `AWAKE_HOURS` | Hours in India, such as `8-24`, when the API calls itself so that a free host does not stop it. Empty means never | |
 | `PORT`, `WEB_CONCURRENCY` | Port and number of workers of `serve.py`, which the Docker image starts | `8000`, `2` |
 | `PLATFORM_FEE_PERCENT` | Kept from each new order | `2` |
 | `AUTOMATIC_PAYOUTS` | Pay stores through a simulated bank. Only in demo mode and never with live keys | `true` |
@@ -1494,7 +1493,7 @@ The public demo runs on free plans:
 - **It is a simulation.** The demo moves no real money, and payouts go to a simulated bank.
 - **No courier is connected.** Stores enter tracking details themselves. The three built-in stores send their orders automatically.
 - **India only.** Prices are in rupees, addresses need a PIN code, and invoices follow GST.
-- **The free server sleeps at night.** Between midnight and 8:00 in India, the first page may take about a minute.
+- **The free server sleeps.** After 15 minutes without visitors it stops, and the next visitor waits about a minute. The web app shows a waking screen, but an AI agent's first call may time out.
 - **The seals show changes, they do not prevent them.** To also prove that nothing was cut off the end of the trail, keep a copy of the latest seal elsewhere.
 
 ---

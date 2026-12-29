@@ -342,6 +342,12 @@ body {
   50%      { transform: translateY(-9px) rotate(1.5deg); }
 }
 
+/* Covers the page while the server starts. */
+.wake-screen { position: fixed; inset: 0; width: 100%; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; background: linear-gradient(#EAF8F2, #BFEBDB 46%, #7FD6BC 75%); }
+html:has(.wake-screen) { overflow: hidden; }
+.wake-screen::backdrop { background: #EAF8F2; }
+.wake-done, .wake-done::backdrop { opacity: 0; transition: opacity 400ms 1450ms; }
+
 /* The 3D world behind the pages. In a band it scrolls away with the heading; on other pages it fills the window. */
 .world { inset-inline: 0; top: 0; z-index: 0; pointer-events: none; overflow: hidden; background: linear-gradient(#EAF8F2, #BFEBDB 46%, #7FD6BC 75%); }
 .world[hidden] { display: none; }

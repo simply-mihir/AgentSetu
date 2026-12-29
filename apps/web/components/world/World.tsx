@@ -1,21 +1,16 @@
 'use client'
 
-import { Component, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
 import { useToasterStore } from 'react-hot-toast'
 import Object3D from '@/components/ui/Object3D'
 import { hasWebGL, webGLDelay } from '@/lib/webgl'
+import { useWake } from '@/lib/wake'
+import { Quiet } from './Quiet'
 import { PLACES, useCheers, useScene, type Scene } from './place'
 
 const load = () => import('./WorldScene')
 const WorldScene = dynamic(load, { ssr: false })
-
-/** If the scene fails, the picture takes its place and the page works as before. */
-class Quiet extends Component<{ children: ReactNode; instead: ReactNode }, { failed: boolean }> {
-  state = { failed: false }
-  static getDerivedStateFromError() { return { failed: true } }
-  render() { return this.state.failed ? this.props.instead : this.props.children }
-}
 
 /**
  * The 3D world behind the pages of the app. It stays when the page changes, so the camera can travel
@@ -33,6 +28,7 @@ function Stage({ scene, shown }: { scene: Scene; shown: boolean }) {
   const [kind, setKind] = useState<'nothing' | 'scene' | 'picture'>('nothing')
   const [ready, setReady] = useState(false)
   const [seen, setSeen] = useState(true)
+  const covered = useWake().wanted // the waking screen is in front of it
   const box = useRef<HTMLDivElement>(null)
   const window = !['narrow', 'medium', 'wide'].includes(scene.layout)
 
@@ -57,7 +53,7 @@ function Stage({ scene, shown }: { scene: Scene; shown: boolean }) {
       {kind === 'picture' && picture}
       {kind === 'scene' && (
         <div className={`absolute inset-0 transition-opacity duration-700 ${ready ? 'opacity-100' : 'opacity-0'}`}>
-          <Quiet instead={picture}><WorldScene scene={scene} active={shown && seen} cheer={cheer} onReady={() => setReady(true)} /></Quiet>
+          <Quiet instead={picture}><WorldScene scene={scene} active={shown && seen && !covered} cheer={cheer} onReady={() => setReady(true)} /></Quiet>
         </div>
       )}
       <div className="world-veil" />

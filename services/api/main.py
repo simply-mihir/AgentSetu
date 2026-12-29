@@ -20,7 +20,6 @@ from config import settings
 from database import create_db_and_tables, engine
 from routes import api_router
 from services.demo_staff import start_demo_staff
-from services.keep_awake import start_keep_awake
 from services.payouts import start_automatic_payouts
 from services.reconcile import start_payment_checks
 from utils import background
@@ -112,7 +111,7 @@ async def lifespan(app: FastAPI):
         except IntegrityError:
             logger.info("Demo merchants were seeded by another worker")
 
-    jobs = [start_payment_checks(), start_automatic_payouts(), start_demo_staff(DEMO_STORES), start_keep_awake()]
+    jobs = [start_payment_checks(), start_automatic_payouts(), start_demo_staff(DEMO_STORES)]
     logger.info("AgentSetu API ready ✓")
     yield
     for job in jobs:
