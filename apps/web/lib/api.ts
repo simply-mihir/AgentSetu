@@ -422,7 +422,10 @@ async function download(path: string, params: object, filename: string) {
 }
 
 export const healthApi = {
-  get: () => axios.get<Health>(`${API_URL}/health`, { timeout: 10000 }).then(r => r.data),
+  get: async () => {
+    await apiAwake(false)
+    return (await axios.get<Health>(`${API_URL}/health`, { timeout: 10000 })).data
+  },
 }
 
 export const merchantsApi = {

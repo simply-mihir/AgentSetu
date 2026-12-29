@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { Anek_Latin, Inter, JetBrains_Mono } from 'next/font/google'
 import './globals.css'
 import { Toaster } from 'react-hot-toast'
-import WakeNotice from '@/components/ui/WakeNotice'
+import WakeScreen from '@/components/wake/WakeScreen'
 import { AuthProvider } from '@/lib/auth'
 import World from '@/components/world/World'
 import CalmMotion from '@/components/ui/CalmMotion'
@@ -31,7 +31,7 @@ export default function RootLayout({
             <CalmMotion><World />{children}</CalmMotion>
           </AuthProvider>
         </ErrorBoundary>
-        <WakeNotice />
+        <WakeScreen />
         <Toaster
           position="bottom-right"
           toastOptions={{

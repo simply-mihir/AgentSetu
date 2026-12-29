@@ -29,6 +29,7 @@ const fragment = /* glsl */`
   uniform vec4 ripples[${RIPPLES}];
   uniform vec3 deep, middle, light, foam;
   uniform vec2 haze; // where the water begins to fade, and where it ends
+  uniform float deck; // middle of the bridge between the two piers
   uniform float row; // distance between the piers of the app's long bridge, or 0 for the two piers of the landing page
 
   float waves(vec2 q) {
@@ -62,7 +63,7 @@ const fragment = /* glsl */`
       shade = smoothstep(0.8, 0.5, abs(q.y + 2.85 + h * 0.05)) + smoothstep(1.5, 0.9, distance(vec2(x, q.y), vec2(0.5, -0.8)));
     } else {
     // Shadow of the deck. The light comes from (-4, 9, 6).
-    float x = q.x - 1.0;
+    float x = q.x - deck;
     float height = 1.44 + 1.15 * (1.0 - pow(clamp(x / 4.4, -1.0, 1.0), 2.0));
     shade = smoothstep(1.0, 0.72, abs(q.y + height * 0.67 + h * 0.05)) * smoothstep(5.6, 5.0, abs(x));
     // Foam around the two piers.
@@ -76,21 +77,21 @@ const fragment = /* glsl */`
   }`
 
 /** The water. It answers to the pointer and to what falls in. */
-export default function Sea({ ripples, still, row = 0 }: { ripples: Ripples; still: boolean; row?: number }) {
+export default function Sea({ ripples, still, row = 0, deck = 1, follow = row > 0 }: { ripples: Ripples; still: boolean; row?: number; deck?: number; follow?: boolean }) {
   const water = useRef<THREE.Mesh>(null)
   const last = useRef(0)
   const material = useRef<THREE.ShaderMaterial>(null)
   const uniforms = useMemo(() => ({
-      time: { value: 0 }, row: { value: row }, haze: { value: new THREE.Vector2(16, 40) }, ripples: { value: ripples.list },
+      time: { value: 0 }, row: { value: row }, deck: { value: deck }, haze: { value: new THREE.Vector2(16, 40) }, ripples: { value: ripples.list },
       deep: { value: new THREE.Color('#0B6A5A') }, middle: { value: new THREE.Color('#23A387') },
       light: { value: new THREE.Color('#8FEBCF') }, foam: { value: new THREE.Color('#F2FFFA') },
-  }), [ripples, row])
+  }), [ripples, row, deck])
 
   useFrame(({ clock, camera }) => {
     const time = still ? 4 : clock.elapsedTime
     ripples.tick(time)
     material.current!.uniforms.time.value = time
-    if (row) {
+    if (follow) {
       water.current!.position.x = camera.position.x
       material.current!.uniforms.haze.value.set(camera.position.z + 3, camera.position.z + 21) // it ends in front of the hills
     }
