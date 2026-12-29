@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 from sqlmodel import Session
 
 from auth.dependencies import get_agent_caller
+from config import VERSION
 from database import get_session
 from errors import APIError
 from mcp.handler import handle_tool_call
@@ -110,7 +111,7 @@ def json_rpc(
         result: dict[str, Any] = {
             "protocolVersion": requested if requested in PROTOCOL_VERSIONS else PROTOCOL_VERSIONS[0],
             "capabilities": {"tools": {"listChanged": False}},
-            "serverInfo": {"name": "agentsetu", "version": "1.0.0"},
+            "serverInfo": {"name": "agentsetu", "version": VERSION},
             "instructions": INSTRUCTIONS,
         }
     elif method == "ping":
