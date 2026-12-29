@@ -6,18 +6,10 @@
   <p><i>Razorpay payments · MCP · Policy engine · Tamper-evident audit trail</i></p>
   <p>Made for the Razorpay AI Buildathon 2026</p>
   <p>
-    <a href="https://agentsetu-mu.vercel.app">
-      <img src="https://img.shields.io/badge/Live_demo-Open-2E8B57?style=for-the-badge" alt="Live demo">
-    </a>
-    <a href="https://github.com/simply-mihir/AgentSetu/actions/workflows/ci.yml">
-      <img src="https://img.shields.io/github/actions/workflow/status/simply-mihir/AgentSetu/ci.yml?branch=main&style=for-the-badge&label=CI" alt="CI status">
-    </a>
-    <a href="https://github.com/simply-mihir/AgentSetu/releases">
-      <img src="https://img.shields.io/github/v/release/simply-mihir/AgentSetu?style=for-the-badge" alt="Release">
-    </a>
-    <a href="LICENSE">
-      <img src="https://img.shields.io/badge/License-Proprietary-red?style=for-the-badge" alt="License">
-    </a>
+    <a href="https://agentsetu-mu.vercel.app"><img src="https://img.shields.io/badge/Live_demo-Open-2E8B57?style=for-the-badge" alt="Live demo"></a>
+    <a href="https://github.com/simply-mihir/AgentSetu/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/simply-mihir/AgentSetu/ci.yml?branch=main&style=for-the-badge&label=CI" alt="CI status"></a>
+    <a href="https://github.com/simply-mihir/AgentSetu/releases"><img src="https://img.shields.io/github/v/release/simply-mihir/AgentSetu?style=for-the-badge" alt="Release"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-Proprietary-red?style=for-the-badge" alt="License"></a>
   </p>
   <p>
     <img src="https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white" alt="FastAPI">
