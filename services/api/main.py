@@ -16,7 +16,7 @@ from slowapi.errors import RateLimitExceeded
 from sqlalchemy.exc import IntegrityError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from config import settings
+from config import VERSION, settings
 from database import create_db_and_tables, engine
 from routes import api_router
 from services.demo_staff import start_demo_staff
@@ -216,7 +216,7 @@ app = FastAPI(
         "- Identity is always derived from authenticated context\n"
         "- All errors use the standard `{error: {code, message, request_id, details}}` envelope"
     ),
-    version="1.0.0",
+    version=VERSION,
     lifespan=lifespan,
     docs_url="/docs" if not settings.is_production else None,
     redoc_url="/redoc" if not settings.is_production else None,
@@ -436,7 +436,7 @@ async def health():
     return {
         "status": "ok",
         "service": "agentsetu-api",
-        "version": "1.0.0",
+        "version": VERSION,
         "mode": settings.app_mode,
         "payments": "simulated" if settings.payments_simulated else "razorpay",
         "demo_login": settings.is_demo,
@@ -471,7 +471,7 @@ async def root():
     return {
         "name": "AgentSetu API",
         "tagline": "The authorization and interoperability layer for agentic commerce",
-        "version": "1.0.0",
+        "version": VERSION,
         "mode": settings.app_mode,
         "docs": "/docs",
     }

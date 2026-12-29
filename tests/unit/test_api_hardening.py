@@ -99,7 +99,7 @@ class TestOpenAPIDocs:
         assert resp.status_code == 200
         spec = resp.json()
         assert spec["info"]["title"] == "AgentSetu API"
-        assert spec["info"]["version"] == "1.0.0"
+        assert spec["info"]["version"] == "2.0.0"
         # Check tag descriptions exist
         tags = {t["name"]: t for t in spec.get("tags", [])}
         assert "Auth" in tags
