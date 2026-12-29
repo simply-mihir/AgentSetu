@@ -149,11 +149,7 @@ export default function Home() {
           </section>
         </main>
 
-        <footer className="relative bg-[#0C6B5B] text-white overflow-hidden">
-          <div className="max-w-[1400px] mx-auto px-5 sm:px-10 pt-14 flex flex-col sm:flex-row justify-between gap-3 text-sm text-[#D8F7ED]">
-            <span>Razorpay AI Buildathon 2026</span>
-            <span>A simulation. No real money moves.</span>
-          </div>
+        <footer className="relative bg-[#0C6B5B] overflow-hidden">
           <Wordmark />
         </footer>
       </div>

@@ -4,7 +4,6 @@
     <b>AI agents that shop and pay, within rules they cannot change.</b>
   </p>
   <p><i>Razorpay payments · MCP · Policy engine · Tamper-evident audit trail</i></p>
-  <p>Made for the Razorpay AI Buildathon 2026</p>
   <p>
     <a href="https://agentsetu-mu.vercel.app"><img src="https://img.shields.io/badge/Live_demo-Open-2E8B57?style=for-the-badge" alt="Live demo"></a>
     <a href="https://github.com/simply-mihir/AgentSetu/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/simply-mihir/AgentSetu/ci.yml?branch=main&style=for-the-badge&label=CI" alt="CI status"></a>

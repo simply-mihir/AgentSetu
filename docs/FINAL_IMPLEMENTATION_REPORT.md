@@ -141,7 +141,7 @@ Buyer Agent → MCP/REST API → AI Orchestrator (intent parsing only)
 | Email verification | Auth system complete; email provider integration deferred to deployment phase |
 | Merchant analytics dashboard | Data collection in place via audit trail; visualization deferred |
 | AI visibility score | Scoring engine exists; merchant-facing dashboard deferred |
-| Refresh token flow | JWT with 24h TTL sufficient for demo/buildathon; refresh tokens for production |
+| Refresh token flow | JWT with 24h TTL sufficient for demo; refresh tokens for production |
 | Razorpay OAuth (multi-merchant) | Single-merchant test keys sufficient; OAuth flow for production onboarding |
 
 ---
