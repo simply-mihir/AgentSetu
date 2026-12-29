@@ -15,6 +15,9 @@ export const WORDS: Record<Verdict, string> = { pay: 'paid', wait: 'waits', refu
 type Phase = 'off' | 'come' | 'check' | 'lift' | 'hover' | 'land' | 'go' | 'fall' | 'fade'
 export interface Order { price: number; verdict: Verdict | null; phase: Phase; age: number; t: number; place: number; approved: boolean }
 
+/** What the label of an order says. An order that waited is paid once a person approved it. */
+export const outcome = ({ verdict, approved }: Order): Verdict | null => approved ? 'pay' : verdict
+
 /** Positions on the deck, from 0 (agent) to 1 (store). The gate is at 0.5. */
 export const CHECK = 0.4
 const PRICES = [349, 120, 898, 449, 2199, 275, 1240, 99, 480, 1799, 620, 210]

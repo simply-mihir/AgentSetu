@@ -1,3 +1,4 @@
+import { Traffic, WORDS, outcome } from '../components/landing/traffic'
 import { expect, test, type Page } from '@playwright/test'
 import { MOVING, failOnPageError } from './helpers'
 
@@ -53,5 +54,44 @@ test('on a phone nothing is wider than the screen', async ({ page }) => {
     await page.goto(path)
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
+  }
+})
+
+for (const width of [1920, 390]) {
+  test(`the whole name shows at the end of the page, ${width} wide`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 })
+    await page.goto('/')
+    const name = page.locator('footer p')
+    // Fonts have empty space around the letters, so the letters themselves are measured.
+    const room = () => name.evaluate(async element => {
+      await document.fonts.ready
+      window.scrollTo({ top: document.body.scrollHeight, behavior: 'instant' })
+      const style = getComputedStyle(element)
+      const pen = document.createElement('canvas').getContext('2d')!
+      pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
+      const letters = pen.measureText(element.textContent!)
+      const marker = element.appendChild(document.createElement('span'))
+      marker.style.display = 'inline-block' // an empty one stands on the baseline
+      const baseline = marker.getBoundingClientRect().bottom
+      marker.remove()
+      const box = element.parentElement!.getBoundingClientRect()
+      return Math.min(baseline - letters.actualBoundingBoxAscent - box.top, Math.min(box.bottom, innerHeight) - baseline - letters.actualBoundingBoxDescent)
+    })
+    await expect.poll(room).toBeGreaterThan(0)
+  })
+}
+
+test('an order on the bridge says "waits", and "paid" once it is approved', () => {
+  const traffic = new Traffic()
+  traffic.set({ manual: true })
+  const waiting = () => traffic.orders.find(order => order.phase === 'hover')
+  for (let i = 0; i < 600 && !waiting(); i++) traffic.step(0.1)
+  const order = waiting()!
+  expect(WORDS[outcome(order)!]).toBe('waits')
+  traffic.approve(order)
+  expect(WORDS[outcome(order)!]).toBe('paid')
+  while (order.phase !== 'off') {
+    expect(WORDS[outcome(order)!]).toBe('paid')
+    traffic.step(0.1)
   }
 })
