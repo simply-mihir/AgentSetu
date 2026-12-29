@@ -1,3 +1,4 @@
+import { Traffic, WORDS, outcome } from '../components/landing/traffic'
 import { expect, test, type Page } from '@playwright/test'
 import { MOVING, failOnPageError } from './helpers'
 
@@ -79,3 +80,18 @@ for (const width of [1920, 390]) {
     await expect.poll(room).toBeGreaterThan(0)
   })
 }
+
+test('an order on the bridge says "waits", and "paid" once it is approved', () => {
+  const traffic = new Traffic()
+  traffic.set({ manual: true })
+  const waiting = () => traffic.orders.find(order => order.phase === 'hover')
+  for (let i = 0; i < 600 && !waiting(); i++) traffic.step(0.1)
+  const order = waiting()!
+  expect(WORDS[outcome(order)!]).toBe('waits')
+  traffic.approve(order)
+  expect(WORDS[outcome(order)!]).toBe('paid')
+  while (order.phase !== 'off') {
+    expect(WORDS[outcome(order)!]).toBe('paid')
+    traffic.step(0.1)
+  }
+})

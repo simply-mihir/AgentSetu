@@ -6,7 +6,7 @@ import * as THREE from 'three'
 import { Parcel, C } from '@/components/three/models'
 import { deckAngle, deckX, deckY } from './deck'
 import { SEA } from './Sea'
-import { CHECK, WORDS, type Order, type Traffic, type Verdict } from './traffic'
+import { CHECK, WORDS, outcome, type Order, type Traffic, type Verdict } from './traffic'
 
 const COLORS: Record<Verdict | 'new', string> = { new: '#17231F', pay: '#0F7263', wait: '#8A5A00', refuse: '#B32C3E' }
 const RIBBONS: Record<Verdict | 'new', THREE.Color> = {
@@ -21,7 +21,9 @@ class Tag {
   texture = new THREE.CanvasTexture(this.canvas)
   private shown = ''
   constructor() { this.texture.colorSpace = THREE.SRGBColorSpace }
-  draw({ price, verdict }: Order) {
+  draw(order: Order) {
+    const { price } = order
+    const verdict = outcome(order)
     const text = `₹${price.toLocaleString('en-IN')}${verdict ? ` ${WORDS[verdict]}` : ''}`
     if (text === this.shown) return
     this.shown = text
@@ -56,7 +58,7 @@ function OrderBox({ order, stepRef, still, onApprove }: { order: Order; stepRef:
     box.visible = phase !== 'off'
     if (!box.visible) return
     tag.draw(order)
-    ribbon.color.lerp(RIBBONS[order.verdict ?? 'new'], still ? 1 : Math.min(1, delta * 8))
+    ribbon.color.lerp(RIBBONS[outcome(order) ?? 'new'], still ? 1 : Math.min(1, delta * 8))
 
     const time = still ? 0 : clock.elapsedTime
     let [x, y, z, size, roll] = [deckX(t), deckY(t) + 0.3, 0, 1, deckAngle(t)]

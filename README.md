@@ -52,7 +52,7 @@ It is a complete simulation of agentic commerce, for buyers, stores and agents. 
 | **For agents** | MCP server with 17 tools, a manifest per store, and keys with their own limits |
 | **For people** | Shop, store console, audit center and settings, on desktop and phone |
 | **API** | Over 100 endpoints, 39 tables, SQLite or PostgreSQL |
-| **Checked by** | About 800 backend tests and 39 browser tests on every pull request |
+| **Checked by** | About 800 backend tests and 40 browser tests on every pull request |
 
 ### The problem
 
@@ -1320,7 +1320,7 @@ The visibility score runs from 0 to 100. It uses only stored data, never the LLM
 | Dependency audit | pip-audit (a warning, not a failure) |
 | Docker | Starts everything with `docker compose` and checks the web app and API, also after a restart |
 | Frontend | `tsc`, ESLint and `next build` |
-| Browser | 39 Playwright tests: shopping, refunds, stores, accounts, agent keys and a sleeping server |
+| Browser | 40 Playwright tests: shopping, refunds, stores, accounts, agent keys and a sleeping server |
 
 For what happens after a merge, see [Deployment](#13-deployment).
 
