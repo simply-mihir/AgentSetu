@@ -63,7 +63,7 @@ Agents can already pick products. Letting them pay raises four questions, and ea
 
 ### Try it online
 
-**<https://agentsetu-mu.vercel.app>**: choose *Try as buyer* or *Try as merchant*. No account and no real money. The free server sleeps when nobody visits, so the first page may take about a minute.
+**<https://agentsetu-mu.vercel.app>**: choose *Try as buyer* or *Try as merchant*. No account and no real money. The free server is awake from 8:00 to 24:00 in India. At night, the first page may take about a minute.
 
 ### Run it
 
@@ -1332,6 +1332,7 @@ Copy `services/api/.env.example` to `.env`. Everything is optional in demo mode.
 | `RAZORPAY_WEBHOOK_SECRET` | Verifies webhooks | Demo value |
 | `PAYMENT_CHECK_MINUTES` | How often to ask Razorpay about unpaid orders, in case a webhook was missed. `0` turns it off | `5` |
 | `JOBS_IDLE_MINUTES` | Pause background jobs when nobody used the API for this long, so that a free database can sleep. `0` means never | `0` |
+| `AWAKE_HOURS` | Hours in India, such as `8-24`, when the API calls itself so that a free host does not stop it. Empty means never | |
 | `PORT`, `WEB_CONCURRENCY` | Port and number of workers of `serve.py`, which the Docker image starts | `8000`, `2` |
 | `PLATFORM_FEE_PERCENT` | Kept from each new order | `2` |
 | `AUTOMATIC_PAYOUTS` | Pay stores through a simulated bank. Only in demo mode and never with live keys | `true` |

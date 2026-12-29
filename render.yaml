@@ -29,5 +29,9 @@ services:
         value: "1"
       - key: FORWARDED_ALLOW_IPS # the API is reachable only through Render's proxy
         value: "*"
+      # All free services of a Render workspace share 750 hours a month. "0-24" needs up to 744 of them, "8-24" up to 496.
+      # Without hours left, Render stops all of them until the next month.
+      - key: AWAKE_HOURS
+        value: "8-24"
       - key: JOBS_IDLE_MINUTES # lets the free database sleep while nobody is here
         value: "10"
