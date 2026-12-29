@@ -27,6 +27,7 @@ Not chosen: Render's free database is deleted after 30 days, and hosting the web
 1. Sign in with GitHub, then choose **New → Blueprint** and select this repository. Render reads [render.yaml](../render.yaml).
 2. Paste the Neon string as `DATABASE_URL` and apply. Keys are generated for you. The tables are created at the first start.
 3. Wait until the service is live, then copy its address, for example `https://agentsetu-api.onrender.com`. `/health` should answer `"status": "ok"`.
+4. Give Render access to the repository, or it never hears about new versions. On GitHub, open [Render's installation page](https://github.com/apps/render/installations/select_target), choose your account, add this repository under **Repository access** and save. A public repository deploys once without this step, so the gap is easy to miss.
 
 You need no payment method. Without one, Render stops the service instead of charging you if you go over the traffic limit.
 
@@ -64,6 +65,7 @@ Visitors then see Razorpay's own page and choose *Netbanking → any bank → Su
 ## Good to know
 
 - New versions go online by themselves: Render waits until the checks on `main` pass, Vercel does not.
+- If Render misses a version, open the Blueprint and choose **Manual sync**. Then check that Render still has access to the repository on GitHub.
 - The demo keeps `APP_MODE=demo`. Live Razorpay keys are refused.
 - Visitors can create accounts. Ask people to use the demo buttons rather than their real details.
 - To start over, delete the Neon project, create a new one and replace `DATABASE_URL`.
